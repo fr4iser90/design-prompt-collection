@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tunnel Vision Records — Subway Glyph Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&family=Acta+Grotesk:wght@400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0A0A0A;font-family:'Roboto Condensed',serif}
+body{position:relative}
+
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;perspective:1200px;perspective-origin:50% 50%;overflow:hidden}
+
+.scene{position:absolute;width:100%;height:100%;transform-style:preserve-3d;will-change:transform}
+
+/* Rail guide lines */
+.rail-line{position:absolute;left:50%;top:50%;height:1px;width:0;background:#FFFFFF;transform:translate(-50%,-50%) scaleX(0);z-index:1}
+.rail-line.animate{animation:railExpand .4s cubic-bezier(.55,.06,.68,.19) forwards}
+@keyframes railExpand{to{width:80vw;transform:translate(-50%,-50%) scaleX(1)}}
+
+/* Vanishing point rings SVG */
+.rings-container{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:0;pointer-events:none}
+.rings-container svg{display:block}
+.ring{fill:none;stroke:#FFFFFF;stroke-width:.5}
+
+/* Scanline overlay for deep layers */
+.scanlines{position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 1px,rgba(255,255,255,.04) 1px,rgba(255,255,255,.04) 2px)}
+
+/* Sign boards */
+.board{position:absolute;left:50%;top:50%;padding:clamp(12px,2vw,28px) clamp(24px,4vw,56px);background:#0A0A0A;border:3px solid #FFD600;box-shadow:0 -2px 12px rgba(255,214,0,.15);white-space:nowrap;will-change:transform,opacity;backface-visibility:hidden}
+.board .track-name{font-family:'Roboto Condensed',serif;font-weight:700;color:#FFFFFF;text-transform:uppercase;letter-spacing:.04em;line-height:1}
+.board .underline{height:4px;background:#FF3D00;margin-top:8px;margin-left:8px;margin-right:8px}
+
+/* Depth-specific sizing */
+.board.depth-near .track-name{font-size:clamp(48px,14vw,200px)}
+.board.depth-mid .track-name{font-size:clamp(28px,8vw,120px)}
+.board.depth-far .track-name{font-size:clamp(18px,5vw,80px)}
+
+/* Blur classes */
+.blur-half{filter:blur(3px)}
+.blur-light{filter:blur(.5px)}
+.blur-heavy{filter:blur(1px)}
+
+/* TVR logotype */
+.tvr-logo{position:absolute;bottom:clamp(20px,5vh,60px);left:50%;transform:translateX(-50%) scale(1.8);font-family:'Acta Grotesk',sans-serif;font-weight:400;font-size:clamp(14px,2vw,28px);color:#FFD600;letter-spacing:.12em;opacity:0;z-index:10;transition:none;pointer-events:none}
+.tvr-logo.stamped{opacity:1;transform:translateX(-50%) scale(1)}
+.tvr-logo.snap{animation:logoSnap 80ms ease-out forwards}
+@keyframes logoSnap{from{transform:translateX(-50%) scale(1.8);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+
+/* Track meta */
+.track-meta{font-family:'Acta Grotesk',sans-serif;font-weight:400;font-size:clamp(9px,1vw,14px);color:#FFFFFF;opacity:.4;margin-top:6px;letter-spacing:.08em}
+
+/* Reduced motion */
+@media(prefers-reduced-motion:reduce){
+  .rail-line{width:80vw !important;transform:translate(-50%,-50%) scaleX(1) !important;animation:none !important}
+  .board{transition:none !important;animation:none !important}
+  .tvr-logo{opacity:1 !important;transform:translateX(-50%) scale(1) !important;animation:none !important}
+  .scanlines{animation:none !important}
+  .ring{animation:none !important}
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="scene" id="scene">
+    <!-- Rail guide lines -->
+    <div class="rail-line" id="railLine"></div>
+
+    <!-- Vanishing point rings -->
+    <div class="rings-container" id="ringsContainer">
+      <svg width="400" height="400" viewBox="-200 -200 400 400">
+        <ellipse class="ring" cx="0" cy="0" rx="20" ry="12" opacity="0.06"/>
+        <ellipse class="ring" cx="0" cy="0" rx="50" ry="30" opacity="0.06"/>
+        <ellipse class="ring" cx="0" cy="0" rx="90" ry="55" opacity="0.06"/>
+        <ellipse class="ring" cx="0" cy="0" rx="140" ry="85" opacity="0.06"/>
+        <ellipse class="ring" cx="0" cy="0" rx="195" ry="120" opacity="0.06"/>
+      </svg>
+    </div>
+
+    <!-- Sign boards will be injected by JS -->
+  </div>
+
+  <!-- Scanline overlay -->
+  <div class="scanlines" id="scanlines"></div>
+
+  <!-- TVR Logo -->
+  <div class="tvr-logo" id="tvrLogo">TUNNEL VISION RECORDS &nbsp;·&nbsp; TVR</div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const TRACKS = [
+    { name: 'RESONANCE', num: '01', dur: '6:42' },
+    { name: 'NIGHT SIGNAL', num: '02', dur: '5:18' },
+    { name: 'DEEP CUT', num: '03', dur: '7:55' },
+    { name: 'LOOP FOREVER', num: '04', dur: '4:30' },
+    { name: 'STATIC BLOOM', num: '05', dur: '8:11' }
+  ];
+
+  let currentTrackIndex = 0;
+  let animating = false;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const scene = document.getElementById('scene');
+  const railLine = document.getElementById('railLine');
+  const ringsContainer = document.getElementById('ringsContainer');
+  const scanlines = document.getElementById('scanlines');
+  const tvrLogo = document.getElementById('tvrLogo');
+  const rings = document.querySelectorAll('.ring');
+
+  // Create board element
+  function createBoard(track, depthClass, zPos, rotY, rotX, blurClass, offsetX, offsetY) {
+    const board = document.createElement('div');
+    board.className = 'board ' + depthClass + (blurClass ? ' ' + blurClass : '');
+    board.innerHTML = `
+      <div class="track-name">${track.name}</div>
+      <div class="underline"></div>
+      <div class="track-meta">${track.num} &nbsp; ${track.dur}</div>
+    `;
+    board.style.transformStyle = 'preserve-3d';
+    board.style.transform = `translate(-50%, -50%) translateZ(${zPos}px) rotateY(${rotY || 0}deg) rotateX(${rotX || 0}deg) translate(${offsetX || 0}px, ${offsetY || 0}px)`;
+    return board;
+  }
+
+  // Animate ring opacity
+  function animateRings(targetOpacity, duration) {
+    rings.forEach(r => {
+      r.style.transition = `opacity ${duration}ms ease`;
+      r.setAttribute('opacity', targetOpacity);
+    });
+  }
+
+  // Scale rings outward
+  function expandRings() {
+    rings.forEach((r, i) => {
+      const baseRx = 20 + i * 45;
+      const baseRy = 12 + i * 22;
+      r.style.transition = 'all 2s ease-out';
+      r.setAttribute('rx', baseRx);
+      r.setAttribute('ry', baseRy);
+    });
+  }
+
+  // Stamp TVR logo
+  function stampLogo() {
+    tvrLogo.classList.remove('stamped', 'snap');
+    void tvrLogo.offsetWidth;
+    tvrLogo.classList.add('snap');
+    setTimeout(() => {
+      tvrLogo.classList.add('stamped');
+      tvrLogo.classList.remove('snap');
+    }, 80);
+  }
+
+  // Clear all boards
+  function clearBoards() {
+    scene.querySelectorAll('.board').forEach(b => b.remove());
+  }
+
+  // Build poster state (final composition)
+  function buildPosterState() {
+    clearBoards();
+
+    const mainTrack = TRACKS[currentTrackIndex];
+    const prevIndex = (currentTrackIndex - 1 + TRACKS.length) % TRACKS.length;
+    const prevPrevIndex = (currentTrackIndex - 2 + TRACKS.length) % TRACKS.length;
+
+    // Background board — deepest
+    const bgBoard = createBoard(TRACKS[prevPrevIndex], 'depth-far', -1400, 6, 0, 'blur-heavy', 0, 0);
+    bgBoard.style.opacity = '0.6';
+    scene.appendChild(bgBoard);
+
+    // Mid-ground board
+    const midBoard = createBoard(TRACKS[prevIndex], 'depth-mid', -600, 3, 0.5, 'blur-light', 0, 0);
+    midBoard.style.opacity = '0.8';
+    scene.appendChild(midBoard);
+
+    // Foreground / focal board
+    const fgBoard = createBoard(mainTrack, 'depth-near', -100, -4, 1, '', 0, 0);
+    fgBoard.id = 'focalBoard';
+    scene.appendChild(fgBoard);
+  }
+
+  // Show static poster immediately (reduced motion)
+  function showStaticPoster() {
+    railLine.style.width = '80vw';
+    railLine.style.transform = 'translate(-50%,-50%) scaleX(1)';
+    animateRings(0.12, 0);
+    buildPosterState();
+    tvrLogo.classList.add('stamped');
+    tvrLogo.style.opacity = '1';
+    tvrLogo.style.transform = 'translateX(-50%) scale(1)';
+  }
+
+  // Main autoplay sequence
+  function playSequence() {
+    if (reducedMotion) {
+      showStaticPoster();
+      return;
+    }
+
+    // Phase 1: 0.0s–0.4s — Rail line expands, rings form
+    railLine.classList.add('animate');
+    expandRings();
+
+    // Phase 2: 0.4s–0.9s — DEEP CUT rushes in, NIGHT SIGNAL flies past left
+    setTimeout(() => {
+      // DEEP CUT rushing from deep Z
+      const deepCutIdx = 2;
+      const deepCut = createBoard(TRACKS[deepCutIdx], 'depth-near', -1800, 0, 0, '', 0, 0);
+      deepCut.id = 'deepCutBoard';
+      deepCut.style.transition = 'transform 500ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 300ms ease';
+      scene.appendChild(deepCut);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          deepCut.style.transform = 'translate(-50%, -50%) translateZ(-100px) rotateY(0deg) rotateX(0deg) scale(1)';
+        });
+      });
+
+      // NIGHT SIGNAL flying past left edge
+      const nightSignal = createBoard(TRACKS[1], 'depth-near', -200, -75, 0, 'blur-half', 0, 0);
+      nightSignal.style.transform = 'translate(-50%, -50%) translateZ(-200px) rotateY(-75deg) translateX(30vw)';
+      nightSignal.style.opacity = '0.7';
+      nightSignal.style.transition = 'transform 500ms ease-in, opacity 500ms ease';
+      scene.appendChild(nightSignal);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          nightSignal.style.transform = 'translate(-50%, -50%) translateZ(-200px) rotateY(-75deg) translateX(-60vw)';
+          nightSignal.style.opacity = '0';
+        });
+      });
+
+    }, 400);
+
+    // Phase 3: 0.9s–1.5s — Camera push, RESONANCE approaches
+    setTimeout(() => {
+      // Remove deep cut board from its transitional position
+      const dc = document.getElementById('deepCutBoard');
+      if (dc) {
+        dc.style.transition = 'transform 600ms ease-out, opacity 600ms ease';
+        dc.style.transform = 'translate(-50%, -50%) translateZ(-600px) rotateY(0deg) rotateX(0deg) scale(0.85)';
+        dc.style.filter = 'blur(0.5px)';
+        dc.style.opacity = '0.8';
+        dc.id = '';
+      }
+
+      // RESONANCE approaching from deep
+      const res = createBoard(TRACKS[0], 'depth-near', -2200, -4, 1, '', 0, 0);
+      res.id = 'focalBoard';
+      res.style.transition = 'transform 600ms ease-out, opacity 600ms ease';
+      scene.appendChild(res);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          res.style.transform = 'translate(-50%, -50%) translateZ(-100px) rotateY(-4deg) rotateX(1deg)';
+        });
+      });
+
+      // Intensify rings
+      animateRings(0.12, 600);
+
+    }, 900);
+
+    // Phase 4: 1.5s–2.5s — Stabilize, add background board, stamp logo
+    setTimeout(() => {
+      // Add NIGHT SIGNAL as deep background
+      const ns = createBoard(TRACKS[1], 'depth-far', -1400, 6, 0, 'blur-heavy', 0, 0);
+      ns.style.opacity = '0.5';
+      scene.insertBefore(ns, scene.querySelector('.board'));
+
+      // Apply scanlines visibility boost
+      scanlines.style.opacity = '1';
+
+    }, 1500);
+
+    // Stamp TVR logo at 2.2s
+    setTimeout(() => {
+      stampLogo();
+    }, 2200);
+  }
+
+  // Click interaction: cycle tracks
+  function handleCycle() {
+    if (animating) return;
+    animating = true;
+
+    const focal = document.getElementById('focalBoard');
+
+    // Rush current focal forward
+    if (focal) {
+      focal.style.transition = 'transform 300ms ease-in, opacity 300ms ease-in';
+      focal.style.transform += ' scale(3)';
+      focal.style.opacity = '0';
+    }
+
+    setTimeout(() => {
+      // Advance track index
+      currentTrackIndex = (currentTrackIndex + 1) % TRACKS.length;
+
+      // Rebuild the scene with new focal and shifted depths
+      clearBoards();
+
+      const mainTrack = TRACKS[currentTrackIndex];
+      const prevIdx = (currentTrackIndex - 1 + TRACKS.length) % TRACKS.length;
+      const prevPrevIdx = (currentTrackIndex - 2 + TRACKS.length) % TRACKS.length;
+
+      // Background
+      const bg = createBoard(TRACKS[prevPrevIdx], 'depth-far', -1400, 6, 0, 'blur-heavy', 0, 0);
+      bg.style.opacity = '0.5';
+      scene.appendChild(bg);
+
+      // Mid-ground
+      const mid = createBoard(TRACKS[prevIdx], 'depth-mid', -600, 3, 0.5, 'blur-light', 0, 0);
+      mid.style.opacity = '0.75';
+      scene.appendChild(mid);
+
+      // New focal rushing in from deep
+      const fg = createBoard(mainTrack, 'depth-near', -2000, -4, 1, '', 0, 0);
+      fg.id = 'focalBoard';
+      fg.style.transition = 'transform 500ms ease-out, opacity 400ms ease';
+      scene.appendChild(fg);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          fg.style.transform = 'translate(-50%, -50%) translateZ(-100px) rotateY(-4deg) rotateX(1deg)';
+        });
+      });
+
+      // Re-stamp logo
+      stampLogo();
+
+      setTimeout(() => { animating = false; }, 500);
+    }, 300);
+  }
+
+  // Scanline flicker via rAF
+  let flickerRAF;
+  function startFlicker() {
+    if (reducedMotion) return;
+    let baseOpacity = 0.04;
+    function flicker() {
+      const offset = (Math.random() - 0.5) * 0.01;
+      scanlines.style.background = `repeating-linear-gradient(0deg, transparent, transparent 1px, rgba(255,255,255,${(baseOpacity + offset).toFixed(4)}) 1px, rgba(255,255,255,${(baseOpacity + offset).toFixed(4)}) 2px)`;
+      flickerRAF = requestAnimationFrame(flicker);
+    }
+    flicker();
+  }
+
+  // Initialize
+  function init() {
+    scanlines.style.opacity = '0';
+
+    if (reducedMotion) {
+      showStaticPoster();
+      return;
+    }
+
+    playSequence();
+
+    // Start subtle scanline flicker after poster is reached
+    setTimeout(startFlicker, 2500);
+
+    // Click to cycle
+    document.addEventListener('click', handleCycle);
+    document.addEventListener('keydown', function(e) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handleCycle();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

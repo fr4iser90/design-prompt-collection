@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 326 | 628 | 285 | 41 |
+| 335 | 633 | 294 | 41 |
 
 ## Quick start
 
@@ -2372,6 +2372,20 @@ Kp index counter spins 0→7 on a broadcast dark field; at Kp=5 an aurora oval S
 
 ---
 
+### Caldera Signature Draw
+
+Single charcoal stroke draws across volcanic dark, sharpens into a geometric caldera cross-section, then softens into a tectonic curve above the ASHVAULT wordmark in Charter Bold.
+
+**Status:** polished · `smile-signature` `hero-kinetic` `path-animation` `brand-motion` `architectural` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/motion-graphics/caldera-signature-ash/prompt.md) · [extended](prompts/motion-graphics/caldera-signature-ash/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Flue Gas Scrubbing
 
 8-second looping motion graphic for GreenStack illustrating flue gas scrubbing efficiency using hard industrial geometry, responsive layout, and precise CSS/SVG animations.
@@ -2431,9 +2445,11 @@ Oversized words rendered as architecture at different Z-distances in a CSS 3D pe
 
 [prompt](prompts/motion-graphics/corridor-depth-lexicon/prompt.md) · [extended](prompts/motion-graphics/corridor-depth-lexicon/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/corridor-depth-lexicon/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 88s | 3 | [open](prompts/motion-graphics/corridor-depth-lexicon/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2717,9 +2733,11 @@ Track names fly past as subway station signage in CSS 3D perspective — Clarend
 
 [prompt](prompts/motion-graphics/subway-tunnel-glyph-run/prompt.md) · [extended](prompts/motion-graphics/subway-tunnel-glyph-run/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/subway-tunnel-glyph-run/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 5.5s | 119s | 5 | [open](prompts/motion-graphics/subway-tunnel-glyph-run/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3662,6 +3680,20 @@ High-stakes timing game: close breakers when the oscillating electric arc is sho
 
 ---
 
+### Kaskade — Domino Cascade Chain
+
+Place dominoes to bridge start-to-goal across obstacles. Rigid-body toppling, spacing matters, 60s per level. Spacebar triggers the cascade.
+
+**Status:** polished · `physics` `chain-reaction` `canvas2d` `state-stack` `game` `toybox-physics` `toppling` `spatial-puzzle` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/domino-cascade-chain/prompt.md) · [extended](prompts/games/domino-cascade-chain/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Ferromagnetic Flux
 
 Guide a steel ball to a goal by placing magnets that visualize real-time magnetic field lines. Drag to place, rotate to steer. Fail if the ball hits red hazards or exits bounds.
@@ -3676,6 +3708,20 @@ Guide a steel ball to a goal by placing magnets that visualize real-time magneti
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/ferromagnetic-plate-magnetism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 3.5s | 440s | 8 | [open](prompts/games/ferromagnetic-plate-magnetism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/games/ferromagnetic-plate-magnetism/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 181s | 4 | [open](prompts/games/ferromagnetic-plate-magnetism/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Sluice Gate
+
+Toggle sluice gates to route particle water into basins before supply runs dry — let it touch the red contamination zone and the run ends.
+
+**Status:** polished · `fluid-sim` `canvas2d` `state-stack` `game` `toybox-physics` `puzzle` `particle-system` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/fluid-dam-break-routing/prompt.md) · [extended](prompts/games/fluid-dam-break-routing/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -3917,6 +3963,20 @@ Build 'Echo Chamber Sync', a single-file HTML5 Canvas sonar timing game. Tap to 
 
 ---
 
+### Coil Drop
+
+Drop weighted spheres onto a tower of Hooke's-law spring platforms — every landing sends shockwaves through the stack. Keep it stable or watch it topple.
+
+**Status:** polished · `physics` `stacking` `canvas2d` `state-stack` `game` `toybox-physics` `oscillation` `hooke-law` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/spring-stack-elasticity/prompt.md) · [extended](prompts/games/spring-stack-elasticity/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Tensile Integrity
 
 Build truss bridges with rigid-body physics. Place nodes, connect beams, test against wind and traffic. Fail if stress exceeds yield. Score based on efficiency and stability.
@@ -3931,6 +3991,20 @@ Build truss bridges with rigid-body physics. Place nodes, connect beams, test ag
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/suspension-bridge-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 2.9s | 419s | 9 | [open](prompts/games/suspension-bridge-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/games/suspension-bridge-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 184s | 6 | [open](prompts/games/suspension-bridge-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Holdfast Tug
+
+Hold pointer to wind cable taut against a snapping threshold; release at peak tension to fling a counterweight into a moving socket. Overwind and the rope snaps—run over.
+
+**Status:** polished · `canvas2d` `physics` `game` `toybox-physics` `state-stack` `timing` `mechanical` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/tug-of-war-rope-physics/prompt.md) · [extended](prompts/games/tug-of-war-rope-physics/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -3967,6 +4041,20 @@ Production-grade 2D game kit featuring 16 ornate UI frames with simulated tarnis
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/assets/baroque-gilded-framing-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.7s | 343s | 6 | [open](prompts/assets/baroque-gilded-framing-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/baroque-gilded-framing-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 497s | 3 | [open](prompts/assets/baroque-gilded-framing-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Bone Marrow Necro-Bloom Kit
+
+14-asset dark-fantasy game kit: skeletal forms overgrown with bioluminescent flora. Growth-phase slider morphs every sprite from bare bone to full necro-bloom across three states, rendered at 64px on Canvas2D.
+
+**Status:** polished · `game-kit` `2d` `body-horror` `botanical` `dark-fantasy` `assets` `canvas2d` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/bone-marrow-necro-bloom-kit/prompt.md) · [extended](prompts/assets/bone-marrow-necro-bloom-kit/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4079,9 +4167,11 @@ Authored 3D coral-cathedral mesh family with calcareous ribbing, polyp biolumine
 
 [prompt](prompts/assets/coral-cathedral-organism/prompt.md) · [extended](prompts/assets/coral-cathedral-organism/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/coral-cathedral-organism/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 4.0s | 399s | 2 | [open](prompts/assets/coral-cathedral-organism/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4216,6 +4306,20 @@ A single-file HTML Asset Studio for a 2D Monochrome Noir Detective game kit, fea
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/assets/monochrome-noir-detective-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 4.7s | 277s | 8 | [open](prompts/assets/monochrome-noir-detective-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/monochrome-noir-detective-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.6s | 480s | 4 | [open](prompts/assets/monochrome-noir-detective-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Obsidian Volcano Ritual Kit
+
+16-item obsidian sprite kit: carved-stone bevels, magma underlight, bone-white ritual inlays. Filmstrip viewer with idle playback, PNG atlas + SVG download.
+
+**Status:** polished · `game-kit` `2d` `volcanic` `ritual` `obsidian` `assets` `canvas2d` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/obsidian-volcano-ritual-kit/prompt.md) · [extended](prompts/assets/obsidian-volcano-ritual-kit/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4436,6 +4540,20 @@ A raw WebGL parametric surface morphing between Mobius and hyperbolic paraboloid
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/webgl/chiral-mobius-strip-ribbon/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 3.1s | 272s | 1 | [open](prompts/webgl/chiral-mobius-strip-ribbon/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/chiral-mobius-strip-ribbon/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 107s | 2 | [open](prompts/webgl/chiral-mobius-strip-ribbon/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Cirrus Altitude Pan
+
+Raymarched Mie/Rayleigh scattering through three stacked cloud decks; scroll drives camera altitude from stratosphere down through cirrus, altostrat, and cumulonimbus layers — each dissolving from opaque to…
+
+**Status:** polished · `raw-webgl` `raymarching` `volumetric-fog` `mie-scattering` `camera-glide` `glsl` `single-file-html` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/webgl/cirrus-stratosphere-altitude-pan/prompt.md) · [extended](prompts/webgl/cirrus-stratosphere-altitude-pan/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -5006,9 +5124,11 @@ Scroll through horizontal strata of a porcelain cross-section — slip-cast body
 
 [prompt](prompts/editorial/porcelain-glaze-cross-section-folio/prompt.md) · [extended](prompts/editorial/porcelain-glaze-cross-section-folio/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/editorial/porcelain-glaze-cross-section-folio/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.9s | 301s | 5 | [open](prompts/editorial/porcelain-glaze-cross-section-folio/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5200,6 +5320,20 @@ A dark industrial tank where salinity sliders dictate crystal lattice growth. Hi
 
 ---
 
+### Collation Station
+
+Drag page thumbnails from a left rail into ordered columns; a live quire diagram tracks expected vs. actual folio counts, flagging skips and duplicates with red pencil strikes on warm grey stock.
+
+**Status:** polished · `bookbinding` `archival` `print-production` `drag-drop` `validation` `utility` `paper-texture` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/interfaces/collation-station-proof-reader/prompt.md) · [extended](prompts/interfaces/collation-station-proof-reader/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Crimson Dye Bath Revision
 
 A textile revision tool interface for 'Cinnabar & Co.' featuring a vertical split layout comparing raw fabric against a dyed result. A custom slider controls immersion time, applying a crimson dye overlay via CSS…
@@ -5259,9 +5393,11 @@ Split-pane forensic viewer: annotate fracture patterns on the right pane, see mi
 
 [prompt](prompts/interfaces/forensic-glass-fracture-compare/prompt.md) · [extended](prompts/interfaces/forensic-glass-fracture-compare/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/forensic-glass-fracture-compare/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.1s | 142s | 3 | [open](prompts/interfaces/forensic-glass-fracture-compare/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
