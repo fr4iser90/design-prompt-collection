@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lacustris Amphibian Warband — Asset Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@700;800&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--swamp:#1A3A2A;--biolume:#2EC4B6;--warn:#FF9F1C;--deep:#3D0814;--glow:#C7FCCF;--bg:#080f0a;--panel:#0d1a12}
+html,body{height:100%;background:var(--bg);color:var(--glow);font-family:'Space Mono',monospace;overflow-x:hidden}
+.header{position:fixed;top:0;left:0;right:0;height:48px;background:rgba(8,15,10,.95);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;padding:0 20px;z-index:100;border-bottom:1px solid rgba(46,196,182,.15)}
+.header h1{font-family:'Geologica',sans-serif;font-weight:800;font-size:15px;letter-spacing:.03em;color:var(--glow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{font-size:11px;color:var(--biolume);border:1px solid var(--biolume);padding:2px 8px;border-radius:2px;white-space:nowrap}
+.studio{padding-top:56px;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+.filmstrip-wrap{width:100%;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:12px 0;scrollbar-width:thin;scrollbar-color:var(--biolume) transparent}
+.filmstrip-wrap::-webkit-scrollbar{height:4px}
+.filmstrip-wrap::-webkit-scrollbar-track{background:transparent}
+.filmstrip-wrap::-webkit-scrollbar-thumb{background:var(--biolume);border-radius:2px}
+.filmstrip{display:flex;gap:16px;padding:24px 20px 16px;width:max-content}
+.thumb{width:128px;height:128px;flex-shrink:0;scroll-snap-align:center;cursor:pointer;position:relative;border-bottom:3px solid transparent;transition:border-color .2s,transform .15s;opacity:0;transform:translateY(20px);image-rendering:pixelated}
+.thumb.entered{opacity:1;transform:translateY(0);transition:opacity .4s cubic-bezier(.33,1,.68,1),transform .4s cubic-bezier(.33,1,.68,1),border-color .2s}
+.thumb.active{border-bottom-color:var(--biolume)}
+.thumb:hover{transform:scale(1.05)!important}
+.thumb canvas{width:100%;height:100%;image-rendering:pixelated}
+.thumb .watersheet{position:absolute;bottom:-2px;left:10%;width:80%;height:0;background:rgba(46,196,182,.3);border-radius:0 0 2px 2px;pointer-events:none;transition:height .3s ease-out}
+.detail-panel{max-width:420px;width:100%;padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.detail-canvas-wrap{position:relative;width:256px;height:256px;background:rgba(26,58,42,.9);border-radius:2px;overflow:hidden}
+.detail-canvas-wrap canvas{width:100%;height:100%;image-rendering:pixelated}
+.specular-overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.asset-name{font-family:'Geologica',sans-serif;font-weight:700;font-size:18px;letter-spacing:.02em;text-align:center}
+.asset-meta{font-size:12px;color:var(--biolume);text-align:center}
+.download-section{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.dl-btn{font-family:'Space Mono',monospace;font-size:12px;padding:8px 16px;background:transparent;color:var(--biolume);border:1px solid var(--biolume);border-radius:2px;cursor:pointer;transition:background .15s,color .15s}
+.dl-btn:hover{background:var(--biolume);color:var(--bg)}
+.inventory-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding:20px;max-width:500px;width:100%}
+.inv-item{width:100%;aspect-ratio:1;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.inv-item canvas{width:48px;height:48px;image-rendering:pixelated}
+.inv-dot{position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%}
+.inv-dot.player{background:var(--biolume)}.inv-dot.enemy{background:var(--warn)}.inv-dot.hazard{background:var(--warn)}.inv-dot.prop{background:var(--glow)}.inv-dot.ui{background:var(--glow)}.inv-dot.vfx{background:var(--biolume)}
+.atlas-preview{position:fixed;bottom:16px;right:16px;width:80px;height:80px;background:rgba(26,58,42,.8);border:1px solid rgba(46,196,182,.3);border-radius:2px;cursor:pointer;z-index:50;box-shadow:0 0 12px rgba(46,196,182,.2)}
+.atlas-preview canvas{width:100%;height:100%;image-rendering:pixelated}
+@media(max-width:767px){
+.inventory-grid{grid-template-columns:repeat(4,1fr)}
+.header h1{font-size:13px}
+.detail-canvas-wrap{width:200px;height:200px}
+}
+@media(prefers-reduced-motion:reduce){
+.thumb{opacity:1!important;transform:none!important;transition:none!important}
+.thumb .watersheet{display:none}
+.specular-overlay{display:none}
+}
+</style>
+</head>
+<body>
+<header class="header">
+<h1>Lacustris Amphibian Warband</h1>
+<span class="badge">14 assets · 64×64</span>
+</header>
+<main class="studio">
+<div class="filmstrip-wrap"><div class="filmstrip" id="filmstrip"></div></div>
+<section class="detail-panel" aria-live="polite">
+<div class="detail-canvas-wrap"><canvas id="detailCanvas" width="256" height="256"></canvas><canvas id="specOverlay" class="specular-overlay" width="256" height="256"></canvas></div>
+<div class="asset-name" id="assetName">Tidecaller Warrior</div>
+<div class="asset-meta" id="assetMeta">64×64 · Player · Item 1/14</div>
+<div class="download-section">
+<button class="dl-btn" id="btnAtlas" aria-label="Download full PNG atlas">Download PNG Atlas</button>
+<button class="dl-btn" id="btnSVG" aria-label="Download selected asset as SVG">Download SVG</button>
+<button class="dl-btn" id="btnJSON" aria-label="Export sprite manifest JSON">Export Manifest</button>
+</div>
+</section>
+<div class="inventory-grid" id="invGrid"></div>
+</main>
+<div class="atlas-preview" id="atlasPreview" title="Click to download atlas"><canvas id="atlasThumb" width="128" height="128"></canvas></div>
+<script>
+'use strict';
+const C={swamp:'#1A3A2A',biolume:'#2EC4B6',warn:'#FF9F1C',deep:'#3D0814',glow:'#C7FCCF'};
+const S=64;
+let selectedIndex=0;
+let specPhase=0;
+let reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Seeded PRNG
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rng=mulberry32(42);
+
+const assets=[
+{name:'Tidecaller Warrior',category:'Player'},
+{name:'Muck Stalker',category:'Player'},
+{name:'Bog Lurker',category:'Enemy'},
+{name:'Spine Drake',category:'Enemy'},
+{name:'Acid Pool Node',category:'Hazard'},
+{name:'Snare Tendril',category:'Hazard'},
+{name:'Tide-Pool Altar',category:'Prop'},
+{name:'Bone Totem',category:'Prop'},
+{name:'Spawn Cluster',category:'Prop'},
+{name:'Health Bar Frame',category:'UI Plate'},
+{name:'Tribal Command Rune',category:'UI Glyph'},
+{name:'Threat Warning Sigil',category:'UI Glyph'},
+{name:'Ink Cloud Burst',category:'VFX'},
+{name:'Mucus Projectile Arc',category:'VFX'}
+];
+
+function darken(hex,pct){
+let r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+r=Math.max(0,Math.floor(r*(1-pct)));g=Math.max(0,Math.floor(g*(1-pct)));b=Math.max(0,Math.floor(b*(1-pct)));
+return`#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
+}
+function lighten(hex,pct){
+let r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+r=Math.min(255,Math.floor(r+(255-r)*pct));g=Math.min(255,Math.floor(g+(255-g)*pct));b=Math.min(255,Math.floor(b+(255-b)*pct));
+return`#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
+}
+
+function drawWetSpecular(ctx,x,y,w,h,tint=C.biolume){
+ctx.save();
+ctx.globalCompositeOperation='screen';
+let grad=ctx.createLinearGradient(x+w*0.15,y,x+w*0.6,y+h*0.3);
+grad.addColorStop(0,'rgba(255,255,255,0)');
+grad.addColorStop(0.3,tint+'66');
+grad.addColorStop(0.5,tint+'AA');
+grad.addColorStop(0.7,tint+'66');
+grad.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=grad;
+ctx.beginPath();
+ctx.ellipse(x+w*0.35,y+h*0.25,w*0.25,h*0.12,-0.3,0,Math.PI*2);
+ctx.fill();
+ctx.restore();
+}
+
+function drawBiolumeWart(ctx,x,y,r){
+ctx.save();
+let grad=ctx.createRadialGradient(x,y,0,x,y,r*2);
+grad.addColorStop(0,C.glow);
+grad.addColorStop(0.4,C.glow+'99');
+grad.addColorStop(1,'rgba(199,252,207,0)');
+ctx.fillStyle=grad;
+ctx.beginPath();ctx.arc(x,y,r*2,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.glow;
+ctx.beginPath();ctx.arc(x,y,r*0.6,0,Math.PI*2);ctx.fill();
+ctx.restore();
+}
+
+function drawAsset(idx,ctx,size){
+ctx.save();
+const s=size/S;
+ctx.scale(s,s);
+switch(idx){
+case 0:drawTidecaller(ctx);break;
+case 1:drawMuckStalker(ctx);break;
+case 2:drawBogLurker(ctx);break;
+case 3:drawSpineDrake(ctx);break;
+case 4:drawAcidPool(ctx);break;
+case 5:drawSnareTendril(ctx);break;
+case 6:drawTidePoolAltar(ctx);break;
+case 7:drawBoneTotem(ctx);break;
+case 8:drawSpawnCluster(ctx);break;
+case 9:drawHealthBar(ctx);break;
+case 10:drawTribalRune(ctx);break;
+case 11:drawThreatSigil(ctx);break;
+case 12:drawInkCloud(ctx);break;
+case 13:drawMucusProjectile(ctx);break;
+}
+ctx.restore();
+}
+
+function drawTidecaller(ctx){
+// Torso - large oval body
+ctx.fillStyle=C.swamp;
+ctx.beginPath();
+ctx.moveTo(22,40);ctx.bezierCurveTo(18,30,20,18,32,14);
+ctx.bezierCurveTo(44,18,46,30,42,40);
+ctx.bezierCurveTo(40,48,24,48,22,40);
+ctx.fill();
+// Dorsal crest spikes
+ctx.fillStyle=darken(C.swamp,0.2);
+for(let i=0;i<5;i++){
+let bx=26+i*3,by=14-i*0.5;
+ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+1.5,by-5-Math.abs(i-2)*1.5);ctx.lineTo(bx+3,by);ctx.fill();
+}
+// Head
+ctx.fillStyle=C.swamp;
+ctx.beginPath();ctx.ellipse(32,12,8,6,0,0,Math.PI*2);ctx.fill();
+// Eyes
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.ellipse(28,10,2,2.5,0,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(36,10,2,2.5,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.warn;
+ctx.beginPath();ctx.arc(28,10,1,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(36,10,1,0,Math.PI*2);ctx.fill();
+// War paint stripes
+ctx.strokeStyle=C.warn;ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(25,14);ctx.lineTo(23,10);ctx.stroke();
+ctx.beginPath();ctx.moveTo(39,14);ctx.lineTo(41,10);ctx.stroke();
+ctx.beginPath();ctx.moveTo(27,16);ctx.lineTo(24,13);ctx.stroke();
+// Webbed forelimbs
+ctx.fillStyle=darken(C.swamp,0.1);
+// Left arm
+ctx.beginPath();ctx.moveTo(22,28);ctx.bezierCurveTo(16,30,10,34,8,38);
+ctx.lineTo(6,36);ctx.lineTo(8,34);ctx.lineTo(6,32);ctx.lineTo(9,31);
+ctx.lineTo(7,29);ctx.lineTo(12,28);ctx.bezierCurveTo(14,26,18,26,22,28);ctx.fill();
+// Right arm
+ctx.beginPath();ctx.moveTo(42,28);ctx.bezierCurveTo(48,30,54,34,56,38);
+ctx.lineTo(58,36);ctx.lineTo(56,34);ctx.lineTo(58,32);ctx.lineTo(55,31);
+ctx.lineTo(57,29);ctx.lineTo(52,28);ctx.bezierCurveTo(50,26,46,26,42,28);ctx.fill();
+// Legs
+ctx.fillStyle=darken(C.swamp,0.15);
+ctx.beginPath();ctx.moveTo(26,44);ctx.bezierCurveTo(22,50,18,56,16,60);
+ctx.lineTo(14,58);ctx.lineTo(12,60);ctx.lineTo(14,56);ctx.lineTo(12,54);
+ctx.lineTo(16,52);ctx.bezierCurveTo(18,48,22,44,26,44);ctx.fill();
+ctx.beginPath();ctx.moveTo(38,44);ctx.bezierCurveTo(42,50,46,56,48,60);
+ctx.lineTo(50,58);ctx.lineTo(52,60);ctx.lineTo(50,56);ctx.lineTo(52,54);
+ctx.lineTo(48,52);ctx.bezierCurveTo(46,48,42,44,38,44);ctx.fill();
+// Biolume warts along spine
+drawBiolumeWart(ctx,30,20,1.5);
+drawBiolumeWart(ctx,34,24,1.2);
+drawBiolumeWart(ctx,28,30,1);
+drawBiolumeWart(ctx,36,34,1.3);
+// Specular
+drawWetSpecular(ctx,20,12,24,30,C.biolume);
+}
+
+function drawMuckStalker(ctx){
+// Low crouched body
+ctx.fillStyle=C.swamp;
+ctx.beginPath();
+ctx.moveTo(16,42);ctx.bezierCurveTo(14,34,18,26,32,24);
+ctx.bezierCurveTo(46,26,50,34,48,42);
+ctx.bezierCurveTo(46,50,18,50,16,42);
+ctx.fill();
+// Elongated head low forward
+ctx.fillStyle=C.swamp;
+ctx.beginPath();ctx.ellipse(32,22,10,5,0,0,Math.PI*2);ctx.fill();
+// Narrow eyes
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.ellipse(27,21,2.5,1.2,-0.1,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(37,21,2.5,1.2,0.1,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.biolume;
+ctx.beginPath();ctx.arc(27,21,0.8,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(37,21,0.8,0,Math.PI*2);ctx.fill();
+// Elongated digits - front left
+ctx.fillStyle=darken(C.swamp,0.1);
+for(let d=0;d<3;d++){
+ctx.beginPath();ctx.moveTo(16+d*2,42);
+ctx.bezierCurveTo(12+d*2,48+d*2,10+d*3,54+d*2,8+d*2,58+d);
+ctx.lineTo(7+d*2,57+d);ctx.lineTo(9+d*2,53+d);ctx.lineTo(11+d*2,48+d);
+ctx.bezierCurveTo(12+d,44,14,42,16+d*2,42);ctx.fill();
+}
+// Front right
+for(let d=0;d<3;d++){
+ctx.beginPath();ctx.moveTo(44+d*2,42);
+ctx.bezierCurveTo(48+d*2,48+d*2,50+d*3-d*4,54+d*2,52-d*2,58+d);
+ctx.lineTo(53-d*2,57+d);ctx.lineTo(51-d*2,53+d);ctx.lineTo(49-d*2,48+d);
+ctx.bezierCurveTo(48-d,44,46,42,44+d*2,42);ctx.fill();
+}
+// Mucus drip from chin
+ctx.fillStyle=C.biolume+'88';
+ctx.beginPath();ctx.moveTo(32,27);ctx.bezierCurveTo(31,30,32,33,31.5,36);
+ctx.bezierCurveTo(31,38,32,39,32,40);ctx.bezierCurveTo(33,39,33,38,32.5,36);
+ctx.bezierCurveTo(33,33,33,30,32,27);ctx.fill();
+// Small droplet
+ctx.beginPath();ctx.arc(32,41,1.2,0,Math.PI*2);ctx.fill();
+// Specular
+drawWetSpecular(ctx,18,22,28,22,C.biolume);
+}
+
+function drawBogLurker(ctx){
+// Flattened wide body
+ctx.fillStyle=darken(C.swamp,0.15);
+ctx.beginPath();
+ctx.moveTo(8,40);ctx.bezierCurveTo(6,34,12,28,32,26);
+ctx.bezierCurveTo(52,28,58,34,56,40);
+ctx.bezierCurveTo(54,48,10,48,8,40);
+ctx.fill();
+// Wide maw
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.moveTo(18,34);ctx.bezierCurveTo(22,38,42,38,46,34);
+ctx.bezierCurveTo(42,42,22,42,18,34);ctx.fill();
+// Teeth ridges
+ctx.fillStyle='#ddd';
+for(let i=0;i<6;i++){
+let tx=22+i*4;
+ctx.beginPath();ctx.moveTo(tx,35);ctx.lineTo(tx+1,33);ctx.lineTo(tx+2,35);ctx.fill();
+ctx.beginPath();ctx.moveTo(tx,39);ctx.lineTo(tx+1,41);ctx.lineTo(tx+2,39);ctx.fill();
+}
+// Throat flash
+ctx.fillStyle=C.warn;
+ctx.beginPath();ctx.ellipse(32,38,6,3,0,0,Math.PI*2);ctx.fill();
+// Dorsal eyes
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.ellipse(24,28,3,3.5,0,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(40,28,3,3.5,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.warn;
+ctx.beginPath();ctx.arc(24,28,1.2,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(40,28,1.2,0,Math.PI*2);ctx.fill();
+// Flat limbs spread wide
+ctx.fillStyle=darken(C.swamp,0.2);
+ctx.beginPath();ctx.moveTo(12,40);ctx.lineTo(4,46);ctx.lineTo(2,44);ctx.lineTo(6,42);ctx.lineTo(4,40);ctx.lineTo(10,38);ctx.fill();
+ctx.beginPath();ctx.moveTo(52,40);ctx.lineTo(60,46);ctx.lineTo(62,44);ctx.lineTo(58,42);ctx.lineTo(60,40);ctx.lineTo(54,38);ctx.fill();
+// Rear legs
+ctx.beginPath();ctx.moveTo(18,46);ctx.lineTo(12,54);ctx.lineTo(10,52);ctx.lineTo(14,48);ctx.fill();
+ctx.beginPath();ctx.moveTo(46,46);ctx.lineTo(52,54);ctx.lineTo(54,52);ctx.lineTo(50,48);ctx.fill();
+drawWetSpecular(ctx,12,26,40,16,C.biolume);
+}
+
+function drawSpineDrake(ctx){
+// Upright bipedal torso
+ctx.fillStyle=C.swamp;
+ctx.beginPath();
+ctx.moveTo(26,44);ctx.bezierCurveTo(24,34,26,22,32,16);
+ctx.bezierCurveTo(38,22,40,34,38,44);
+ctx.bezierCurveTo(36,50,28,50,26,44);
+ctx.fill();
+// Segmented dorsal ridge (7 segments)
+ctx.fillStyle=darken(C.swamp,0.25);
+for(let i=0;i<7;i++){
+let sy=16+i*4;
+ctx.beginPath();ctx.moveTo(31,sy);ctx.lineTo(32,sy-3);ctx.lineTo(33,sy);ctx.fill();
+}
+// Head
+ctx.fillStyle=C.swamp;
+ctx.beginPath();ctx.ellipse(32,14,6,5,0,0,Math.PI*2);ctx.fill();
+// Snout
+ctx.beginPath();ctx.moveTo(32,10);ctx.lineTo(30,8);ctx.lineTo(34,8);ctx.closePath();ctx.fill();
+// Eyes
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.arc(29,13,1.8,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(35,13,1.8,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.warn;
+ctx.beginPath();ctx.arc(29,13,0.7,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(35,13,0.7,0,Math.PI*2);ctx.fill();
+// Thin agile arms with claws
+ctx.fillStyle=darken(C.swamp,0.1);
+ctx.beginPath();ctx.moveTo(26,28);ctx.bezierCurveTo(20,30,16,34,14,36);
+ctx.lineTo(12,35);ctx.lineTo(13,33);ctx.lineTo(11,32);ctx.lineTo(14,30);ctx.fill();
+ctx.beginPath();ctx.moveTo(38,28);ctx.bezierCurveTo(44,30,48,34,50,36);
+ctx.lineTo(52,35);ctx.lineTo(51,33);ctx.lineTo(53,32);ctx.lineTo(50,30);ctx.fill();
+// Clawed feet
+ctx.fillStyle=darken(C.swamp,0.15);
+ctx.beginPath();ctx.moveTo(28,48);ctx.lineTo(24,56);ctx.lineTo(22,58);ctx.lineTo(23,56);
+ctx.lineTo(21,57);ctx.lineTo(23,54);ctx.lineTo(21,55);ctx.lineTo(24,52);ctx.lineTo(28,48);ctx.fill();
+ctx.beginPath();ctx.moveTo(36,48);ctx.lineTo(40,56);ctx.lineTo(42,58);ctx.lineTo(41,56);
+ctx.lineTo(43,57);ctx.lineTo(41,54);ctx.lineTo(43,55);ctx.lineTo(40,52);ctx.lineTo(36,48);ctx.fill();
+// Smaller biolume warts
+drawBiolumeWart(ctx,30,22,1);
+drawBiolumeWart(ctx,34,28,0.8);
+drawBiolumeWart(ctx,28,36,0.9);
+drawWetSpecular(ctx,24,14,16,30,C.biolume);
+}
+
+function drawAcidPool(ctx){
+// Irregular pool disc
+ctx.fillStyle=darken(C.swamp,0.2);
+ctx.beginPath();
+ctx.moveTo(12,36);
+ctx.bezierCurveTo(8,30,14,22,24,20);
+ctx.bezierCurveTo(30,18,40,18,48,22);
+ctx.bezierCurveTo(56,26,58,34,52,40);
+ctx.bezierCurveTo(48,46,36,48,28,46);
+ctx.bezierCurveTo(18,44,14,42,12,36);
+ctx.fill();
+// Inner acid gradient
+let grad=ctx.createRadialGradient(32,32,4,32,32,20);
+grad.addColorStop(0,C.swamp);
+grad.addColorStop(0.5,darken(C.swamp,0.1));
+grad.addColorStop(1,C.biolume+'88');
+ctx.fillStyle=grad;
+ctx.beginPath();
+ctx.moveTo(16,34);
+ctx.bezierCurveTo(14,28,18,24,28,22);
+ctx.bezierCurveTo(36,20,44,22,50,26);
+ctx.bezierCurveTo(54,30,54,36,48,40);
+ctx.bezierCurveTo(42,44,24,44,16,34);
+ctx.fill();
+// Dissolve-edge rim highlights
+ctx.strokeStyle=C.biolume+'66';ctx.lineWidth=1.5;
+ctx.beginPath();
+ctx.moveTo(16,34);ctx.bezierCurveTo(14,28,18,24,28,22);
+ctx.bezierCurveTo(36,20,44,22,50,26);ctx.stroke();
+// Bubbles
+ctx.fillStyle=C.biolume+'44';
+ctx.beginPath();ctx.arc(28,30,3,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(36,28,2,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(32,34,2.5,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(24,36,1.5,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(40,34,1.8,0,Math.PI*2);ctx.fill();
+// Bubble highlights
+ctx.fillStyle=C.biolume+'88';
+ctx.beginPath();ctx.arc(27,29,1,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(35,27,0.7,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(31,33,0.8,0,Math.PI*2);ctx.fill();
+drawWetSpecular(ctx,16,22,32,16,C.biolume);
+}
+
+function drawSnareTendril(ctx){
+// Coiled vertical tendril
+ctx.strokeStyle=darken(C.swamp,0.1);ctx.lineWidth=4;ctx.lineCap='round';
+ctx.beginPath();
+ctx.moveTo(32,58);ctx.bezierCurveTo(32,52,28,48,30,42);
+ctx.bezierCurveTo(32,36,36,34,34,28);
+ctx.bezierCurveTo(32,22,28,20,30,14);
+ctx.bezierCurveTo(32,10,34,8,32,6);
+ctx.stroke();
+// Membrane between coils
+ctx.fillStyle=darken(C.swamp,0.05)+'88';
+ctx.beginPath();ctx.moveTo(28,42);ctx.bezierCurveTo(26,38,28,36,30,34);
+ctx.lineTo(36,32);ctx.bezierCurveTo(38,36,36,40,34,42);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(28,28);ctx.bezierCurveTo(26,24,28,22,30,20);
+ctx.lineTo(34,18);ctx.bezierCurveTo(36,22,34,26,32,28);ctx.closePath();ctx.fill();
+// Suction cup tips (4 bulbs)
+const cups=[[30,42],[34,28],[30,14],[32,6]];
+cups.forEach(([cx,cy])=>{
+ctx.fillStyle=darken(C.swamp,0.05);
+ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.arc(cx,cy,1.5,0,Math.PI*2);ctx.fill();
+});
+// Vein network in glow
+ctx.strokeStyle=C.glow+'44';ctx.lineWidth=0.5;
+ctx.beginPath();ctx.moveTo(30,42);ctx.lineTo(28,38);ctx.lineTo(30,34);ctx.stroke();
+ctx.beginPath();ctx.moveTo(34,28);ctx.lineTo(32,24);ctx.lineTo(30,20);ctx.stroke();
+ctx.beginPath();ctx.moveTo(30,14);ctx.lineTo(32,11);ctx.stroke();
+drawBiolumeWart(ctx,30,42,1);
+drawBiolumeWart(ctx,34,28,0.8);
+drawWetSpecular(ctx,26,6,12,52,C.biolume);
+}
+
+function drawTidePoolAltar(ctx){
+// Stone slab base
+ctx.fillStyle='#3a4a3e';
+ctx.beginPath();
+ctx.moveTo(10,44);ctx.lineTo(54,44);ctx.lineTo(56,48);ctx.lineTo(52,54);
+ctx.lineTo(12,54);ctx.lineTo(8,48);ctx.closePath();ctx.fill();
+// Slab top face
+ctx.fillStyle='#4a5a4e';
+ctx.beginPath();
+ctx.moveTo(10,44);ctx.lineTo(54,44);ctx.lineTo(52,40);ctx.lineTo(12,40);ctx.closePath();ctx.fill();
+// Central water depression with specular
+let wGrad=ctx.createRadialGradient(32,42,2,32,42,10);
+wGrad.addColorStop(0,'#1a3a4a');
+wGrad.addColorStop(0.7,'#0d2030');
+wGrad.addColorStop(1,'#3a4a3e');
+ctx.fillStyle=wGrad;
+ctx.beginPath();ctx.ellipse(32,42,10,3,0,0,Math.PI*2);ctx.fill();
+// Water specular reflection
+ctx.fillStyle='rgba(200,240,255,0.3)';
+ctx.beginPath();ctx.ellipse(29,41,3,1,-0.3,0,Math.PI*2);ctx.fill();
+// Anemone/coral growths
+ctx.fillStyle=C.biolume;
+for(let i=0;i<5;i++){
+let ax=14+i*9,ay=38+rng()*3;
+ctx.beginPath();
+ctx.moveTo(ax,ay);ctx.bezierCurveTo(ax-2,ay-6,ax+2,ay-8,ax,ay-10);
+ctx.bezierCurveTo(ax+3,ay-8,ax+4,ay-5,ax,ay);ctx.fill();
+// Tentacle tips
+ctx.fillStyle=C.glow;
+ctx.beginPath();ctx.arc(ax,ay-10,1.2,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=C.biolume;
+}
+// Side encrustations
+ctx.fillStyle=C.biolume+'88';
+ctx.beginPath();ctx.arc(14,46,2,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(50,46,2.5,0,Math.PI*2);ctx.fill();
+drawWetSpecular(ctx,12,38,40,12,C.biolume);
+}
+
+function drawBoneTotem(ctx){
+// Stack of 4 vertebrae
+const vy=[52,42,32,22];
+vy.forEach((cy,i)=>{
+ctx.fillStyle=i%2===0?'#d4cfc0':'#c8c3b4';
+ctx.beginPath();
+ctx.ellipse(32,cy,8,4,0,0,Math.PI*2);ctx.fill();
+// Vertebra wings
+ctx.beginPath();ctx.moveTo(24,cy);ctx.lineTo(20,cy-2);ctx.lineTo(22,cy+2);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(40,cy);ctx.lineTo(44,cy-2);ctx.lineTo(42,cy+2);ctx.closePath();ctx.fill();
+// Central hole
+ctx.fillStyle=C.deep;
+ctx.beginPath();ctx.ellipse(32,cy,2.5,1.5,0,0,Math.PI*2);ctx.fill();
+});
+// Membrane wraps between bones
+ctx.fillStyle=darken(C.swamp,0.1)+'aa';
+ctx.beginPath();ctx.moveTo(24,48);ctx.bezierCurveTo(22,46,22,44,24,42);
+ctx.lineTo(26,43);ctx.bezierCurveTo(24,45,24,47,26,48);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(40,48);ctx.bezierCurveTo(42,46,42,44,40,42);
+ctx.lineTo(38,43);ctx.bezierCurveTo(40,45,40,47,38,48);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(24,38);ctx.bezierCurveTo(22,36,22,34,24,32);
+ctx.lineTo(26,33);ctx.bezierCurveTo(24,35,24,37,26,38);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(40,38);ctx.bezierCurveTo(42,36,42,34,40,32);
+ctx.lineTo(38,33);ctx.bezierCurveTo(40,35,40,37,38,38);ctx.closePath();ctx.fill();
+// Top antler forks
+ctx.fillStyle='#d4cfc0';
+ctx.beginPath();ctx.moveTo(30,20);ctx.lineTo(26,12);ctx.lineTo(24,8);ctx.lineTo(26,9);ctx.lineTo(28,14);ctx.lineTo(30,18);ctx.fill();
+ctx.beginPath();ctx.moveTo(34,20);ctx.lineTo(38,12);ctx.lineTo(40,8);ctx.lineTo(38,9);ctx.lineTo(36,14);ctx.lineTo(34,18);ctx.fill();
+// Second fork pair
+ctx.beginPath();ctx.moveTo(27,13);ctx.lineTo(24,10);ctx.lineTo(22,12);ctx.lineTo(25,14);ctx.fill();
+ctx.beginPath();ctx.moveTo(37,13);ctx.lineTo(40,10);ctx.lineTo(42,12);ctx.lineTo(39,14);ctx.fill();
+drawWetSpecular(ctx,22,8,20,48,C.biolume+'44');
+}
+
+function drawSpawnCluster(ctx){
+// Irregular egg sac mass - outer membrane
+ctx.fillStyle=darken(C.swamp,0.05)+'66';
+ctx.beginPath();
+ctx.moveTo(14,44);
+ctx.bezierCurveTo(10,36,14,24,22,20);
+ctx.bezierCurveTo(28,16,38,16,44,20);
+ctx.bezierCurveTo(52,24,56,36,50,44);
+ctx.bezierCurveTo(46,50,18,50,14,44);
+ctx.fill();
+// Inner translucent layer
+ctx.fillStyle=darken(C.swamp,0.1)+'44';
+ctx.beginPath();
+ctx.moveTo(18,42);
+ctx.bezierCurveTo(16,36,18,26,26,22);
+ctx.bezierCurveTo(32,20,38,20,42,24);
+ctx.bezierCurveTo(48,28,50,36,46,42);
+ctx.bezierCurveTo(42,46,22,46,18,42);
+ctx.fill();
+// Embryo shapes inside (5-7 darker forms)
+const embryos=[[24,30],[32,26],[40,30],[28,38],[36,38],[32,34],[22,34]];
+embryos.forEach(([ex,ey],i)=>{
+ctx.fillStyle=darken(C.swamp,0.3)+'cc';
+ctx.beginPath();ctx.ellipse(ex,ey,3+i%2,2.5+i%3,0.3*i,0,Math.PI*2);ctx.fill();
+// Faint internal glow
+ctx.fillStyle=C.glow+'33';
+ctx.beginPath();ctx.arc(ex,ey,2,0,Math.PI*2);ctx.fill();
+});
+// Membrane highlight edges
+ctx.strokeStyle=C.glow+'22';ctx.lineWidth=0.5;
+ctx.beginPath();ctx.moveTo(20,24);ctx.bezierCurveTo(24,20,30,18,36,18);ctx.stroke();
+ctx.beginPath();ctx.moveTo(44,24);ctx.bezierCurveTo(48,28,50,34,48,40);ctx.stroke();
+drawWetSpecular(ctx,16,18,32,26,C.biolume+'66');
+}
+
+function drawHealthBar(ctx){
+// Organic chitin border
+ctx.fillStyle=darken(C.swamp,0.2);
+ctx.beginPath();
+ctx.moveTo(6,26);ctx.lineTo(58,26);ctx.quadraticCurveTo(62,26,62,30);
+ctx.lineTo(62,38);ctx.quadraticCurveTo(62,42,58,42);
+ctx.lineTo(6,42);ctx.quadraticCurveTo(2,42,2,38);
+ctx.lineTo(2,30);ctx.quadraticCurveTo(2,26,6,26);ctx.fill();
+// Chitin segments
+ctx.strokeStyle=darken(C.swamp,0.35);ctx.lineWidth=1;
+for(let i=0;i<6;i++){
+let sx=8+i*9;
+ctx.beginPath();ctx.moveTo(sx,26);ctx.lineTo(sx,42);ctx.stroke();
+}
+// Interior channel
+ctx.fillStyle=darken(C.swamp,0.4);
+ctx.beginPath();
+ctx.roundRect(6,29,52,8,2);ctx.fill();
+// Moss fill
+ctx.fillStyle=C.glow;
+ctx.beginPath();
+ctx.roundRect(7,30,36,6,1);ctx.fill();
+// Moss texture dots
+ctx.fillStyle=C.glow+'88';
+for(let i=0;i<8;i++){
+ctx.beginPath();ctx.arc(10+i*4,33,1,0,Math.PI*2);ctx.fill();
+}
+// Cracked chitin on empty portion
+ctx.strokeStyle=C.deep;ctx.lineWidth=0.7;
+ctx.beginPath();ctx.moveTo(46,30);ctx.lineTo(48,34);ctx.lineTo(46,38);ctx.stroke();
+ctx.beginPath();ctx.moveTo(50,31);ctx.lineTo(52,35);ctx.stroke();
+// Top edge specular
+ctx.fillStyle='rgba(255,255,255,0.15)';
+ctx.beginPath();ctx.roundRect(6,26,52,3,1);ctx.fill();
+}
+
+function drawTribalRune(ctx){
+// Angular amphibian foot-web pattern - 5 pointed star
+ctx.fillStyle=C.glow;
+ctx.beginPath();
+// 5-pointed angular star with web connections
+ctx.moveTo(32,8);ctx.lineTo(36,20);ctx.lineTo(48,16);ctx.lineTo(40,26);
+ctx.lineTo(52,32);ctx.lineTo(40,36);ctx.lineTo(48,48);ctx.lineTo(36,42);
+ctx.lineTo(32,56);ctx.lineTo(28,42);ctx.lineTo(16,48);ctx.lineTo(24,36);
+ctx.lineTo(12,32);ctx.lineTo(24,26);ctx.lineTo(16,16);ctx.lineTo(28,20);
+ctx.closePath();ctx.fill();
+// Inner geometric cut
+ctx.fillStyle=C.bg||'#080f0a';
+ctx.beginPath();
+ctx.moveTo(32,18);ctx.lineTo(38,26);ctx.lineTo(44,32);ctx.lineTo(38,38);
+ctx.lineTo(32,46);ctx.lineTo(26,38);ctx.lineTo(20,32);ctx.lineTo(26,26);
+ctx.closePath();ctx.fill();
+// Center dot
+ctx.fillStyle=C.glow;
+ctx.beginPath();ctx.arc(32,32,3,0,Math.PI*2);ctx.fill();
+// Web lines from center to points
+ctx.strokeStyle=C.glow+'88';ctx.lineWidth=0.8;
+ctx.beginPath();ctx.moveTo(32,29);ctx.lineTo(32,18);ctx.stroke();
+ctx.beginPath();ctx.moveTo(35,30);ctx.lineTo(44,26);ctx.stroke();
+ctx.beginPath();ctx.moveTo(35,34);ctx.lineTo(44,38);ctx.stroke();
+ctx.beginPath();ctx.moveTo(32,35);ctx.lineTo(32,46);ctx.stroke();
+ctx.beginPath();ctx.moveTo(29,34);ctx.lineTo(20,38);ctx.stroke();
+ctx.beginPath();ctx.moveTo(29,30);ctx.lineTo(20,26);ctx.stroke();
+}
+
+function drawThreatSigil(ctx){
+// Dark rounded rectangle plate
+ctx.fillStyle=C.deep;
+ctx.beginPath();
+ctx.roundRect(10,10,44,44,4);ctx.fill();
+// Three parallel claw slashes at 15° angle
+ctx.save();
+ctx.translate(32,32);
+ctx.rotate(-15*Math.PI/180);
+ctx.strokeStyle=C.warn;ctx.lineWidth=3;ctx.lineCap='round';
+// Slash 1
+ctx.beginPath();ctx.moveTo(-12,-16);ctx.bezierCurveTo(-10,-8,-8,0,-6,8);ctx.stroke();
+// Taper ends
+ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(-12,-16);ctx.lineTo(-13,-19);ctx.stroke();
+ctx.beginPath();ctx.moveTo(-6,8);ctx.lineTo(-5,12);ctx.stroke();
+// Slash 2
+ctx.lineWidth=3;
+ctx.beginPath();ctx.moveTo(0,-16);ctx.bezierCurveTo(2,-8,3,0,4,8);ctx.stroke();
+ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(-1,-19);ctx.stroke();
+ctx.beginPath();ctx.moveTo(4,8);ctx.lineTo(5,12);ctx.stroke();
+// Slash 3
+ctx.lineWidth=3;
+ctx.beginPath();ctx.moveTo(12,-16);ctx.bezierCurveTo(13,-8,14,0,14,8);ctx.stroke();
+ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(12,-16);ctx.lineTo(11,-19);ctx.stroke();
+ctx.beginPath();ctx.moveTo(14,8);ctx.lineTo(15,12);ctx.stroke();
+ctx.restore();
+// Edge highlight on plate
+ctx.strokeStyle=C.warn+'44';ctx.lineWidth=1;
+ctx.beginPath();ctx.roundRect(11,11,42,42,3);ctx.stroke();
+}
+
+function drawInkCloud(ctx){
+// Radial expansion - multiple irregular blob arms
+const cx=32,cy=32;
+// Outer wispy tendrils
+ctx.fillStyle=C.biolume+'44';
+for(let i=0;i<10;i++){
+let a=i*Math.PI*2/10;
+let r=22+rng()*6;
+ctx.beginPath();
+ctx.moveTo(cx,cy);
+ctx.bezierCurveTo(
+cx+Math.cos(a-0.2)*r*0.5,cy+Math.sin(a-0.2)*r*0.5,
+cx+Math.cos(a+0.1)*r*0.8,cy+Math.sin(a+0.1)*r*0.8,
+cx+Math.cos(a)*r,cy+Math.sin(a)*r
+);
+ctx.bezierCurveTo(
+cx+Math.cos(a+0.15)*r*0.7,cy+Math.sin(a+0.15)*r*0.7,
+cx+Math.cos(a+0.3)*r*0.4,cy+Math.sin(a+0.3)*r*0.4,
+cx,cy
+);
+ctx.fill();
+}
+// Mid layer
+ctx.fillStyle=C.swamp+'cc';
+for(let i=0;i<8;i++){
+let a=i*Math.PI*2/8+0.3;
+let r=14+rng()*4;
+ctx.beginPath();
+ctx.ellipse(cx+Math.cos(a)*6,cy+Math.sin(a)*6,r*0.5,r*0.35,a,0,Math.PI*2);
+ctx.fill();
+}
+// Dense core
+let coreGrad=ctx.createRadialGradient(cx,cy,0,cx,cy,10);
+coreGrad.addColorStop(0,C.deep);
+coreGrad.addColorStop(0.6,C.swamp);
+coreGrad.addColorStop(1,'rgba(26,58,42,0)');
+ctx.fillStyle=coreGrad;
+ctx.beginPath();ctx.arc(cx,cy,10,0,Math.PI*2);ctx.fill();
+// Particle specks
+ctx.fillStyle=C.biolume+'66';
+for(let i=0;i<12;i++){
+let a=rng()*Math.PI*2;
+let r=16+rng()*12;
+ctx.beginPath();ctx.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,0.8+rng(),0,Math.PI*2);ctx.fill();
+}
+drawWetSpecular(ctx,14,14,36,36,C.biolume+'33');
+}
+
+function drawMucusProjectile(ctx){
+// Elongated teardrop - leading edge sharp right
+ctx.fillStyle=C.biolume+'99';
+ctx.beginPath();
+ctx.moveTo(54,32); // sharp tip right
+ctx.bezierCurveTo(48,28,36,26,24,28);
+ctx.bezierCurveTo(14,30,8,32,8,32);
+ctx.bezierCurveTo(8,32,14,34,24,36);
+ctx.bezierCurveTo(36,38,48,36,54,32);
+ctx.fill();
+// Translucent body overlay
+let pGrad=ctx.createLinearGradient(8,32,54,32);
+pGrad.addColorStop(0,C.biolume+'22');
+pGrad.addColorStop(0.5,C.biolume+'66');
+pGrad.addColorStop(1,C.biolume);
+ctx.fillStyle=pGrad;
+ctx.beginPath();
+ctx.moveTo(54,32);
+ctx.bezierCurveTo(48,29,36,27,24,29);
+ctx.bezierCurveTo(14,30,10,32,10,32);
+ctx.bezierCurveTo(10,32,14,34,24,35);
+ctx.bezierCurveTo(36,37,48,35,54,32);
+ctx.fill();
+// Trailing drip-off droplets
+ctx.fillStyle=C.biolume+'88';
+ctx.beginPath();ctx.ellipse(10,32,3,2,0,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(6,34,2,1.5,0.3,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(4,30,1.5,1,-0.2,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(2,33,1,0.8,0,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.ellipse(1,31,0.7,0.5,0,0,Math.PI*2);ctx.fill();
+// Leading edge bright core
+ctx.fillStyle=C.glow+'aa';
+ctx.beginPath();
+ctx.moveTo(54,32);ctx.bezierCurveTo(50,30,46,30,42,31);
+ctx.bezierCurveTo(46,32,50,32,54,32);ctx.fill();
+// Stretchy strand details
+ctx.strokeStyle=C.biolume+'44';ctx.lineWidth=0.5;
+ctx.beginPath();ctx.moveTo(12,31);ctx.bezierCurveTo(16,29,22,29,28,30);ctx.stroke();
+ctx.beginPath();ctx.moveTo(12,33);ctx.bezierCurveTo(16,35,22,35,28,34);ctx.stroke();
+drawWetSpecular(ctx,10,26,40,12,C.glow+'44');
+}
+
+// Render all assets to offscreen canvases
+const assetCanvases=[];
+function renderAllAssets(){
+for(let i=0;i<14;i++){
+let c=document.createElement('canvas');
+c.width=S;c.height=S;
+let ctx=c.getContext('2d');
+drawAsset(i,ctx,S);
+assetCanvases.push(c);
+}
+}
+
+// Build filmstrip
+function buildFilmstrip(){
+const strip=document.getElementById('filmstrip');
+strip.innerHTML='';
+for(let i=0;i<14;i++){
+let div=document.createElement('div');
+div.className='thumb'+(i===selectedIndex?' active':'');
+div.setAttribute('data-idx',i);
+div.tabIndex=0;
+div.setAttribute('role','button');
+div.setAttribute('aria-label',assets[i].name);
+let c=document.createElement('canvas');
+c.width=S;c.height=S;
+let ctx=c.getContext('2d');
+drawAsset(i,ctx,S);
+div.appendChild(c);
+let ws=document.createElement('div');
+ws.className='watersheet';
+div.appendChild(ws);
+div.addEventListener('click',()=>selectAsset(i));
+div.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectAsset(i)}});
+strip.appendChild(div);
+}
+}
+
+// Entrance animation
+function animateEntrance(){
+if(reducedMotion){
+document.querySelectorAll('.thumb').forEach(t=>t.classList.add('entered'));
+return;
+}
+const thumbs=document.querySelectorAll('.thumb');
+thumbs.forEach((t,i)=>{
+setTimeout(()=>{
+t.classList.add('entered');
+let ws=t.querySelector('.watersheet');
+ws.style.height='8px';
+setTimeout(()=>{ws.style.height='0'},300);
+},i*120);
+});
+}
+
+// Select asset
+function selectAsset(idx){
+selectedIndex=idx;
+document.querySelectorAll('.thumb').forEach((t,i)=>{
+t.classList.toggle('active',i===idx);
+});
+document.getElementById('assetName').textContent=assets[idx].name;
+document.getElementById('assetMeta').textContent=`64×64 · ${assets[idx].category} · Item ${idx+1}/14`;
+renderDetail();
+}
+
+// Detail panel rendering with specular sweep
+let detailAnimId=null;
+function renderDetail(){
+if(detailAnimId)cancelAnimationFrame(detailAnimId);
+const dc=document.getElementById('detailCanvas');
+const ctx=dc.getContext('2d');
+const so=document.getElementById('specOverlay');
+const sctx=so.getContext('2d');
+
+function frame(){
+ctx.clearRect(0,0,256,256);
+ctx.imageSmoothingEnabled=false;
+ctx.drawImage(assetCanvases[selectedIndex],0,0,64,64,0,0,256,256);
+
+// Specular sweep
+sctx.clearRect(0,0,256,256);
+if(!reducedMotion){
+specPhase=(specPhase+1)%180; // ~3s at 60fps
+let px=specPhase/180;
+let bandX=-80+px*416;
+let grad=sctx.createLinearGradient(bandX,0,bandX+80,0);
+grad.addColorStop(0,'rgba(199,252,207,0)');
+grad.addColorStop(0.3,'rgba(199,252,207,0.15)');
+grad.addColorStop(0.5,'rgba(199,252,207,0.25)');
+grad.addColorStop(0.7,'rgba(199,252,207,0.15)');
+grad.addColorStop(1,'rgba(199,252,207,0)');
+sctx.fillStyle=grad;
+sctx.fillRect(0,0,256,256);
+}
+detailAnimId=requestAnimationFrame(frame);
+}
+frame();
+}
+
+// Inventory grid
+function buildInventory(){
+const grid=document.getElementById('invGrid');
+grid.innerHTML='';
+const catColors={Player:'player',Enemy:'enemy',Hazard:'hazard',Prop:'prop','UI Plate':'ui','UI Glyph':'ui',VFX:'vfx'};
+for(let i=0;i<14;i++){
+let div=document.createElement('div');
+div.className='inv-item';
+div.title=assets[i].name;
+div.addEventListener('click',()=>selectAsset(i));
+let c=document.createElement('canvas');
+c.width=S;c.height=S;
+let ctx=c.getContext('2d');
+drawAsset(i,ctx,S);
+div.appendChild(c);
+let dot=document.createElement('div');
+dot.className='inv-dot '+(catColors[assets[i].category]||'player');
+div.appendChild(dot);
+grid.appendChild(div);
+}
+}
+
+// Atlas generation
+function generateAtlas(){
+let atlas=document.createElement('canvas');
+atlas.width=512;atlas.height=128;
+let actx=atlas.getContext('2d');
+for(let i=0;i<14;i++){
+let col=i%8,row=Math.floor(i/8);
+actx.drawImage(assetCanvases[i],col*64,row*64);
+}
+return atlas;
+}
+
+function updateAtlasThumb(){
+const tc=document.getElementById('atlasThumb');
+const tctx=tc.getContext('2d');
+tctx.clearRect(0,0,128,128);
+tctx.imageSmoothingEnabled=true;
+let atlas=generateAtlas();
+tctx.drawImage(atlas,0,0,512,128,0,0,128,32);
+// Add glow effect
+tctx.shadowColor=C.biolume;
+tctx.shadowBlur=4;
+tctx.strokeStyle=C.biolume+'44';
+tctx.strokeRect(0,0,128,32);
+tctx.shadowBlur=0;
+}
+
+// Downloads
+function downloadBlob(blob,filename){
+let url=URL.createObjectURL(blob);
+let a=document.createElement('a');
+a.href=url;a.download=filename;
+document.body.appendChild(a);a.click();
+document.body.removeChild(a);
+URL.revokeObjectURL(url);
+}
+
+document.getElementById('btnAtlas').addEventListener('click',()=>{
+let atlas=generateAtlas();
+atlas.toBlob(blob=>downloadBlob(blob,'lacustris-amphibian-warband-atlas.png'),'image/png');
+});
+
+document.getElementById('btnSVG').addEventListener('click',()=>{
+let svgContent=generateSVG(selectedIndex);
+let blob=new Blob([svgContent],{type:'image/svg+xml'});
+downloadBlob(blob,assets[selectedIndex].name.toLowerCase().replace(/\s+/g,'-')+'.svg');
+});
+
+document.getElementById('btnJSON').addEventListener('click',()=>{
+let manifest=assets.map((a,i)=>({
+name:a.name,category:a.category,index:i,
+dimensions:{w:64,h:64},pivotX:32,pivotY:32
+}));
+let blob=new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'});
+downloadBlob(blob,'lacustris-amphibian-warband-manifest.json');
+});
+
+document.getElementById('atlasPreview').addEventListener('click',()=>{
+document.getElementById('btnAtlas').click();
+});
+
+// Generate simplified SVG for an asset
+function generateSVG(idx){
+// Create a canvas and extract the image data, then create a basic SVG wrapper
+let c=document.createElement('canvas');
+c.width=S;c.height=S;
+let ctx=c.getContext('2d');
+drawAsset(idx,ctx,S);
+let dataUrl=c.toDataURL('image/png');
+return`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64" viewBox="0 0 64 64">
+<title>${assets[idx].name}</title>
+<desc>Lacustris Amphibian Warband - ${assets[idx].name} (${assets[idx].category})</desc>
+<image width="64" height="64" xlink:href="${dataUrl}"/>
+</svg>`;
+}
+
+// Keyboard navigation
+document.addEventListener('keydown',e=>{
+if(e.key==='ArrowRight'){
+e.preventDefault();
+selectAsset(Math.min(13,selectedIndex+1));
+scrollToThumb(selectedIndex);
+}else if(e.key==='ArrowLeft'){
+e.preventDefault();
+selectAsset(Math.max(0,selectedIndex-1));
+scrollToThumb(selectedIndex);
+}else if(e.key==='Home'){
+e.preventDefault();selectAsset(0);scrollToThumb(0);
+}else if(e.key==='End'){
+e.preventDefault();selectAsset(13);scrollToThumb(13);
+}
+});
+
+function scrollToThumb(idx){
+let strip=document.getElementById('filmstrip');
+let thumb=strip.children[idx];
+if(thumb){
+thumb.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
+}
+}
+
+// Init
+function init(){
+renderAllAssets();
+buildFilmstrip();
+buildInventory();
+updateAtlasThumb();
+animateEntrance();
+selectAsset(0);
+}
+
+if(document.readyState==='loading'){
+document.addEventListener('DOMContentLoaded',init);
+}else{
+init();
+}
+</script>
+</body>
+</html>

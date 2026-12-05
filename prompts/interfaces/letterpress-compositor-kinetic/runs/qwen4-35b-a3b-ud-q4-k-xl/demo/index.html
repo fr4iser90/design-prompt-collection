@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kernwell — Letterpress Compositor</title>
+<link rel="preconnect" href="https://fonts.bunny.net">
+<link href="https://fonts.bunny.net/css?family=canela:300,400,500|ibm-plex-mono:400,500" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#1A1714;color:#E8DFD1;font-family:'IBM Plex Mono',monospace}
+
+.app{display:grid;grid-template-rows:48px 1fr 36px;height:100vh;width:100vw}
+
+/* ─── Top Bar ─── */
+.topbar{display:flex;align-items:center;padding:0 24px;border-bottom:1px solid rgba(107,94,80,0.4);background:#1A1714}
+.wordmark{font-family:'Canela',serif;font-weight:400;font-size:14px;letter-spacing:0.08em;color:#E8DFD1;text-transform:none}
+
+/* ─── Main Area ─── */
+.main{display:flex;overflow:hidden;position:relative}
+.composing-stick{flex:1;min-width:0;background:#1A1714;position:relative;display:flex;flex-direction:column;outline:none}
+.hairline-v{width:1px;background:rgba(107,94,80,0.4);flex-shrink:0}
+
+.text-area{flex:1;padding:24px;overflow-y:auto;position:relative;cursor:text;line-height:1.35;font-family:'Canela',serif;font-weight:300;font-size:28px;color:#E8DFD1;--pressure:0}
+.text-area::-webkit-scrollbar{width:4px}
+.text-area::-webkit-scrollbar-track{background:#1A1714}
+.text-area::-webkit-scrollbar-thumb{background:#6B5E50}
+
+.placeholder{font-style:italic;color:rgba(107,94,80,0.5);pointer-events:none;user-select:none}
+
+.char-span{display:inline-block;will-change:transform;transition:none}
+.descender-char{transform-origin:center bottom;transform:scaleY(calc(1 - var(--pressure) * 0.04)) translateY(calc(var(--pressure) * -1.5px))}
+.counter-char{transform-origin:center center;transform:scaleX(calc(1 - var(--pressure) * 0.03)) scaleY(calc(1 - var(--pressure) * 0.04))}
+.normal-char{transform-origin:center center;transform:scaleY(calc(1 - var(--pressure) * 0.04))}
+.text-area[data-pressure-active] .char-span{text-shadow:0 0 calc(var(--pressure) * 0.5px) #E8DFD1}
+
+.caret{display:inline-block;width:2px;height:1.1em;background:#C4522A;vertical-align:text-bottom;margin-left:1px;animation:blink 1060ms step-end infinite;position:relative;top:2px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+.word-group{display:inline;position:relative;cursor:pointer}
+.word-group.transferred{color:rgba(196,82,42,0.8)}
+.word-group.transferred::after{content:'';display:block;width:3px;height:3px;border-radius:0;background:#C4522A;margin:2px auto 0}
+.word-group.selected{outline:1px solid #C4522A;outline-offset:2px}
+
+.stamp-compress{animation:stampComp 80ms ease-in forwards}
+.stamp-hold{animation:stampHold 40ms linear forwards}
+.stamp-release{animation:stampRel 200ms cubic-bezier(0.175,0.885,0.32,1.275) forwards}
+@keyframes stampComp{from{transform:scaleY(1)}to{transform:scaleY(0.94)}}
+@keyframes stampHold{from{transform:scaleY(0.94)}to{transform:scaleY(0.94)}}
+@keyframes stampRel{from{transform:scaleY(0.94)}to{transform:scaleY(1)}}
+
+.word-enter{display:inline-block;animation:wordSlide 300ms cubic-bezier(0.25,0.46,0.45,0.94) both}
+@keyframes wordSlide{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+.error-strip{border-top:1px solid #C4522A;background:rgba(196,82,42,0.08);padding:6px 24px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#C4522A;flex-shrink:0}
+.overflow-char{opacity:0.6}
+
+/* ─── Pressure Panel ─── */
+.pressure-panel{width:280px;flex-shrink:0;background:#1A1714;padding:24px 16px;display:flex;flex-direction:column;gap:24px;overflow-y:auto}
+.panel-label{font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.12em;color:#6B5E50;margin-bottom:8px}
+
+.slider-container{display:flex;flex-direction:column;align-items:center;gap:12px}
+.slider-track-wrap{position:relative;height:200px;width:40px;display:flex;justify-content:center;align-items:center}
+.slider-track{width:4px;height:200px;background:#6B5E50;position:relative}
+.slider-fill{position:absolute;bottom:0;left:0;width:100%;background:rgba(196,82,42,0.4);transition:height 50ms linear}
+.slider-thumb{position:absolute;left:50%;width:16px;height:16px;background:#C4522A;transform:translateX(-50%) rotate(45deg);cursor:grab;z-index:2}
+.slider-thumb:active{cursor:grabbing}
+.slider-thumb:focus{outline:1px solid #E8DFD1;outline-offset:4px}
+.pressure-readout{font-family:'IBM Plex Mono',monospace;font-size:13px;color:#E8DFD1;text-align:center}
+
+.ink-depth-bar-wrap{width:100%;height:8px;background:rgba(107,94,80,0.2);position:relative}
+.ink-depth-fill{height:100%;background:rgba(196,82,42,0.25);transition:background 100ms linear,width 100ms linear}
+
+.imposition-grid{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,64px);gap:4px}
+.impo-cell{width:48px;height:64px;border:1px dashed #6B5E50;position:relative;overflow:hidden}
+.impo-cell-fill{position:absolute;bottom:0;left:0;width:100%;background:rgba(107,94,80,0.3);transition:height 200ms ease}
+
+/* ─── Bottom Bar ─── */
+.bottombar{display:flex;align-items:center;padding:0 24px;gap:16px;border-top:1px solid rgba(107,94,80,0.4);font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B5E50;background:#1A1714}
+.status-sep{color:rgba(107,94,80,0.4)}
+
+/* ─── Reduced Motion ─── */
+@media(prefers-reduced-motion:reduce){
+  .caret{animation:none;opacity:1}
+  .word-enter{animation:none}
+  .stamp-compress,.stamp-hold,.stamp-release{animation:none}
+  .descender-char,.counter-char,.normal-char{transition:transform 0ms}
+  .ink-depth-fill{transition:none}
+  .impo-cell-fill{transition:none}
+}
+
+/* ─── Mobile ─── */
+@media(max-width:700px){
+  .main{flex-direction:column}
+  .pressure-panel{width:100%;flex-direction:row;flex-wrap:wrap;gap:16px;padding:16px}
+  .slider-track-wrap{height:120px}
+  .slider-track{height:120px}
+  .hairline-v{width:100%;height:1px}
+  .text-area{font-size:22px;padding:16px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar"><span class="wordmark">Kernwell</span></div>
+  <div class="main">
+    <div class="composing-stick" id="composingStick" tabindex="0">
+      <div class="text-area" id="textArea"></div>
+      <div class="error-strip" id="errorStrip" style="display:none">Sheet capacity exceeded — trim 1 line minimum</div>
+    </div>
+    <div class="hairline-v"></div>
+    <div class="pressure-panel">
+      <div>
+        <div class="panel-label">Pressure</div>
+        <div class="slider-container">
+          <div class="slider-track-wrap" id="sliderWrap">
+            <div class="slider-track" id="sliderTrack">
+              <div class="slider-fill" id="sliderFill" style="height:0%"></div>
+            </div>
+            <div class="slider-thumb" id="sliderThumb" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Press pressure" style="bottom:-8px"></div>
+          </div>
+          <div class="pressure-readout" id="pressureReadout">0</div>
+        </div>
+      </div>
+      <div>
+        <div class="panel-label">Ink Depth</div>
+        <div class="ink-depth-bar-wrap">
+          <div class="ink-depth-fill" id="inkDepthFill" style="width:0%"></div>
+        </div>
+      </div>
+      <div>
+        <div class="panel-label">Imposition</div>
+        <div class="imposition-grid" id="impoGrid"></div>
+      </div>
+    </div>
+  </div>
+  <div class="bottombar">
+    <span id="charCount">0 chars</span>
+    <span class="status-sep">·</span>
+    <span id="lineCount">0 lines</span>
+    <span class="status-sep">·</span>
+    <span id="sheetCount">0 sheets</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const textArea = document.getElementById('textArea');
+  const composingStick = document.getElementById('composingStick');
+  const sliderThumb = document.getElementById('sliderThumb');
+  const sliderTrack = document.getElementById('sliderTrack');
+  const sliderFill = document.getElementById('sliderFill');
+  const sliderWrap = document.getElementById('sliderWrap');
+  const pressureReadout = document.getElementById('pressureReadout');
+  const inkDepthFill = document.getElementById('inkDepthFill');
+  const impoGrid = document.getElementById('impoGrid');
+  const errorStrip = document.getElementById('errorStrip');
+  const charCountEl = document.getElementById('charCount');
+  const lineCountEl = document.getElementById('lineCount');
+  const sheetCountEl = document.getElementById('sheetCount');
+
+  let pressure = 0;
+  let targetPressure = 0;
+  let textContent = '';
+  let caretIndex = 0;
+  let words = [];
+  let transferredWords = new Set();
+  let selectedWordIdx = -1;
+  let isDragging = false;
+  let animFrameId = null;
+  let hasAnimatedEntrance = false;
+
+  const DESCENDERS = 'gpqyj';
+  const COUNTERS = 'oaebd';
+  const MAX_CHARS = 2000;
+  const SAMPLE_TEXT = 'PRESS THE PAPER INTO THE METAL';
+
+  // Init imposition grid
+  for(let i=0;i<6;i++){
+    const cell=document.createElement('div');
+    cell.className='impo-cell';
+    const fill=document.createElement('div');
+    fill.className='impo-cell-fill';
+    fill.style.height='0%';
+    cell.appendChild(fill);
+    impoGrid.appendChild(cell);
+  }
+
+  function getCharType(ch){
+    if(DESCENDERS.includes(ch.toLowerCase())) return 'descender';
+    if(COUNTERS.includes(ch.toLowerCase())) return 'counter';
+    return 'normal';
+  }
+
+  function renderText(animate=false){
+    textArea.innerHTML='';
+    if(!textContent && !animate){
+      const ph=document.createElement('span');
+      ph.className='placeholder';
+      ph.textContent='Begin composing\u2026';
+      textArea.appendChild(ph);
+      const c=document.createElement('span');
+      c.className='caret';
+      textArea.appendChild(c);
+      updateStatus();
+      updateImpo();
+      return;
+    }
+
+    const wordArr = textContent.split(/(\s+)/);
+    let wi=0;
+    let globalIdx=0;
+
+    wordArr.forEach((seg)=>{
+      if(/^\s+$/.test(seg)){
+        textArea.appendChild(document.createTextNode(seg));
+        return;
+      }
+      const wg=document.createElement('span');
+      wg.className='word-group';
+      wg.dataset.wi=wi;
+      if(transferredWords.has(wi)) wg.classList.add('transferred');
+      if(selectedWordIdx===wi) wg.classList.add('selected');
+
+      for(let i=0;i<seg.length;i++){
+        const ch=seg[i];
+        const span=document.createElement('span');
+        span.className='char-span '+getCharType(ch)+'-char';
+        if(globalIdx>=MAX_CHARS) span.classList.add('overflow-char');
+        span.textContent=ch;
+        wg.appendChild(span);
+        globalIdx++;
+      }
+
+      wg.addEventListener('click',(e)=>{
+        e.stopPropagation();
+        handleWordStamp(wg,wi);
+      });
+
+      if(animate){
+        wg.classList.add('word-enter');
+        wg.style.animationDelay=(wi*80)+'ms';
+      }
+
+      textArea.appendChild(wg);
+      wi++;
+    });
+
+    // Add caret after last content
+    const caret=document.createElement('span');
+    caret.className='caret';
+    textArea.appendChild(caret);
+
+    updateStatus();
+    updateImpo();
+    checkError();
+  }
+
+  function handleWordStamp(el,wi){
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    
+    if(reducedMotion){
+      el.classList.add('transferred');
+      transferredWords.add(wi);
+      return;
+    }
+
+    el.classList.remove('stamp-compress','stamp-hold','stamp-release');
+    void el.offsetWidth;
+    
+    el.style.transformOrigin='center bottom';
+    el.classList.add('stamp-compress');
+    
+    setTimeout(()=>{
+      el.classList.remove('stamp-compress');
+      el.classList.add('stamp-hold');
+      setTimeout(()=>{
+        el.classList.remove('stamp-hold');
+        el.classList.add('stamp-release');
+        el.classList.add('transferred');
+        transferredWords.add(wi);
+        setTimeout(()=>{
+          el.classList.remove('stamp-release');
+        },200);
+      },40);
+    },80);
+  }
+
+  function updatePressure(val){
+    targetPressure=Math.max(0,Math.min(100,val));
+    pressureReadout.textContent=Math.round(targetPressure);
+    sliderThumb.setAttribute('aria-valuenow',Math.round(targetPressure));
+    
+    const pct=targetPressure/100;
+    const trackH=sliderTrack.offsetHeight||200;
+    sliderThumb.style.bottom=(pct*trackH-8)+'px';
+    sliderFill.style.height=(pct*100)+'%';
+    
+    const alpha=0.25+pct*0.55;
+    inkDepthFill.style.width=(pct*100)+'%';
+    inkDepthFill.style.background=`rgba(196,82,42,${alpha})`;
+
+    if(pct>0){
+      textArea.setAttribute('data-pressure-active','');
+    } else {
+      textArea.removeAttribute('data-pressure-active');
+    }
+  }
+
+  function animateLoop(){
+    const diff=targetPressure-pressure;
+    if(Math.abs(diff)>0.1){
+      const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(reducedMotion){
+        pressure=targetPressure;
+      } else {
+        pressure+=diff*0.15;
+      }
+      textArea.style.setProperty('--pressure',(pressure/100).toFixed(4));
+    }
+    animFrameId=requestAnimationFrame(animateLoop);
+  }
+
+  function updateStatus(){
+    const len=textContent.length;
+    const lines=textContent?textContent.split('\n').length:0;
+    const sheets=Math.ceil(len/500)||0;
+    charCountEl.textContent=len+' chars';
+    lineCountEl.textContent=lines+' lines';
+    sheetCountEl.textContent=sheets+' sheets';
+  }
+
+  function updateImpo(){
+    const cells=impoGrid.querySelectorAll('.impo-cell');
+    const totalChars=textContent.length;
+    const perCell=Math.ceil(totalChars/6)||0;
+    cells.forEach((cell,i)=>{
+      const fill=cell.querySelector('.impo-cell-fill');
+      const start=i*perCell;
+      const chunk=Math.min(perCell,Math.max(0,totalChars-start));
+      const ratio=perCell>0?chunk/perCell:0;
+      fill.style.height=(ratio*100)+'%';
+    });
+  }
+
+  function checkError(){
+    if(textContent.length>MAX_CHARS){
+      errorStrip.style.display='block';
+    } else {
+      errorStrip.style.display='none';
+    }
+  }
+
+  // Slider interaction
+  let sliderDragging=false;
+
+  function getSliderValue(clientY){
+    const rect=sliderTrack.getBoundingClientRect();
+    const y=clientY-rect.top;
+    const pct=1-(y/rect.height);
+    return Math.round(Math.max(0,Math.min(1,pct))*100);
+  }
+
+  sliderWrap.addEventListener('mousedown',(e)=>{
+    sliderDragging=true;
+    updatePressure(getSliderValue(e.clientY));
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove',(e)=>{
+    if(!sliderDragging)return;
+    updatePressure(getSliderValue(e.clientY));
+  });
+
+  document.addEventListener('mouseup',()=>{sliderDragging=false});
+
+  // Touch support
+  sliderWrap.addEventListener('touchstart',(e)=>{
+    sliderDragging=true;
+    updatePressure(getSliderValue(e.touches[0].clientY));
+    e.preventDefault();
+  },{passive:false});
+
+  document.addEventListener('touchmove',(e)=>{
+    if(!sliderDragging)return;
+    updatePressure(getSliderValue(e.touches[0].clientY));
+  });
+
+  document.addEventListener('touchend',()=>{sliderDragging=false});
+
+  // Keyboard on slider
+  sliderThumb.addEventListener('keydown',(e)=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowRight'){
+      e.preventDefault();
+      updatePressure(targetPressure+5);
+    }else if(e.key==='ArrowDown'||e.key==='ArrowLeft'){
+      e.preventDefault();
+      updatePressure(targetPressure-5);
+    }
+  });
+
+  // Text input handling
+  composingStick.addEventListener('keydown',(e)=>{
+    if(e.key==='Backspace'){
+      e.preventDefault();
+      if(textContent.length>0){
+        textContent=textContent.slice(0,-1);
+        transferredWords.clear();
+        renderText();
+      }
+    }else if(e.key==='Enter'){
+      e.preventDefault();
+      textContent+='\n';
+      transferredWords.clear();
+      renderText();
+    }else if(e.key===' '&&e.ctrlKey){
+      return;
+    }else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey){
+      e.preventDefault();
+      if(textContent.length<MAX_CHARS+200){
+        textContent+=e.key;
+        transferredWords.clear();
+        renderText();
+      }
+    }else if(e.key==='Tab'){
+      // Allow tab to move focus
+      return;
+    }
+  });
+
+  // Paste support
+  composingStick.addEventListener('paste',(e)=>{
+    e.preventDefault();
+    const pasted=(e.clipboardData||window.clipboardData).getData('text/plain');
+    textContent+=pasted;
+    transferredWords.clear();
+    renderText();
+  });
+
+  // Focus styling
+  composingStick.addEventListener('focus',()=>{
+    if(!textContent){
+      renderText();
+    }
+  });
+
+  // Entrance animation
+  function playEntrance(){
+    if(hasAnimatedEntrance)return;
+    hasAnimatedEntrance=true;
+    
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    
+    if(reducedMotion){
+      textContent=SAMPLE_TEXT;
+      renderText();
+      return;
+    }
+    
+    textContent=SAMPLE_TEXT;
+    renderText(true);
+  }
+
+  // Init
+  renderText();
+  animateLoop();
+  
+  setTimeout(playEntrance,300);
+  composingStick.focus();
+})();
+</script>
+</body>
+</html>

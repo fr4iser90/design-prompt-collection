@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 318 | 619 | 277 | 41 |
+| 318 | 625 | 277 | 41 |
 
 ## Quick start
 
@@ -4118,9 +4118,11 @@ OXIDE YIELD: A 2D game asset studio with a real-time oxidation slider morphing 1
 
 [prompt](prompts/assets/lacustris-amphibian-warband/prompt.md) · [extended](prompts/assets/lacustris-amphibian-warband/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/lacustris-amphibian-warband/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 7.2s | 337s | 2 | [open](prompts/assets/lacustris-amphibian-warband/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4200,9 +4202,11 @@ Production bone-material game kit: skeleton warrior, undead foes, crypt props, r
 
 [prompt](prompts/assets/ossuary-bone-covenant-kit/prompt.md) · [extended](prompts/assets/ossuary-bone-covenant-kit/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/ossuary-bone-covenant-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 9.5s | 446s | 5 | [open](prompts/assets/ossuary-bone-covenant-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4811,9 +4815,11 @@ Editorial spread where article hierarchy maps to marble strata bands; sticky hor
 
 [prompt](prompts/editorial/marble-quarry-block-section-cut/prompt.md) · [extended](prompts/editorial/marble-quarry-block-section-cut/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/editorial/marble-quarry-block-section-cut/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.0s | 183s | 6 | [open](prompts/editorial/marble-quarry-block-section-cut/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5029,9 +5035,11 @@ Literary magazine where stacked translucent washi layers govern reading depth �
 
 [prompt](prompts/editorial/washi-paper-fiber-translucency-layering/prompt.md) · [extended](prompts/editorial/washi-paper-fiber-translucency-layering/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/editorial/washi-paper-fiber-translucency-layering/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.4s | 149s | 4 | [open](prompts/editorial/washi-paper-fiber-translucency-layering/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5232,9 +5240,11 @@ Working imposition tool where glyphs compress under a pressure slider—descende
 
 [prompt](prompts/interfaces/letterpress-compositor-kinetic/prompt.md) · [extended](prompts/interfaces/letterpress-compositor-kinetic/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/letterpress-compositor-kinetic/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.3s | 118s | 6 | [open](prompts/interfaces/letterpress-compositor-kinetic/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5399,9 +5409,11 @@ Pricing configurator where feature labels literally thicken in weight as you upg
 
 [prompt](prompts/interfaces/variable-weight-price-table/prompt.md) · [extended](prompts/interfaces/variable-weight-price-table/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 107s | — | — |
 
 ---
 
