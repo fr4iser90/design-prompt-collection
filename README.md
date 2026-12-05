@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 312 | 614 | 271 | 41 |
+| 318 | 619 | 277 | 41 |
 
 ## Quick start
 
@@ -2364,9 +2364,11 @@ Kp index counter spins 0→7 on a broadcast dark field; at Kp=5 an aurora oval S
 
 [prompt](prompts/motion-graphics/aurora-forecast-bloom/prompt.md) · [extended](prompts/motion-graphics/aurora-forecast-bloom/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/aurora-forecast-bloom/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.7s | 126s | 3 | [open](prompts/motion-graphics/aurora-forecast-bloom/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3982,9 +3984,11 @@ Board-formed concrete mech family — raw formwork grain, exposed rebar joints, 
 
 [prompt](prompts/assets/brutalist-concrete-megawalker/prompt.md) · [extended](prompts/assets/brutalist-concrete-megawalker/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/brutalist-concrete-megawalker/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.8s | 258s | 2 | [open](prompts/assets/brutalist-concrete-megawalker/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4098,6 +4102,22 @@ OXIDE YIELD: A 2D game asset studio with a real-time oxidation slider morphing 1
 
 [prompt](prompts/assets/lacquered-samurai-armor/prompt.md) · [extended](prompts/assets/lacquered-samurai-armor/prompt.full.md)
 
+#### Model runs
+
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/lacquered-samurai-armor/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 5.4s | 374s | 3 | [open](prompts/assets/lacquered-samurai-armor/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Lacustris Amphibian Warband
+
+14-item amphibian tactical kit at 64px: wet-specular skin shader, bioluminescent wart clusters, webbed-limb silhouettes unified across warriors, hazards, props, UI glyphs, and ink-cloud VFX. Filmstrip viewer with PNG…
+
+**Status:** polished · `game-kit` `2d` `amphibian` `tactical` `wet-skin` `assets` `canvas2d` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/lacustris-amphibian-warband/prompt.md) · [extended](prompts/assets/lacustris-amphibian-warband/prompt.full.md)
+
 _No shot preview yet._
 
 _No model runs yet — `npm run ai:build` then `npm run shots`._
@@ -4169,6 +4189,20 @@ Filmic low/mid-poly orbital relay GLB family with PBR materials, orbit studio vi
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/assets/orbital-relay-module/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 1.2s | 227s | 2 | [open](prompts/assets/orbital-relay-module/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/orbital-relay-module/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 243s | 2 | [open](prompts/assets/orbital-relay-module/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Ossuary Bone Covenant
+
+Production bone-material game kit: skeleton warrior, undead foes, crypt props, rune UI plates, and necrotic VFX — all rendered in ivory/amber calcite with marrow-luminescence glow. Filmstrip viewer, PNG atlas + SVG…
+
+**Status:** polished · `game-kit` `2d` `dark-fantasy` `bone` `skeleton` `assets` `canvas2d` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/ossuary-bone-covenant-kit/prompt.md) · [extended](prompts/assets/ossuary-bone-covenant-kit/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4488,9 +4522,11 @@ A flat square of washi paper folds into impossible 3D geometry via a single vert
 
 [prompt](prompts/webgl/origami-tensor-fold/prompt.md) · [extended](prompts/webgl/origami-tensor-fold/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/origami-tensor-fold/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.7s | 93s | 2 | [open](prompts/webgl/origami-tensor-fold/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4725,9 +4761,11 @@ Horizontal scroll reveals knives on dark linen; each blade rotates upright as yo
 
 [prompt](prompts/editorial/knife-roll-blade-index-spread/prompt.md) · [extended](prompts/editorial/knife-roll-blade-index-spread/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/editorial/knife-roll-blade-index-spread/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.8s | 135s | 7 | [open](prompts/editorial/knife-roll-blade-index-spread/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4762,6 +4800,20 @@ A recipe journal where the layout behaves like a folded linen napkin. Scrolling 
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/editorial/linen-fold-accordion/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 4.9s | 448s | 2 | [open](prompts/editorial/linen-fold-accordion/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/editorial/linen-fold-accordion/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 212s | 1 | [open](prompts/editorial/linen-fold-accordion/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Seam & Vein
+
+Editorial spread where article hierarchy maps to marble strata bands; sticky horizontal provenance rail tracks quarry origin, cut-plane reveals embed footnotes in deeper geological layers.
+
+**Status:** polished · `marble` `quarry` `geology` `cross-section` `provenance-rail` `architectural-criticism` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/editorial/marble-quarry-block-section-cut/prompt.md) · [extended](prompts/editorial/marble-quarry-block-section-cut/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4969,6 +5021,20 @@ An immersive editorial experience simulating manuscript conservation where scrol
 
 ---
 
+### Fiber Register
+
+Literary magazine where stacked translucent washi layers govern reading depth — mouse parallax separates sheets, fiber strands drift across text, and chapter transitions peel one semi-transparent layer away to reveal…
+
+**Status:** polished · `washi` `paper-making` `translucency` `layering` `japanese-stationery` `literary` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/editorial/washi-paper-fiber-translucency-layering/prompt.md) · [extended](prompts/editorial/washi-paper-fiber-translucency-layering/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ## Interfaces
 
 ### Studio Soundproofing Planner
@@ -5158,6 +5224,20 @@ A drag-and-drop scheduler where filling timeline gaps requires 2px precision to 
 
 ---
 
+### Letterpress Compositor
+
+Working imposition tool where glyphs compress under a pressure slider—descenders flatten, counters narrow—and ink-depth gradients shift from translucent to saturated, making letterform deformation the primary…
+
+**Status:** polished · `print-production` `kinetic-type` `counter-pressure` `imposition` `utility` `svelte` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/interfaces/letterpress-compositor-kinetic/prompt.md) · [extended](prompts/interfaces/letterpress-compositor-kinetic/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Linen Ferment Tracker
 
 Artisan cheese rind logger with procedural noise texture evolving from sparse white to dense grey based on humidity/salt data. Single-file HTML/CSS/JS.
@@ -5308,6 +5388,20 @@ A cryo-blast timer interface where a circular gauge visually compresses as air i
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/interfaces/vacuum-chamber-plunge/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 11s | 121s | 1 | [open](prompts/interfaces/vacuum-chamber-plunge/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/vacuum-chamber-plunge/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.6s | 177s | 1 | [open](prompts/interfaces/vacuum-chamber-plunge/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Tier Press
+
+Pricing configurator where feature labels literally thicken in weight as you upgrade — variable font interpolation is the sole tier differentiator, no cards or columns.
+
+**Status:** polished · `pricing-configurator` `variable-font` `react` `typography-performer` `single-column` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/interfaces/variable-weight-price-table/prompt.md) · [extended](prompts/interfaces/variable-weight-price-table/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 

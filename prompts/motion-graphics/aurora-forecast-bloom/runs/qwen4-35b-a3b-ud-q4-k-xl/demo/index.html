@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkyPulse Analytics — Aurora Forecast Bloom</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@700&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#080C14}
+#stage{position:relative;width:100vw;height:100vh;max-width:177.78vh;max-height:56.25vw;margin:auto;top:50%;transform:translateY(-50%);background:#080C14;overflow:hidden}
+#world{position:absolute;inset:0;will-change:transform}
+svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.lbl{font-family:'IBM Plex Mono',monospace;font-size:clamp(10px,1.2vw,14px);fill:#C8D8E8;text-transform:uppercase;letter-spacing:.05em}
+.kp-num{font-family:'Oxanium',sans-serif;font-weight:700;font-size:clamp(60px,14vw,140px);text-anchor:middle;dominant-baseline:central;transition:fill 200ms ease}
+.status-lbl{font-family:'IBM Plex Mono',monospace;font-size:clamp(9px,1vw,12px);fill:#2AE87E;text-anchor:middle;letter-spacing:.05em}
+.brand-lbl{font-family:'IBM Plex Mono',monospace;font-size:clamp(8px,.85vw,11px);fill:#C8D8E8;opacity:.38;letter-spacing:.12em}
+</style>
+</head>
+<body>
+<div id="stage">
+<svg class="scene" viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<radialGradient id="auroraFill" cx="50%" cy="50%" r="50%">
+<stop offset="0%" stop-color="#2AE87E" stop-opacity="0.3"/>
+<stop offset="100%" stop-color="#6B3FA0" stop-opacity="0.2"/>
+</radialGradient>
+</defs>
+<g id="stars"></g>
+<g id="worldGroup">
+<line id="axisLine" x1="200" y1="460" x2="200" y2="460" stroke="#C8D8E8" stroke-opacity="0.6" stroke-width="1"/>
+<text id="kpLabel" class="lbl" x="200" y="445"></text>
+<rect id="cursor" width="8.5" height="15" fill="#C8D8E8" opacity="0"/>
+<g id="auroraG" transform="translate(600,260)">
+<g id="auroraScale">
+<ellipse id="aFill" rx="1" ry="1" fill="url(#auroraFill)" opacity="0"/>
+<ellipse id="aInner" rx="1" ry="1" fill="none" stroke="#6B3FA0" stroke-width="0.8" opacity="0"/>
+<ellipse id="aOuter" rx="1" ry="1" fill="none" stroke="#2AE87E" stroke-width="1.5" stroke-dasharray="1000" stroke-dashoffset="1000"/>
+</g>
+</g>
+<text id="kpNum" class="kp-num" x="600" y="400" fill="#C8D8E8" opacity="0">0</text>
+<text id="statusLbl" class="status-lbl" x="600" y="490" opacity="0">AURORA VISIBLE: 55&#xB0;N</text>
+</g>
+<text class="brand-lbl" x="600" y="650" text-anchor="middle">SKYPULSE ANALYTICS</text>
+</svg>
+</div>
+<script>
+(function(){
+var NS='http://www.w3.org/2000/svg';
+var $=function(id){return document.getElementById(id)};
+
+/* ── Seeded PRNG ── */
+var _s=42;
+function rand(){_s=(_s*16807)%2147483647;return(_s-1)/2147483646}
+
+/* ── Stars ── */
+var stars=[],starsG=$('stars');
+for(var i=0;i<120;i++){
+var c=document.createElementNS(NS,'circle');
+var r=.5+rand();
+c.setAttribute('r',r);
+c.setAttribute('cx',(rand()*1200).toFixed(1));
+c.setAttribute('cy',(rand()*675).toFixed(1));
+c.setAttribute('fill','#C8D8E8');
+c.setAttribute('opacity',(.15+rand()*.2).toFixed(3));
+starsG.appendChild(c);
+stars.push({el:c,x:parseFloat(c.getAttribute('cx')),r:r});
+}
+
+/* ── Elements ── */
+var worldGrp=$('worldGroup'),
+    axisLine=$('axisLine'),
+    kpLabel=$('kpLabel'),
+    cursorEl=$('cursor'),
+    auroraG=$('auroraG'),
+    auroraScale=$('auroraScale'),
+    aOuter=$('aOuter'),
+    aInner=$('aInner'),
+    aFill=$('aFill'),
+    kpNum=$('kpNum'),
+    statusLbl=$('statusLbl');
+
+/* ── Constants ── */
+var LABEL='Kp INDEX';
+var AX_X1=200,AX_X2=1000,AX_Y=460;
+var LOOP=8000;
+var TICKS=[1200,1350,1500,1600,1700,1820,1940]; // times for Kp 1..7
+var KP_SEQ=[0,1,2,3,4,5,6,7];
+var OUTER_RX0=40,OUTER_RY0=15,OUTER_RX1=200,OUTER_RY1=80;
+var INNER_RX0=28,INNER_RY0=10,INNER_RX1=150,INNER_RY1=58;
+
+/* ── Easing ── */
+function clamp01(v){return v<0?0:v>1?1:v}
+function easeOutCubic(t){t=clamp01(t);return 1-Math.pow(1-t,3)}
+function easeInQuad(t){t=clamp01(t);return t*t}
+function easeInOutSine(t){t=clamp01(t);return-(Math.cos(Math.PI*t)-1)/2}
+
+/* ── Perimeter approximation (Ramanujan) ── */
+function ellipsePerimeter(a,b){
+var h=Math.pow(a-b,2)/Math.pow(a+b,2);
+return Math.PI*(a+b)*(1+3*h/(10+Math.sqrt(4-3*h)));
+}
+
+/* ── Shake state ── */
+var shakeStart=-999;
+
+/* ── Cursor blink ── */
+function cursorVisible(t){
+if(t>=400&&t<1470){
+var phase=((t-400)%1060);
+return phase<530?1:0;
+}
+return 0;
+}
+
+/* ── Compute Kp value at time t ── */
+function getKp(t){
+if(t<1200)return 0;
+if(t>=3000)return 5; // narrative settles on 5
+if(t>=7000)return 0;
+var kp=0;
+for(var i=0;i<TICKS.length;i++){
+if(t>=TICKS[i])kp=i+1;
+}
+return kp;
+}
+
+/* ── Check if we just crossed an integer boundary ── */
+var prevKp=0;
+
+/* ── Reset to t=0 state ── */
+function resetVisuals(){
+axisLine.setAttribute('x2',AX_X1);
+axisLine.setAttribute('x1',AX_X1);
+kpLabel.textContent='';
+cursorEl.setAttribute('opacity','0');
+kpNum.textContent='0';
+kpNum.setAttribute('opacity','0');
+kpNum.setAttribute('fill','#C8D8E8');
+aOuter.setAttribute('stroke-dashoffset','1000');
+aOuter.setAttribute('opacity','0');
+aInner.setAttribute('opacity','0');
+aFill.setAttribute('opacity','0');
+auroraScale.setAttribute('transform','scale(1)');
+statusLbl.setAttribute('opacity','0');
+worldGrp.style.transform='';
+prevKp=0;
+shakeStart=-999;
+}
+
+/* ── Render one frame at time t (ms, 0–8000) ── */
+function render(t){
+var kp=getKp(t);
+
+/* Shake detection */
+if(kp!==prevKp&&t>=1200&&t<3000){
+shakeStart=t;
+}
+prevKp=kp;
+
+/* Shake transform */
+var sElapsed=t-shakeStart;
+if(sElapsed>=0&&sElapsed<80){
+var sp=sElapsed/80;
+var decay=Math.exp(-sp*5)*Math.cos(sp*Math.PI*3);
+var dy=(2*decay).toFixed(2);
+worldGrp.style.transform='translateY('+dy+'px)';
+}else{
+worldGrp.style.transform='';
+}
+
+/* ── AXIS LINE ── */
+if(t<1200){
+// draw left→right
+var p=clamp01(t/1200);
+var x=AX_X1+(AX_X2-AX_X1)*p;
+axisLine.setAttribute('x1',AX_X1);
+axisLine.setAttribute('x2',x.toFixed(1));
+axisLine.setAttribute('y1',AX_Y);
+axisLine.setAttribute('y2',AX_Y);
+}else if(t<7000){
+axisLine.setAttribute('x1',AX_X1);
+axisLine.setAttribute('x2',AX_X2);
+axisLine.setAttribute('y1',AX_Y);
+axisLine.setAttribute('y2',AX_Y);
+}else{
+// retract right→left over 400ms (7000–7400)
+var rp=clamp01((t-7000)/400);
+var x=AX_X2-(AX_X2-AX_X1)*rp;
+axisLine.setAttribute('x1',AX_X1);
+axisLine.setAttribute('x2',x.toFixed(1));
+axisLine.setAttribute('y1',AX_Y);
+axisLine.setAttribute('y2',AX_Y);
+}
+
+/* ── LABEL TYPING ── */
+if(t<400){
+kpLabel.textContent='';
+cursorEl.setAttribute('opacity','0');
+}else if(t<7000){
+var charCount=Math.min(LABEL.length,Math.floor((t-400)/60)+1);
+var txt=LABEL.substring(0,charCount);
+kpLabel.textContent=txt;
+// position cursor after text
+var cw=charCount*8.4;
+cursorEl.setAttribute('x',(AX_X1+cw+1).toFixed(1));
+cursorEl.setAttribute('y',AX_Y-16);
+cursorEl.setAttribute('width','8');
+cursorEl.setAttribute('height','14');
+cursorEl.setAttribute('opacity',cursorVisible(t));
+}else{
+// fade out label during reset
+var lf=clamp01((t-7000)/300);
+kpLabel.setAttribute('opacity',(1-lf).toFixed(3));
+cursorEl.setAttribute('opacity','0');
+if(lf>=1)kpLabel.setAttribute('opacity','0');
+}
+if(t<7000)kpLabel.setAttribute('opacity','1');
+
+/* ── KP NUMBER ── */
+if(t>=1200&&t<7000){
+kpNum.textContent=kp;
+if(kp>=5){
+kpNum.setAttribute('fill','#2AE87E');
+}else{
+kpNum.setAttribute('fill','#C8D8E8');
+}
+kpNum.setAttribute('opacity','1');
+}else if(t>=7000){
+var df=clamp01((t-7000)/300);
+kpNum.setAttribute('opacity',(1-df).toFixed(3));
+if(df>=1)kpNum.setAttribute('opacity','0');
+}else{
+kpNum.setAttribute('opacity','0');
+kpNum.setAttribute('fill','#C8D8E8');
+kpNum.textContent='0';
+}
+
+/* ── AURORA OVAL ── */
+if(t<3000||t>=7600){
+aOuter.setAttribute('opacity','0');
+aInner.setAttribute('opacity','0');
+aFill.setAttribute('opacity','0');
+auroraScale.setAttribute('transform','scale(1)');
+}else if(t>=3000&&t<5500){
+// expand: 3000→5500 (2500ms), reveal dashoffset over first 1200ms
+var ap=clamp01((t-3000)/2500);
+var easedAp=easeOutCubic(ap);
+
+var rx=OUTER_RX0+(OUTER_RX1-OUTER_RX0)*easedAp;
+var ry=OUTER_RY0+(OUTER_RY1-OUTER_RY0)*easedAp;
+
+aOuter.setAttribute('rx',rx.toFixed(1));
+aOuter.setAttribute('ry',ry.toFixed(1));
+aOuter.setAttribute('opacity','1');
+
+// dashoffset reveal over 1200ms from 3000
+var dp=clamp01((t-3000)/1200);
+var perim=ellipsePerimeter(rx,ry);
+aOuter.setAttribute('stroke-dasharray',perim.toFixed(1));
+aOuter.setAttribute('stroke-dashoffset',(perim*(1-easeOutCubic(dp))).toFixed(1));
+
+// fill fades in over expansion
+var fp=clamp01((t-3200)/1800);
+aFill.setAttribute('rx',(rx*.95).toFixed(1));
+aFill.setAttribute('ry',(ry*.95).toFixed(1));
+aFill.setAttribute('opacity',fp.toFixed(3));
+
+// inner ellipse with 200ms delay
+var ip=clamp01((t-3200)/2300);
+var easedIp=easeOutCubic(ip);
+var irx=INNER_RX0+(INNER_RX1-INNER_RX0)*easedIp;
+var iry=INNER_RY0+(INNER_RY1-INNER_RY0)*easedIp;
+aInner.setAttribute('rx',irx.toFixed(1));
+aInner.setAttribute('ry',iry.toFixed(1));
+aInner.setAttribute('opacity',ip>0?'1':'0');
+
+auroraScale.setAttribute('transform','scale(1)');
+
+}else if(t>=5500&&t<7000){
+// hold + single pulse
+aOuter.setAttribute('rx',OUTER_RX1);
+aOuter.setAttribute('ry',OUTER_RY1);
+aOuter.setAttribute('opacity','1');
+aOuter.setAttribute('stroke-dashoffset','0');
+aOuter.setAttribute('stroke-dasharray',ellipsePerimeter(OUTER_RX1,OUTER_RY1).toFixed(1));
+
+aFill.setAttribute('rx',(OUTER_RX1*.95).toFixed(1));
+aFill.setAttribute('ry',(OUTER_RY1*.95).toFixed(1));
+aFill.setAttribute('opacity','1');
+
+aInner.setAttribute('rx',INNER_RX1);
+aInner.setAttribute('ry',INNER_RY1);
+aInner.setAttribute('opacity','1');
+
+// pulse once: 5500→5900
+var pp=clamp01((t-5500)/400);
+var pulseFactor=1+.03*Math.sin(pp*Math.PI);
+auroraScale.setAttribute('transform','scale('+pulseFactor.toFixed(4)+')');
+
+}else if(t>=7000&&t<7600){
+// contract back
+var cp=clamp01((t-7000)/600);
+var easedCp=easeInQuad(cp);
+
+var rx=OUTER_RX1-(OUTER_RX1-OUTER_RX0)*easedCp;
+var ry=OUTER_RY1-(OUTER_RY1-OUTER_RY0)*easedCp;
+aOuter.setAttribute('rx',rx.toFixed(1));
+aOuter.setAttribute('ry',ry.toFixed(1));
+aOuter.setAttribute('opacity',(1-cp).toFixed(3));
+
+var irx=INNER_RX1-(INNER_RX1-INNER_RX0)*easedCp;
+var iry=INNER_RY1-(INNER_RY1-INNER_RY0)*easedCp;
+aInner.setAttribute('rx',irx.toFixed(1));
+aInner.setAttribute('ry',iry.toFixed(1));
+aInner.setAttribute('opacity',(1-cp).toFixed(3));
+
+aFill.setAttribute('rx',(rx*.95).toFixed(1));
+aFill.setAttribute('ry',(ry*.95).toFixed(1));
+aFill.setAttribute('opacity',(1-cp).toFixed(3));
+
+auroraScale.setAttribute('transform','scale(1)');
+}
+
+/* ── STATUS LABEL ── */
+if(t>=5500&&t<7000){
+statusLbl.setAttribute('opacity','1');
+}else if(t>=7000){
+var sf=clamp01((t-7000)/300);
+statusLbl.setAttribute('opacity',(1-sf).toFixed(3));
+}else{
+statusLbl.setAttribute('opacity','0');
+}
+}
+
+/* ── Star drift ── */
+var lastTime=null;
+function updateStars(dt){
+for(var i=0;i<stars.length;i++){
+stars[i].x+=.3*dt;
+if(stars[i].x>1200+stars[i].r)stars[i].x=-stars[i].r;
+stars[i].el.setAttribute('cx',stars[i].x.toFixed(1));
+}
+}
+
+/* ── Reduced motion poster frame ── */
+function showPoster(){
+resetVisuals();
+axisLine.setAttribute('x1',AX_X1);
+axisLine.setAttribute('x2',AX_X2);
+kpLabel.textContent=LABEL;
+kpLabel.setAttribute('opacity','1');
+cursorEl.setAttribute('opacity','0');
+kpNum.textContent='5';
+kpNum.setAttribute('fill','#2AE87E');
+kpNum.setAttribute('opacity','1');
+aOuter.setAttribute('rx',OUTER_RX1);
+aOuter.setAttribute('ry',OUTER_RY1);
+aOuter.setAttribute('stroke-dasharray',ellipsePerimeter(OUTER_RX1,OUTER_RY1).toFixed(1));
+aOuter.setAttribute('stroke-dashoffset','0');
+aOuter.setAttribute('opacity','1');
+aInner.setAttribute('rx',INNER_RX1);
+aInner.setAttribute('ry',INNER_RY1);
+aInner.setAttribute('opacity','1');
+aFill.setAttribute('rx',(OUTER_RX1*.95).toFixed(1));
+aFill.setAttribute('ry',(OUTER_RY1*.95).toFixed(1));
+aFill.setAttribute('opacity','1');
+auroraScale.setAttribute('transform','scale(1)');
+statusLbl.setAttribute('opacity','1');
+}
+
+/* ── Main loop ── */
+var startTime=null;
+var running=true;
+
+function tick(ts){
+if(!running)return;
+if(startTime===null){startTime=ts;lastTime=ts;}
+var dt=(ts-lastTime)/1000;
+lastTime=ts;
+
+updateStars(dt);
+
+var elapsed=(ts-startTime)%LOOP;
+render(elapsed);
+
+requestAnimationFrame(tick);
+}
+
+/* ── Replay ── */
+function replay(){
+startTime=null;
+prevKp=0;
+shakeStart=-999;
+resetVisuals();
+}
+
+document.addEventListener('keydown',function(e){
+if(e.code==='Space'||e.key===' '){e.preventDefault();replay();}
+});
+document.addEventListener('click',function(){replay();});
+
+/* ── Init ── */
+var mq=window.matchMedia('(prefers-reduced-motion:reduce)');
+if(mq.matches){
+showPoster();
+running=false;
+// still drift stars slowly
+function starLoop(){
+updateStars(1/60);
+requestAnimationFrame(starLoop);
+}
+starLoop();
+}else{
+resetVisuals();
+requestAnimationFrame(tick);
+}
+
+mq.addEventListener('change',function(e){
+if(e.matches){
+running=false;
+showPoster();
+}else{
+replay();
+running=true;
+requestAnimationFrame(tick);
+}
+});
+
+})();
+</script>
+</body>
+</html>

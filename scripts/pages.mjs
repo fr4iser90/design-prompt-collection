@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // pages.mjs — build static GitHub Pages site into site/dist (multi-model runs)
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkEntries } from "./lib/provider.mjs";
@@ -10,7 +11,9 @@ import { CATEGORIES } from "./lib/helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const OUT = path.join(ROOT, "site", "dist");
+const OUT_FINAL = path.join(ROOT, "site", "dist");
+// Build locally first — kio-fuse/SFTP often EIO on deep wipe/write in site/dist.
+const OUT = process.env.PAGES_OUT || path.join(os.tmpdir(), "dpc-pages-dist");
 const CAT_ORDER = CATEGORIES;
 
 function esc(s) {
@@ -45,11 +48,31 @@ function copyFile(src, dest) {
 
 function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
-  for (const name of fs.readdirSync(src)) {
+  let names = [];
+  try {
+    names = fs.readdirSync(src);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    // Evidence files are not needed on the public site.
+    if (/\.rejected\./i.test(name) || name.endsWith(".rejected.png")) continue;
     const s = path.join(src, name);
     const d = path.join(dest, name);
-    if (fs.statSync(s).isDirectory()) copyDir(s, d);
-    else fs.copyFileSync(s, d);
+    let st;
+    try {
+      st = fs.statSync(s);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) copyDir(s, d);
+    else {
+      try {
+        fs.copyFileSync(s, d);
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
+    }
   }
 }
 
@@ -565,27 +588,62 @@ function shotsGalleryHtml(runs) {
     .join("\n");
 }
 
-function ensureCleanOut() {
-  if (!fs.existsSync(OUT)) return;
-  try {
-    fs.rmSync(OUT, { recursive: true, force: true });
-    return;
-  } catch (err) {
-    // kio-fuse/SFTP often EIO on deep recursive deletes — fall back to overwrite.
-    console.warn(`pages: full wipe failed (${err.code || err.message}); overwriting in place`);
+function sleep(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    /* sync backoff for fuse retries */
   }
-  for (const name of ["index.html", "assets", "catalog.json", "index.json"]) {
-    const p = path.join(OUT, name);
+}
+
+function syncDir(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  let names = [];
+  try {
+    names = fs.readdirSync(src);
+  } catch {
+    return;
+  }
+  const keep = new Set(names);
+  // Remove stale entries in dest (best-effort on fuse).
+  try {
+    for (const name of fs.readdirSync(dest)) {
+      if (keep.has(name)) continue;
+      try {
+        fs.rmSync(path.join(dest, name), { recursive: true, force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  for (const name of names) {
+    const s = path.join(src, name);
+    const d = path.join(dest, name);
+    let st;
     try {
-      fs.rmSync(p, { recursive: true, force: true });
+      st = fs.statSync(s);
     } catch {
-      /* ignore */
+      continue;
+    }
+    if (st.isDirectory()) syncDir(s, d);
+    else {
+      for (let i = 0; i < 5; i++) {
+        try {
+          fs.copyFileSync(s, d);
+          break;
+        } catch (err) {
+          if (i === 4) throw err;
+          sleep(150 * (i + 1));
+        }
+      }
     }
   }
 }
 
 function main() {
-  ensureCleanOut();
+  if (fs.existsSync(OUT)) fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
   writeCss();
   writeCatalogJs();
   writeEntryJs();
@@ -867,7 +925,13 @@ ${sections}
     if (fs.existsSync(src)) copyFile(src, path.join(OUT, f));
   }
 
-  console.log(`Pages built → site/dist (${entries.length} entries, ${modelList.length} models)`);
+  if (path.resolve(OUT) !== path.resolve(OUT_FINAL)) {
+    console.log(`pages: sync ${OUT} → ${OUT_FINAL}`);
+    fs.mkdirSync(path.dirname(OUT_FINAL), { recursive: true });
+    syncDir(OUT, OUT_FINAL);
+  }
+
+  console.log(`Pages built → ${OUT_FINAL} (${entries.length} entries, ${modelList.length} models)`);
 }
 
 main();

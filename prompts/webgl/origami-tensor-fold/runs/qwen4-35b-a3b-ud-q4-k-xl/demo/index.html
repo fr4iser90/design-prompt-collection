@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tensor Fold</title>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600&family=IBM+Plex+Sans+Condensed:wght@400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1A1A1A}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#ui{position:absolute;top:0;left:0;pointer-events:none;z-index:10}
+#title{font-family:'Zilla Slab',serif;font-weight:600;font-size:28px;color:#F7F3ED;margin:24px 0 0 24px;line-height:1.2}
+#studio{font-family:'IBM Plex Sans Condensed',sans-serif;font-weight:400;font-size:13px;color:#C84B31;margin:4px 0 0 24px}
+#hint{position:absolute;bottom:36px;left:50%;transform:translateX(-50%);text-align:center;opacity:.6;transition:opacity .6s ease;pointer-events:none}
+#hint.hidden{opacity:0}
+#hint span{font-family:'IBM Plex Sans Condensed',sans-serif;font-size:12px;color:#F7F3ED;display:block;margin-top:6px}
+@media(prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<div id="ui"><div id="title">Tensor Fold</div><div id="studio">Kōri Studio</div></div>
+<div id="hint"><svg width="20" height="12" viewBox="0 0 20 12"><polyline points="2,2 10,10 18,2" fill="none" stroke="#F7F3ED" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>drag</span></div>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+
+// ── Math Utilities ──────────────────────────────────────────────
+const M={
+create(){return new Float32Array(16)},
+identity(o){o.fill(0);o[0]=o[5]=o[10]=o[15]=1;return o},
+perspective(o,fov,asp,near,far){
+const f=1/Math.tan(fov/2),nf=1/(near-far);
+o.fill(0);o[0]=f/asp;o[5]=f;o[10]=(far+near)*nf;o[11]=-1;o[14]=2*far*near*nf;return o},
+ortho(o,l,r,b,t,n,f){
+const lr=1/(l-r),bt=1/(b-t),nf=1/(n-f);
+o.fill(0);o[0]=-2*lr;o[5]=-2*bt;o[10]=2*nf;o[15]=1;
+o[12]=(l+r)*lr;o[13]=(t+b)*bt;o[14]=(f+n)*nf;return o},
+lookAt(o,ex,ey,ez,ux,uy,uz,cx,cy,cz){
+let zx=ex-cx,zy=ey-cy,zz=ez-cz;
+let l=1/Math.sqrt(zx*zx+zy*zy+zz*zz);zx*=l;zy*=l;zz*=l;
+let sx=uy*zz-uz*zy,sy=uz*zx-ux*zz,sz=ux*zy-uy*zx;
+l=Math.sqrt(sx*sx+sy*sy+sz*sz);if(l>0){l=1/l;sx*=l;sy*=l;sz*=l}
+const nx=zy*sz-zz*sy,nz=zx*sy-zy*sx,ny=zx*sz-zx*sx;
+o[0]=sx;o[1]=nx;o[2]=zx;o[3]=0;
+o[4]=sy;o[5]=ny;o[6]=zy;o[7]=0;
+o[8]=sz;o[9]=nz;o[10]=zz;o[11]=0;
+o[12]=-(sx*ex+sy*ey+sz*ez);
+o[13]=-(nx*ex+ny*ey+nz*ez);
+o[14]=-(zx*ex+zy*ey+zz*ez);o[15]=1;return o},
+lerp(o,a,b,t){for(let i=0;i<16;i++)o[i]=a[i]+(b[i]-a[i])*t;return o}
+};
+
+function cubicBezier(x1,y1,x2,y2){
+return function(t){
+if(t<=0)return 0;if(t>=1)return 1;
+let lo=0,hi=1,mid;
+for(let i=0;i<20;i++){mid=(lo+hi)/2;const x=3*(1-mid)*(1-mid)*mid*x1+3*(1-mid)*mid*mid*x2+mid*mid*mid;if(x<t)lo=mid;else hi=mid}
+return 3*(1-mid)*(1-mid)*mid*y1+3*(1-mid)*mid*mid*y2+mid*mid*mid}}
+
+// ── Miura-Ori Generation ────────────────────────────────────────
+function genMiura(n){
+const fp=[],xp=[];
+const S=.5,par=.06,pk=.3;
+for(let j=0;j<=n;j++){
+const v=j/n,va=v-.5;
+for(let i=0;i<=n;i++){
+const u=i/n,ua=u-.5;
+fp.push(ua,0,va);
+const rowPar=Math.floor(v*n)%2===0?1:-1;
+const colPar=Math.floor(u*n)%2===0?1:-1;
+const zigzag=rowPar*Math.sin(u*n*Math.PI)*pk;
+const px=ua*(1-Math.abs(va)*par*.5)+colPar*zigzag*.12;
+const py=Math.abs(Math.sin(u*n*Math.PI))*Math.abs(Math.cos((v+.25)*n*Math.PI))*pk;
+const pz=va*(1-Math.abs(ua)*par);
+xp.push(px,py,pz)}}
+return{flat:new Float32Array(fp),folded:new Float32Array(xp)}}
+
+// ── WebGL Setup ─────────────────────────────────────────────────
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl2',{antialias:true,alpha:false});
+if(!gl){document.body.innerHTML='<p style="color:#F7F3ED;padding:2em">WebGL2 not supported.</p>';throw Error('No WebGL2')}
+
+const VS=`#version 300 es
+precision highp float;
+in vec3 a_flatPos;
+in vec3 a_foldedPos;
+uniform float u_foldT;
+out vec3 vWorldPos;
+out vec2 vUV;
+
+void main(){
+float t=smoothstep(0.0,1.0,u_foldT);
+vec3 pos=mix(a_flatPos,a_foldedPos,t);
+vWorldPos=pos;
+vUV=(a_flatPos.xz+0.5);
+gl_Position=vec4(pos,1.0);
+}`;
+
+const FS=`#version 300 es
+precision highp float;
+in vec3 vWorldPos;
+in vec2 vUV;
+uniform float u_time;
+uniform float u_foldT;
+out vec4 fragColor;
+
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+vec2 i=floor(p),f=fract(p);
+f=f*f*(3.0-2.0*f);
+return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+
+void main(){
+vec3 dx=dFdx(vWorldPos),dy=dFdy(vWorldPos);
+vec3 N=normalize(cross(dx,dy));
+
+vec3 L=normalize(vec3(-0.49,0.57,-0.49));
+float diff=max(dot(N,L),0.0);
+float amb=0.06;
+
+float ft=smoothstep(0.0,1.0,u_foldT);
+float crease=1.0-ft*0.45*max(0.0,1.0-abs(dot(N,L)));
+crease=mix(1.0,clamp(crease,0.55,1.0),ft);
+
+float breathe=sin(u_time*0.3*6.2832)*0.002;
+vec2 nuv=vUV*vec2(12.0,220.0)+breathe;
+float grain=noise(nuv)*0.08-0.04;
+
+float fn=noise(vUV*70.0+breathe*2.0);
+N+=vec3(fn-0.5,fn*0.5-0.25,0.5-fn)*0.025;
+N=normalize(N);
+diff=max(dot(N,L),0.0);
+
+vec3 albedo=vec3(0.969,0.953,0.929);
+albedo*=1.0+grain;
+
+vec3 col=albedo*(amb+diff*0.94)*crease;
+fragColor=vec4(col,1.0);
+}`;
+
+function compile(src,type){
+const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(s));gl.deleteShader(s);return null}return s}
+
+const vs=compile(VS,gl.VERTEX_SHADER),fs=compile(FS,gl.FRAGMENT_SHADER);
+const prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(prog))}
+gl.useProgram(prog);
+
+const uFoldT=gl.getUniformLocation(prog,'u_foldT');
+const uTime=gl.getUniformLocation(prog,'u_time');
+
+// ── Geometry ────────────────────────────────────────────────────
+const N=256;
+const{flat,folded}=genMiura(N);
+const verts=(N+1)*(N+1);
+const idx=new Uint32Array(N*N*6);
+let k=0;
+for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;
+idx[k++]=a;idx[k++]=c;idx[k++]=b;idx[k++]=b;idx[k++]=c;idx[k++]=d}
+
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+function makeBuf(data){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b}
+
+const aFlat=gl.getAttribLocation(prog,'a_flatPos');
+const aFold=gl.getAttribLocation(prog,'a_foldedPos');
+
+const fb=makeBuf(flat);
+gl.enableVertexAttribArray(aFlat);gl.vertexAttribPointer(aFlat,3,gl.FLOAT,false,0,0);
+const xb=makeBuf(folded);
+gl.enableVertexAttribArray(aFold);gl.vertexAttribPointer(aFold,3,gl.FLOAT,false,0,0);
+
+const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+
+gl.clearColor(0.102,0.102,0.102,1);
+gl.enable(gl.DEPTH_TEST);
+
+// ── Camera ──────────────────────────────────────────────────────
+const mProj=M.create(),mView=M.create(),mCur=M.create();
+const mOrtho=M.create(),mPersp=M.create();
+const vTop=M.create(),vAng=M.create();
+
+const ease=cubicBezier(.22,1,.36,1);
+const ENTRANCE_DUR=2400;
+let startTime=null,camDone=false;
+
+function updateCamera(ts){
+if(!startTime)startTime=ts;
+const elapsed=ts-startTime;
+const raw=Math.min(elapsed/ENTRANCE_DUR,1);
+const t=ease(raw);
+
+M.perspective(mPersp,Math.PI/4,canvas.width/canvas.height,.1,10);
+const d=1.2;M.ortho(mOrtho,-d*dpr/2,d*dpr/2,-d/2,d/2,.1,10);
+
+const az=t*Math.PI/6,el=t*Math.PI/4;
+const ex=d*Math.cos(el)*Math.sin(az),ey=d*Math.sin(el),ez=d*Math.cos(el)*Math.cos(az);
+const exT=0,eyT=1.2,ezT=0;
+const cx=exT+(ex-exT)*t,cy=eyT+(ey-eyT)*t,cz=ezT+(ez-ezT)*t;
+M.lookAt(vAng,exT+(ex-exT)*t,eyT+(ey-eyT)*t,ezT+(ez-ezT)*t,0,1,0,0,0,0);
+M.lookAt(vTop,0,1.2,0,0,0,-1,0,0,0);
+
+M.lerp(mProj,mOrtho,mPersp,t);
+M.lerp(mView,vTop,vAng,t);
+
+if(raw>=1)camDone=true}
+
+let dpr=1;
+function resize(){
+dpr=Math.min(window.devicePixelRatio||1,2);
+canvas.width=window.innerWidth*dpr;
+canvas.height=window.innerHeight*dpr;
+gl.viewport(0,0,canvas.width,canvas.height)}
+resize();window.addEventListener('resize',resize);
+
+// ── Interaction ─────────────────────────────────────────────────
+let foldT=0,dragging=false,lastY=0,hintHidden=false;
+const hintEl=document.getElementById('hint');
+
+canvas.addEventListener('pointerdown',e=>{
+dragging=true;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);
+if(!hintHidden){hintHidden=true;hintEl.classList.add('hidden')}});
+canvas.addEventListener('pointermove',e=>{
+if(!dragging)return;
+const dy=e.clientY-lastY;lastY=e.clientY;
+foldT=Math.max(0,Math.min(1,foldT+dy/window.innerHeight))});
+canvas.addEventListener('pointerup',()=>{dragging=false});
+canvas.addEventListener('pointercancel',()=>{dragging=false});
+
+// ── Render Loop ─────────────────────────────────────────────────
+function render(ts){
+if(!camDone)updateCamera(ts);
+
+gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+gl.uniform1f(uFoldT,foldT);
+gl.uniform1f(uTime,ts*.001);
+gl.drawElements(gl.TRIANGLES,N*N*6,gl.UNSIGNED_INT,0);
+requestAnimationFrame(render)}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

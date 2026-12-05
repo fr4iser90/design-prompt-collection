@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steel Index — Kurogane Press</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0D0D0D;font-family:'Playfair Display',Georgia,serif;color:#E6E0D4;-webkit-font-smoothing:antialiased}
+.mono{font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;font-weight:400}
+
+#narrow-msg{display:none;position:fixed;inset:0;z-index:9999;background:#0D0D0D;align-items:center;justify-content:center;text-align:center;padding:2rem}
+#narrow-msg span{font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;font-size:13px;color:#C0C0C0;line-height:1.5;letter-spacing:.02em}
+@media(max-width:1023px){#narrow-msg{display:flex}#folio,#imprint,#rail,#progress-bar{display:none!important}}
+
+#noise-overlay{position:fixed;top:0;left:0;width:calc(100vw + 20px);height:100vh;z-index:1;pointer-events:none;opacity:.03}
+
+#roll{position:relative;z-index:2;overflow-x:auto;overflow-y:hidden;white-space:nowrap;height:100vh;width:100vw;scroll-behavior:smooth;-ms-overflow-style:none;scrollbar-width:none}
+#roll::-webkit-scrollbar{display:none}
+
+.spread{display:inline-block;vertical-align:top;min-width:100vw;width:100vw;height:100vh;position:relative;white-space:normal;overflow:hidden}
+
+#imprint{position:fixed;top:32px;left:32px;z-index:10;user-select:none}
+#imprint .wordmark{font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#E6E0D4;display:block}
+#imprint .rule{display:block;width:120px;height:1px;background:rgba(192,192,192,.3);margin-top:8px}
+
+#rail{position:fixed;left:16px;top:50%;transform:translateY(-50%);z-index:10;display:flex;flex-direction:column;gap:32px;align-items:center}
+.rail-tick{font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;font-size:10px;color:rgba(192,192,192,.4);cursor:pointer;transition:color .2s ease-out,transform .2s ease-out;letter-spacing:.02em;line-height:1;border:none;background:none;padding:4px;outline-offset:2px}
+.rail-tick:focus-visible{outline:1px solid #C0C0C0}
+.rail-tick.active{color:#4A3728;transform:scale(1.2)}
+
+#progress-bar{position:fixed;bottom:0;left:0;height:2px;background:#4A3728;z-index:10;width:0;transition:width .05s linear;pointer-events:none}
+
+.knife-wrap{position:absolute;filter:drop-shadow(1px 1px 0 #0D0D0D)}
+.knife-wrap svg{display:block}
+
+.data-col{font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;font-size:12px;line-height:1.5;letter-spacing:.02em;opacity:0;transition:opacity .3s ease;white-space:nowrap}
+.data-col.visible{opacity:1}
+.data-row{margin-bottom:24px;display:flex;gap:12px}
+.data-label{color:rgba(192,192,192,.6);min-width:70px}
+.data-value{color:#C0C0C0}
+
+.shimmer-strip{position:absolute;pointer-events:none;width:2px;background:#FFFFFF;opacity:0;top:0;bottom:0}
+.knife-wrap:hover .shimmer-strip{animation:shimmerAnim .3s ease-in-out forwards}
+@keyframes shimmerAnim{0%{opacity:0;filter:blur(0px)}50%{opacity:.9;filter:blur(4px)}100%{opacity:0;filter:blur(0px)}}
+
+.prose{font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:16px;line-height:1.7;color:rgba(230,224,212,.85);max-width:42ch;white-space:normal}
+
+.section-title{font-family:'Playfair Display',Georgia,serif;font-weight:400;letter-spacing:-.02em;color:#E6E0D4}
+
+.pull-quote-block{border-left:2px solid #4A3728;padding-left:24px;margin:0;white-space:normal}
+.pull-quote-text{font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:32px;line-height:1.4;color:#E6E0D4}
+.pull-quote-attr{font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;font-size:11px;color:#C0C0C0;margin-top:16px;letter-spacing:.02em}
+
+@media(prefers-reduced-motion:reduce){
+  .knife-wrap{transition:none!important;transform:none!important}
+  .data-col{transition:none!important}
+  .shimmer-strip{animation:none!important}
+  #progress-bar{transition:none!important}
+  .rail-tick{transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<div id="narrow-msg"><span>This folio requires a wider viewport.</span></div>
+
+<svg id="noise-overlay" aria-hidden="true"><filter id="noise-filter"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#noise-filter)"/></svg>
+
+<div id="imprint"><span class="wordmark">Kurogane Press</span><span class="rule"></span></div>
+
+<nav id="rail" role="navigation" aria-label="Spread navigation">
+<button class="rail-tick active" data-target="0" role="button" tabindex="0" aria-label="Spread 1">01</button>
+<button class="rail-tick" data-target="1" role="button" tabindex="0" aria-label="Spread 2">02</button>
+<button class="rail-tick" data-target="2" role="button" tabindex="0" aria-label="Spread 3">03</button>
+<button class="rail-tick" data-target="3" role="button" tabindex="0" aria-label="Spread 4">04</button>
+<button class="rail-tick" data-target="4" role="button" tabindex="0" aria-label="Spread 5">05</button>
+</nav>
+
+<div id="roll">
+
+<!-- SPREAD 1: Opening -->
+<section class="spread" id="spread-0" data-index="0">
+<div style="position:absolute;top:50%;left:20vw;transform:translateY(-50%)">
+<h1 class="section-title" style="font-size:72px;line-height:1.1">Steel Index</h1>
+<p class="mono" style="font-size:12px;color:#C0C0C0;margin-top:16px;letter-spacing:.02em">A Metallurgical Folio &middot; Kurogane Press &middot; MMXXIV</p>
+</div>
+<div class="knife-wrap" id="opening-knife" style="right:-60%;top:50%;transform:translateY(-50%) rotate(0deg);width:1200px;height:67px">
+<svg viewBox="0 0 1200 67" xmlns="http://www.w3.org/2000/svg" width="1200" height="67" aria-label="Gyuto blade profile">
+<defs><linearGradient id="steel-open" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C0C0C0"/><stop offset="95%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#C0C0C0"/></linearGradient></defs>
+<path d="M0,33 C0,33 40,10 120,7 C200,4 500,2 700,5 L700,5 L750,14 L750,42 L700,51 C500,54 200,56 120,53 C40,50 0,33 0,33 Z" fill="url(#steel-open)"/>
+<rect x="750" y="16" width="180" height="24" rx="2" ry="2" fill="#4A3728"/>
+</svg>
+<div class="shimmer-strip" style="left:0"></div>
+</div>
+</section>
+
+<!-- SPREAD 2: Gyuto -->
+<section class="spread" id="spread-1" data-index="1">
+<div style="position:absolute;top:50%;left:15vw;transform:translateY(-50%)">
+<div class="knife-wrap knife-animated" data-spread="1" style="transform-origin:bottom center;transform:rotate(90deg);width:400px;height:400px;display:flex;align-items:flex-end;justify-content:center">
+<svg viewBox="0 0 480 160" xmlns="http://www.w3.org/2000/svg" width="360" height="120" style="transform:rotate(-90deg);transform-origin:center center" aria-label="Gyuto knife">
+<defs><linearGradient id="steel-gyuto" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C0C0C0"/><stop offset="95%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#C0C0C0"/></linearGradient></defs>
+<path d="M10,80 C10,80 30,30 80,18 C130,8 200,5 280,10 L280,10 L320,22 L320,52 L280,64 C200,70 130,72 80,68 C30,64 10,80 10,80 Z" fill="url(#steel-gyuto)"/>
+<rect x="320" y="25" width="100" height="22" rx="2" ry="2" fill="#4A3728"/>
+</svg>
+<div class="shimmer-strip" style="left:50%;transform:translateX(-50%)"></div>
+</div>
+</div>
+<div style="position:absolute;top:50%;left:calc(15vw + 200px);transform:translateY(-50%);padding-left:60px">
+<h2 class="section-title" style="font-size:48px;margin-bottom:32px">The Gyuto</h2>
+<div class="data-col" data-spread-data="1">
+<div class="data-row"><span class="data-label">STEEL:</span><span class="data-value">AOGAMI #2</span></div>
+<div class="data-row"><span class="data-label">CARBON:</span><span class="data-value">1.20%</span></div>
+<div class="data-row"><span class="data-label">HRC:</span><span class="data-value">62&ndash;63</span></div>
+<div class="data-row"><span class="data-label">LAYERS:</span><span class="data-value">CLAD (3)</span></div>
+<div class="data-row"><span class="data-label">EDGE:</span><span class="data-value">15&deg; BEVEL</span></div>
+</div>
+<p class="prose" style="margin-top:32px">The all-purpose blade. Aogami #2 yields a fine, dark hamon and takes an edge that persists through hours of service.</p>
+</div>
+</section>
+
+<!-- PULL QUOTE PANEL -->
+<section class="spread" id="quote-panel" style="min-width:50vw;width:50vw">
+<div style="position:absolute;top:50%;left:10vw;transform:translateY(-50%)">
+<div class="pull-quote-block">
+<p class="pull-quote-text">The edge is not made by the stone.<br>It is revealed.</p>
+<p class="pull-quote-attr">&mdash; Prof. Takeshi Saji</p>
+</div>
+</div>
+</section>
+
+<!-- SPREAD 3: Yanagiba -->
+<section class="spread" id="spread-2" data-index="2">
+<div style="position:absolute;top:50%;left:12vw;transform:translateY(-50%)">
+<div class="knife-wrap knife-animated" data-spread="2" style="transform-origin:bottom center;transform:rotate(90deg);width:500px;height:400px;display:flex;align-items:flex-end;justify-content:center">
+<svg viewBox="0 0 560 100" xmlns="http://www.w3.org/2000/svg" width="440" height="78" style="transform:rotate(-90deg);transform-origin:center center" aria-label="Yanagiba knife">
+<defs><linearGradient id="steel-yana" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C0C0C0"/><stop offset="95%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#C0C0C0"/></linearGradient></defs>
+<path d="M5,50 C5,50 30,22 80,15 C150,8 300,5 400,10 L400,10 L430,20 L430,38 L400,48 C300,52 150,54 80,50 C30,46 5,50 5,50 Z" fill="url(#steel-yana)"/>
+<rect x="430" y="22" width="90" height="18" rx="2" ry="2" fill="#4A3728"/>
+</svg>
+<div class="shimmer-strip" style="left:50%;transform:translateX(-50%)"></div>
+</div>
+</div>
+<div style="position:absolute;top:50%;left:calc(12vw + 260px);transform:translateY(-50%);padding-left:60px">
+<h2 class="section-title" style="font-size:48px;margin-bottom:32px">The Yanagiba</h2>
+<div class="data-col" data-spread-data="2">
+<div class="data-row"><span class="data-label">STEEL:</span><span class="data-value">SHIROGAMI #1</span></div>
+<div class="data-row"><span class="data-label">CARBON:</span><span class="data-value">0.95%</span></div>
+<div class="data-row"><span class="data-label">HRC:</span><span class="data-value">63&ndash;64</span></div>
+<div class="data-row"><span class="data-label">LAYERS:</span><span class="data-value">MONO</span></div>
+<div class="data-row"><span class="data-label">EDGE:</span><span class="data-value">10&deg; BEVEL</span></div>
+</div>
+<p class="prose" style="margin-top:32px">Single-bevel geometry for sashimi. Shirogami #1 offers purity of cut at the cost of rust susceptibility.</p>
+</div>
+</section>
+
+<!-- SPREAD 4: Comparison -->
+<section class="spread" id="spread-3" data-index="3">
+<div style="position:absolute;top:50%;left:8vw;transform:translateY(-50%)">
+<h2 class="section-title" style="font-size:48px;margin-bottom:48px">Comparative Steel</h2>
+<div style="display:flex;gap:80px;align-items:flex-start">
+<div style="text-align:center">
+<div class="knife-wrap knife-animated" data-spread="3" style="transform-origin:bottom center;transform:rotate(90deg);width:200px;height:300px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto">
+<svg viewBox="0 0 480 160" xmlns="http://www.w3.org/2000/svg" width="280" height="93" style="transform:rotate(-90deg);transform-origin:center center" aria-label="Gyuto blade">
+<defs><linearGradient id="steel-cmp1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C0C0C0"/><stop offset="95%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#C0C0C0"/></linearGradient></defs>
+<path d="M10,80 C10,80 30,30 80,18 C130,8 200,5 280,10 L280,10 L320,22 L320,52 L280,64 C200,70 130,72 80,68 C30,64 10,80 10,80 Z" fill="url(#steel-cmp1)"/>
+<rect x="320" y="25" width="100" height="22" rx="2" ry="2" fill="#4A3728"/>
+</svg>
+<div class="shimmer-strip" style="left:50%;transform:translateX(-50%)"></div>
+</div>
+<div class="data-col" data-spread-data="3" style="margin-top:24px;text-align:left">
+<div class="data-row"><span class="data-label">AOGAMI #2</span></div>
+<div class="data-row"><span class="data-value">C 1.20% / HRC 62</span></div>
+</div>
+</div>
+<div style="text-align:center">
+<div class="knife-wrap knife-animated" data-spread="3" style="transform-origin:bottom center;transform:rotate(90deg);width:200px;height:300px;display:flex;align-items:flex-end;justify-content:center;margin:0 auto">
+<svg viewBox="0 0 560 100" xmlns="http://www.w3.org/2000/svg" width="300" height="54" style="transform:rotate(-90deg);transform-origin:center center" aria-label="Yanagiba blade">
+<defs><linearGradient id="steel-cmp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#C0C0C0"/><stop offset="95%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#C0C0C0"/></linearGradient></defs>
+<path d="M5,50 C5,50 30,22 80,15 C150,8 300,5 400,10 L400,10 L430,20 L430,38 L400,48 C300,52 150,54 80,50 C30,46 5,50 5,50 Z" fill="url(#steel-cmp2)"/>
+<rect x="430" y="22" width="90" height="18" rx="2" ry="2" fill="#4A3728"/>
+</svg>
+<div class="shimmer-strip" style="left:50%;transform:translateX(-50%)"></div>
+</div>
+<div class="data-col" data-spread-data="3" style="margin-top:24px;text-align:left">
+<div class="data-row"><span class="data-label">SHIROGAMI #1</span></div>
+<div class="data-row"><span class="data-value">C 0.95% / HRC 63</span></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- SPREAD 5: Colophon -->
+<section class="spread" id="spread-4" data-index="4">
+<div style="position:absolute;top:50%;left:20vw;transform:translateY(-50%);max-width:480px">
+<h2 class="section-title" style="font-size:36px;margin-bottom:48px">Colophon</h2>
+<div class="mono" style="font-size:12px;color:#C0C0C0;line-height:2;letter-spacing:.02em">
+<p>PUBLISHER &mdash; KUROGANE PRESS, KYOTO</p>
+<p>EDITION &mdash; FIRST PRINTING, 2024</p>
+<p>NUMBERING &mdash; 001 / 500</p>
+<p>TYPESETTING &mdash; RECKLESS NEUE &amp; SOEHNE MONO</p>
+<p>PAPER STOCK &mdash; GF SMEDLAX GRAY 120GSM</p>
+<p>PRINTED BY &mdash; MARUYAMA PRESS, ARASHIYAMA</p>
+<p>BINDING &mdash; FOUR-SECTION SEWN, CLOTH CASE</p>
+<p style="margin-top:32px;color:rgba(192,192,192,.5)">ALL BLADES ILLUSTRATED FROM DIRECT OBSERVATION.<br>NO PHOTOGRAPHS USED IN THIS FOLIO.</p>
+</div>
+</div>
+</section>
+
+</div>
+
+<div id="progress-bar"></div>
+
+<script>
+(function(){
+var roll=document.getElementById('roll'),
+    progressBar=document.getElementById('progress-bar'),
+    noiseOverlay=document.getElementById('noise-overlay'),
+    railTicks=document.querySelectorAll('.rail-tick'),
+    spreads=document.querySelectorAll('.spread[data-index]'),
+    knifeWraps=document.querySelectorAll('.knife-animated'),
+    dataCols=document.querySelectorAll('.data-col'),
+    currentSpread=0,
+    ticking=false;
+
+// Wheel to horizontal scroll
+roll.addEventListener('wheel',function(e){
+  e.preventDefault();
+  roll.scrollLeft+=e.deltaY;
+},{passive:false});
+
+// Scroll handler with rAF
+roll.addEventListener('scroll',function(){
+  if(!ticking){
+    requestAnimationFrame(function(){
+      updateProgress();
+      updateParallax();
+      ticking=false;
+    });
+    ticking=true;
+  }
+});
+
+function updateProgress(){
+  var maxScroll=roll.scrollWidth-roll.clientWidth;
+  if(maxScroll<=0){progressBar.style.width='0';return;}
+  var pct=(roll.scrollLeft/maxScroll)*100;
+  progressBar.style.width=pct+'vw';
+}
+
+function updateParallax(){
+  var offset=roll.scrollLeft*0.02;
+  noiseOverlay.style.transform='translateX('+offset+'px)';
+}
+
+// Rail tick click/keyboard
+railTicks.forEach(function(tick){
+  function activate(){
+    var idx=parseInt(tick.getAttribute('data-target'));
+    var target=document.querySelector('.spread[data-index="'+idx+'"]');
+    if(target){roll.scrollTo({left:target.offsetLeft,behavior:'smooth'});}
+  }
+  tick.addEventListener('click',activate);
+  tick.addEventListener('keydown',function(e){
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}
+  });
+});
+
+// IntersectionObserver for spread activation
+var observer=new IntersectionObserver(function(entries){
+  entries.forEach(function(entry){
+    var el=entry.target;
+    var idx=el.getAttribute('data-index');
+    if(idx===null)return;
+    var numIdx=parseInt(idx);
+
+    if(entry.intersectionRatio>=0.5){
+      // Activate spread
+      setActiveTick(numIdx);
+      animateKnifeIn(el);
+      showDataForSpread(numIdx);
+    } else if(entry.intersectionRatio<0.2){
+      resetKnifeOut(el);
+      hideDataForSpread(numIdx);
+    }
+  });
+},{root:roll,threshold:[0,.2,.5,1]});
+
+spreads.forEach(function(s){observer.observe(s);});
+
+function setActiveTick(numIdx){
+  railTicks.forEach(function(t,i){
+    if(i===numIdx){t.classList.add('active');}
+    else{t.classList.remove('active');}
+  });
+}
+
+function animateKnifeIn(spreadEl){
+  var knives=spreadEl.querySelectorAll('.knife-animated');
+  knives.forEach(function(k){
+    k.style.transition='transform .4s cubic-bezier(.34,1.56,.64,1)';
+    k.style.transform='rotate(0deg)';
+  });
+}
+
+function resetKnifeOut(spreadEl){
+  var knives=spreadEl.querySelectorAll('.knife-animated');
+  knives.forEach(function(k){
+    k.style.transition='transform .3s ease-in';
+    k.style.transform='rotate(90deg)';
+  });
+}
+
+function showDataForSpread(numIdx){
+  dataCols.forEach(function(dc){
+    var ds=dc.getAttribute('data-spread-data');
+    if(ds!==null && parseInt(ds)===numIdx){
+      setTimeout(function(){dc.classList.add('visible');},300);
+    }
+  });
+}
+
+function hideDataForSpread(numIdx){
+  dataCols.forEach(function(dc){
+    var ds=dc.getAttribute('data-spread-data');
+    if(ds!==null && parseInt(ds)===numIdx){
+      dc.classList.remove('visible');
+    }
+  });
+}
+
+// Opening knife entrance animation
+var openingKnife=document.getElementById('opening-knife');
+if(openingKnife){
+  openingKnife.style.transform='translateY(-50%) translateX(200px) rotate(0deg)';
+  requestAnimationFrame(function(){
+    requestAnimationFrame(function(){
+      openingKnife.style.transition='transform 1.2s cubic-bezier(.25,.46,.45,.94)';
+      openingKnife.style.transform='translateY(-50%) translateX(0) rotate(0deg)';
+    });
+  });
+}
+
+// Handle prefers-reduced-motion
+var motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
+function handleMotionPref(mq){
+  if(mq.matches){
+    knifeWraps.forEach(function(k){k.style.transition='none';k.style.transform='rotate(0deg)';});
+    if(openingKnife){openingKnife.style.transition='none';openingKnife.style.transform='translateY(-50%) translateX(0) rotate(0deg)';}
+  }
+}
+handleMotionPref(motionQuery);
+motionQuery.addEventListener('change',handleMotionPref);
+
+})();
+</script>
+</body>
+</html>
