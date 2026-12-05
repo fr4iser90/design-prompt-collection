@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Collation Station — Folio Check</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; font-family: 'Libre Baskerville', Georgia, serif; color: #2C2A27; background: #E8E4DD; }
+
+/* Chrome Bar */
+#chrome {
+  height: 40px; display: flex; align-items: center;
+  padding: 0 16px; background: #E8E4DD;
+  border-bottom: 1px solid #D4CFC6; position: relative; z-index: 10;
+}
+#chrome .wordmark {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-weight: 700; font-size: 14px; color: #2C2A27;
+  letter-spacing: 0.02em;
+}
+
+/* Main Layout */
+#app {
+  display: flex; height: calc(100vh - 40px); position: relative;
+}
+
+/* Ambient North Light */
+#workspace-wrap {
+  display: flex; flex: 1; min-width: 0; position: relative; overflow: hidden;
+}
+#workspace-wrap::after {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none; z-index: 100;
+  background: linear-gradient(135deg, transparent 0%, rgba(44,42,39,0.03) 50%, transparent 100%);
+  background-size: 200% 200%;
+  animation: northLight 12s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes northLight {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+/* Left Rail */
+#left-rail {
+  width: 220px; min-width: 220px; background: #F5F2EC;
+  border-right: 1px solid #D4CFC6; overflow-y: auto; overflow-x: hidden;
+  padding: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+#left-rail::-webkit-scrollbar { width: 4px; }
+#left-rail::-webkit-scrollbar-track { background: #F5F2EC; }
+#left-rail::-webkit-scrollbar-thumb { background: #D4CFC6; border-radius: 2px; }
+
+.thumb {
+  width: 100%; aspect-ratio: 3/4; max-height: 80px;
+  background: #E8E4DD; border: 1px solid #D4CFC6; border-radius: 2px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: grab; user-select: none; touch-action: none;
+  transition: opacity 0.15s;
+  position: relative;
+}
+.thumb:hover { outline: 1px solid #2C2A27; outline-offset: -1px; }
+.thumb.placed { opacity: 0.4; cursor: default; pointer-events: none; }
+.thumb.pulse { animation: errorPulse 600ms ease-in-out; }
+@keyframes errorPulse {
+  0%, 100% { opacity: 0.4; }
+  25% { opacity: 1.0; }
+  50% { opacity: 0.4; }
+  75% { opacity: 1.0; }
+}
+.thumb .folio-label {
+  font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+  font-weight: 400; color: #2C2A27; pointer-events: none;
+}
+
+/* Center Canvas */
+#center-canvas {
+  flex: 1; min-width: 0; background: #E8E4DD;
+  padding: 16px; overflow-y: auto; display: flex; flex-direction: column;
+  position: relative;
+}
+.drop-column {
+  flex: 1; min-height: 200px; max-height: calc(100vh - 120px);
+  border: 1px dashed #D4CFC6; border-radius: 2px;
+  padding: 8px; overflow-y: auto; position: relative;
+  display: flex; flex-direction: column; gap: 0;
+}
+.drop-column.populated { border-style: solid; }
+.placeholder-text {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-style: italic; font-size: 14px; color: #6B6560;
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  white-space: nowrap; pointer-events: none;
+}
+.drop-column.populated .placeholder-text { display: none; }
+
+/* Placed Rows */
+.placed-row {
+  height: 48px; min-height: 48px; display: flex; align-items: center;
+  padding-left: 12px; position: relative; cursor: grab;
+  user-select: none; touch-action: none;
+  border-bottom: 1px solid #D4CFC6;
+  transition: background 0.1s;
+}
+.placed-row:last-child { border-bottom: none; }
+.placed-row:hover { background: rgba(44,42,39,0.02); }
+.placed-row .status-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: #2C2A27; border-radius: 0;
+}
+.placed-row.error .status-bar { background: #B5312C; }
+.placed-row .row-label {
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+  font-weight: 500; color: #2C2A27;
+}
+.placed-row .error-note {
+  font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+  font-weight: 400; color: #B5312C; margin-left: 16px;
+  cursor: pointer; white-space: nowrap;
+}
+.placed-row.drop-anim {
+  animation: dropSettle 120ms ease-out forwards;
+}
+@keyframes dropSettle {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(0); }
+}
+.placed-row.shudder {
+  animation: shudderAnim 180ms ease-in-out;
+}
+@keyframes shudderAnim {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(1px); }
+  40% { transform: translateX(-1px); }
+  60% { transform: translateX(1px); }
+  80% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+
+/* Clear Button */
+.clear-btn {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 12px; color: #6B6560; background: none; border: none;
+  cursor: pointer; padding: 8px 0; text-align: center;
+  border-radius: 0;
+}
+.clear-btn:hover { color: #2C2A27; }
+
+/* Footer Status */
+.footer-msg {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 13px; color: #2C2A27; text-align: center;
+  padding: 12px 0; margin-top: auto;
+}
+
+/* Right Panel */
+#right-panel {
+  width: 180px; min-width: 180px; background: #F5F2EC;
+  border-left: 1px solid #D4CFC6; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+#right-panel h3 {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 12px; font-weight: 700; color: #2C2A27;
+  margin-bottom: 4px;
+}
+
+/* Quire Diagram */
+.quire-diagram { display: flex; flex-direction: column; gap: 6px; }
+.quire-block {
+  position: relative; border: 1px solid #D4CFC6; border-radius: 2px;
+  padding: 6px; min-height: 32px;
+  display: flex; align-items: center; justify-content: center;
+}
+.quire-block.highlighted { outline: 1px solid #B5312C; }
+.quire-block .quire-id {
+  font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+  color: #6B6560;
+}
+.fold-mark {
+  position: absolute; width: 0; height: 0;
+  border-left: 4px solid transparent; border-right: 4px solid transparent;
+}
+.fold-mark.top { top: -1px; left: 50%; transform: translateX(-50%); border-top: 5px solid #D4CFC6; }
+.fold-mark.bottom { bottom: -1px; left: 50%; transform: translateX(-50%); border-bottom: 5px solid #D4CFC6; }
+
+/* Ledger Table */
+.ledger-table { width: 100%; border-collapse: collapse; }
+.ledger-table th {
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 11px; font-weight: 700; color: #6B6560;
+  text-align: left; padding: 4px 2px; border-bottom: 1px solid #D4CFC6;
+}
+.ledger-table td {
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+  font-weight: 400; color: #2C2A27; padding: 4px 2px;
+  border-bottom: 1px solid #D4CFC6;
+}
+.ledger-table td.status-ok { color: #2C2A27; }
+.ledger-table td.status-fail { color: #B5312C; }
+
+/* Drag Ghost */
+#drag-ghost {
+  position: fixed; pointer-events: none; z-index: 1000;
+  background: #E8E4DD; border: 1px solid #2C2A27; border-radius: 2px;
+  display: none; align-items: center; justify-content: center;
+  transform: scale(1.04); opacity: 0.92;
+  width: 60px; height: 80px;
+}
+#drag-ghost .folio-label {
+  font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: #2C2A27;
+}
+
+/* Drop indicator */
+.drop-indicator {
+  height: 2px; background: #2C2A27; margin: 0; border-radius: 0;
+  transition: opacity 0.1s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #workspace-wrap::after { animation: none; }
+  .placed-row.drop-anim { animation: none; }
+  .placed-row.shudder { animation: none; }
+  .thumb.pulse { animation: none; }
+}
+
+@media (max-width: 1024px) {
+  #left-rail { width: 180px; min-width: 180px; }
+  #right-panel { width: 160px; min-width: 160px; }
+}
+</style>
+</head>
+<body>
+
+<div id="chrome">
+  <span class="wordmark">Folio Check</span>
+</div>
+
+<div id="app">
+  <div id="workspace-wrap">
+    <div id="left-rail"></div>
+    <div id="center-canvas">
+      <div class="drop-column" id="main-column">
+        <span class="placeholder-text">Drop pages here to begin collation</span>
+      </div>
+      <div id="footer-area"></div>
+    </div>
+    <div id="right-panel">
+      <h3>Quire Structure</h3>
+      <div class="quire-diagram" id="quire-diagram"></div>
+      <h3>Ledger</h3>
+      <table class="ledger-table" id="ledger-table">
+        <thead><tr><th>Gath.</th><th>Exp.</th><th>Placed</th><th></th></tr></thead>
+        <tbody id="ledger-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="drag-ghost"><span class="folio-label"></span></div>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Data Generation ---
+  const GATHERINGS = 4;
+  const LEAVES_PER_GATHERING = 8;
+  const TOTAL_LEAVES = GATHERINGS * LEAVES_PER_GATHERING; // 32 leaves = 64 pages? No, octavo: each leaf has recto and verso
+  // Actually in bookbinding, a "leaf" has two pages: recto (r) and verso (v). But the brief says f.1r through f.32v.
+  // Let me re-read: "4 gatherings of 8 leaves each (32 total folios)" labeled f.1r through f.32v
+  // Wait - if there are 32 folios labeled f.1r to f.32v, that's odd numbering. 
+  // Let me think: f.1r, f.1v, f.2r, f.2v... up to f.16r, f.16v would be 32 pages from 16 leaves.
+  // But brief says "f.1r through f.32v" - so it seems like folio numbers go 1 to 32 with r/v suffixes.
+  // Actually re-reading more carefully: "labeled f.1r through f.32v" - this means folios numbered 1-32, each with r or v.
+  // In standard collation: leaf 1 has page 1r (recto) and 1v (verso). So f.1r, f.1v, f.2r, f.2v...
+  // With 32 items labeled f.1r to f.32v doesn't quite work unless we have 16 leaves (32 pages).
+  // But brief says "4 gatherings × 8 leaves = 32 leaves". Each leaf = 2 pages (r+v), so 64 pages total?
+  // 
+  // Re-reading acceptance criteria: "32 draggable folio thumbnails labeled f.1r through f.32v"
+  // This means exactly 32 thumbnails. The labels go from f.1r to f.32v.
+  // If we alternate r/v: f.1r, f.1v, f.2r, f.2v ... f.16r, f.16v = 32 items from 16 leaves.
+  // But that contradicts "4 gatherings of 8 leaves each".
+  // 
+  // I think the intent is: 4 gatherings, each gathering has 8 leaves = 32 leaves total.
+  // Each leaf produces one thumbnail with label like "f.1r", "f.2v" etc.
+  // Actually, looking at the brief again: "f.1r", "f.1v", "f.2r" as examples of folio labels.
+  // And "32 leaves, labeled f.1r through f.32v"
+  // 
+  // I'll interpret this as: there are 32 individual folio pages (not leaves in the physical sense for labeling purposes).
+  // They represent: leaf 1 recto, leaf 1 verso, leaf 2 recto, leaf 2 verso, ..., leaf 16 recto, leaf 16 verso = 32 pages.
+  // Split into 4 gatherings of 8 pages each (4 leaves per gathering in physical terms, but 8 folio entries).
+  // 
+  // Wait, let me just go with what makes the acceptance criteria work: 32 thumbnails, labels from f.1r to f.32v.
+  // Pattern: alternating r/v suffixes, numbers incrementing. So: f.1r, f.1v, f.2r, f.2v, ..., f.16r, f.16v.
+  // That gives us 32 items. 4 gatherings of 8 items each.
+  // Gathering A: f.1r, f.1v, f.2r, f.2v, f.3r, f.3v, f.4r, f.4v
+  // Gathering B: f.5r, f.5v, f.6r, f.6v, f.7r, f.7v, f.8r, f.8v
+  // Gathering C: f.9r, f.9v, f.10r, f.10v, f.11r, f.11v, f.12r, f.12v
+  // Gathering D: f.13r, f.13v, f.14r, f.14v, f.15r, f.15v, f.16r, f.16v
+
+  const folios = [];
+  for (let i = 1; i <= 16; i++) {
+    folios.push({ id: `f.${i}r`, number: i, side: 'r', gathering: Math.floor((i - 1) / 4) });
+    folios.push({ id: `f.${i}v`, number: i, side: 'v', gathering: Math.floor((i - 1) / 4) });
+  }
+  // Wait, that only gives 16 leaves with r/v = 32 pages. Gathering assignment: 
+  // Gatherings should be groups of 8 consecutive folios.
+  // Gathering 0: indices 0-7 (f.1r..f.4v)
+  // Gathering 1: indices 8-15 (f.5r..f.8v)
+  // Gathering 2: indices 16-23 (f.9r..f.12v)
+  // Gathering 3: indices 24-31 (f.13r..f.16v)
+  
+  const allFolios = [];
+  for (let i = 1; i <= 16; i++) {
+    allFolios.push({ id: `f.${i}r`, num: i, side: 'r' });
+    allFolios.push({ id: `f.${i}v`, num: i, side: 'v' });
+  }
+  // Assign gatherings: 8 per gathering
+  allFolios.forEach((f, idx) => {
+    f.gathering = Math.floor(idx / 8);
+    f.index = idx;
+  });
+
+  // --- State ---
+  let placedPages = []; // array of { folioId, sourceIndex }
+  let dragState = null; // { folioId, sourceIndex, element, ghostEl, startX, startY, offsetX, offsetY }
+
+  // --- DOM refs ---
+  const leftRail = document.getElementById('left-rail');
+  const mainColumn = document.getElementById('main-column');
+  const quireDiagram = document.getElementById('quire-diagram');
+  const ledgerBody = document.getElementById('ledger-body');
+  const footerArea = document.getElementById('footer-area');
+  const dragGhost = document.getElementById('drag-ghost');
+
+  // --- Render Left Rail ---
+  function renderLeftRail() {
+    leftRail.innerHTML = '';
+    allFolios.forEach((f, idx) => {
+      const div = document.createElement('div');
+      div.className = 'thumb';
+      div.dataset.folioId = f.id;
+      div.dataset.index = idx;
+      if (isPlaced(f.id)) div.classList.add('placed');
+      div.innerHTML = `<span class="folio-label">${f.id}</span>`;
+      leftRail.appendChild(div);
+    });
+  }
+
+  function isPlaced(folioId) {
+    return placedPages.some(p => p.folioId === folioId);
+  }
+
+  function getPlacementIndex(folioId) {
+    return placedPages.findIndex(p => p.folioId === folioId);
+  }
+
+  // --- Render Center Column ---
+  function renderCenterColumn() {
+    const rows = mainColumn.querySelectorAll('.placed-row');
+    rows.forEach(r => r.remove());
+    
+    if (placedPages.length > 0) {
+      mainColumn.classList.add('populated');
+    } else {
+      mainColumn.classList.remove('populated');
+    }
+
+    const errors = computeErrors();
+
+    placedPages.forEach((p, idx) => {
+      const row = document.createElement('div');
+      row.className = 'placed-row';
+      row.dataset.folioId = p.folioId;
+      row.dataset.position = idx;
+
+      const errorInfo = errors[p.folioId];
+      if (errorInfo) {
+        row.classList.add('error');
+      }
+
+      let html = `<div class="status-bar"></div><span class="row-label">${p.folioId}</span>`;
+      if (errorInfo) {
+        html += `<span class="error-note" data-error-folio="${p.folioId}" data-error-target="${errorInfo.targetId || ''}">${errorInfo.message}</span>`;
+      }
+      row.innerHTML = html;
+      mainColumn.appendChild(row);
+    });
+
+    // Add clear button if populated
+    const existingClear = mainColumn.parentElement.querySelector('.clear-btn');
+    if (existingClear) existingClear.remove();
+    if (placedPages.length > 0) {
+      const btn = document.createElement('button');
+      btn.className = 'clear-btn';
+      btn.textContent = 'Clear';
+      btn.addEventListener('click', clearColumn);
+      mainColumn.after(btn);
+    }
+
+    updateFooter();
+  }
+
+  // --- Validation ---
+  function computeErrors() {
+    const errors = {};
+    const seen = {};
+
+    // Check duplicates
+    placedPages.forEach((p, idx) => {
+      if (seen[p.folioId] !== undefined) {
+        errors[p.folioId] = { message: `dup: ${p.folioId} already at position ${seen[p.folioId] + 1}`, targetId: p.folioId };
+      } else {
+        seen[p.folioId] = idx;
+      }
+    });
+
+    // Check sequential continuity
+    // Expected order: f.1r, f.1v, f.2r, f.2v, ... f.16r, f.16v
+    // For each placed page after the first, check if it follows correctly
+    if (placedPages.length > 1) {
+      for (let i = 1; i < placedPages.length; i++) {
+        const prev = placedPages[i - 1];
+        const curr = placedPages[i];
+        
+        // Find expected next based on previous
+        const prevFolio = allFolios.find(f => f.id === prev.folioId);
+        if (!prevFolio) continue;
+        
+        const expectedIdx = prevFolio.index + 1;
+        if (expectedIdx >= allFolios.length) continue;
+        
+        const expectedNext = allFolios[expectedIdx];
+        if (curr.folioId !== expectedNext.id && !errors[curr.folioId]) {
+          // There's a skip - find what's missing between prev and curr
+          const missingIds = [];
+          for (let m = prevFolio.index + 1; m < curr.index_in_all; m++) {
+            if (m >= 0 && m < allFolios.length) {
+              const mf = allFolios[m];
+              if (!isPlaced(mf.id)) {
+                missingIds.push(mf.id);
+              }
+            }
+          }
+          if (missingIds.length > 0 && !errors[curr.folioId]) {
+            errors[curr.folioId] = { 
+              message: `skip: ${missingIds[0]} missing`,
+              targetId: missingIds[0]
+            };
+          }
+        }
+      }
+    }
+
+    return errors;
+  }
+
+  // Enhance: store index_in_all on placed pages
+  function addMetaToPlaced() {
+    placedPages.forEach(p => {
+      const f = allFolios.find(af => af.id === p.folioId);
+      p.index_in_all = f ? f.index : -1;
+    });
+  }
+
+  // --- Render Right Panel ---
+  function renderRightPanel() {
+    // Quire diagram
+    quireDiagram.innerHTML = '';
+    for (let g = 0; g < GATHERINGS; g++) {
+      const block = document.createElement('div');
+      block.className = 'quire-block';
+      block.dataset.gathering = g;
+      
+      const startIdx = g * 8;
+      const endIdx = startIdx + 7;
+      const startLabel = allFolios[startIdx] ? allFolios[startIdx].id : '';
+      const endLabel = allFolios[endIdx] ? allFolios[endIdx].id : '';
+      
+      block.innerHTML = `<div class="fold-mark top"></div><span class="quire-id">Q${g + 1}: ${startLabel}\u2013${endLabel}</span><div class="fold-mark bottom"></div>`;
+      quireDiagram.appendChild(block);
+    }
+
+    // Ledger
+    ledgerBody.innerHTML = '';
+    for (let g = 0; g < GATHERINGS; g++) {
+      const gStart = g * 8;
+      const gEnd = gStart + 7;
+      const expectedCount = 8;
+      let placedCount = 0;
+      let hasError = false;
+
+      for (let i = gStart; i <= gEnd; i++) {
+        if (i < allFolios.length) {
+          const fid = allFolios[i].id;
+          if (isPlaced(fid)) placedCount++;
+        }
+      }
+
+      // Check if any page from this gathering has an error
+      const errors = computeErrors();
+      for (let i = gStart; i <= gEnd; i++) {
+        if (i < allFolios.length && errors[allFolios[i].id]) {
+          hasError = true;
+        }
+      }
+
+      const complete = placedCount === expectedCount && !hasError;
+      const statusChar = hasError ? '\u2717' : (complete ? '\u2713' : '\u2717');
+      const statusClass = hasError ? 'status-fail' : (complete ? 'status-ok' : 'status-fail');
+
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>Q${g + 1}</td>
+        <td>${expectedCount}</td>
+        <td>${placedCount}</td>
+        <td class="${statusClass}">${statusChar}</td>
+      `;
+      ledgerBody.appendChild(row);
+    }
+  }
+
+  // --- Footer ---
+  function updateFooter() {
+    footerArea.innerHTML = '';
+    if (placedPages.length === allFolios.length) {
+      const errors = computeErrors();
+      if (Object.keys(errors).length === 0) {
+        const msg = document.createElement('div');
+        msg.className = 'footer-msg';
+        msg.textContent = 'Collation complete \u2014 4 gatherings verified';
+        footerArea.appendChild(msg);
+      }
+    }
+  }
+
+  // --- Full Render ---
+  function fullRender() {
+    addMetaToPlaced();
+    renderLeftRail();
+    renderCenterColumn();
+    renderRightPanel();
+  }
+
+  // --- Drag & Drop with Pointer Events ---
+  let activePointerId = null;
+
+  leftRail.addEventListener('pointerdown', onThumbPointerDown);
+  mainColumn.addEventListener('pointerdown', onRowPointerDown);
+
+  function onThumbPointerDown(e) {
+    const thumb = e.target.closest('.thumb');
+    if (!thumb || thumb.classList.contains('placed')) return;
+    
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    thumb.setPointerCapture(e.pointerId);
+
+    const folioId = thumb.dataset.folioId;
+    const rect = thumb.getBoundingClientRect();
+
+    dragState = {
+      folioId,
+      sourceElement: thumb,
+      sourceType: 'rail',
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      moved: false
+    };
+
+    // Show ghost
+    dragGhost.style.display = 'flex';
+    dragGhost.querySelector('.folio-label').textContent = folioId;
+    dragGhost.style.left = (e.clientX - dragState.offsetX) + 'px';
+    dragGhost.style.top = (e.clientY - dragState.offsetY) + 'px';
+    dragGhost.style.width = rect.width + 'px';
+    dragGhost.style.height = rect.height + 'px';
+
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+  }
+
+  function onRowPointerDown(e) {
+    const row = e.target.closest('.placed-row');
+    if (!row) return;
+    // Don't start drag if clicking error note
+    if (e.target.closest('.error-note')) return;
+
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    row.setPointerCapture(e.pointerId);
+
+    const folioId = row.dataset.folioId;
+    const rect = row.getBoundingClientRect();
+
+    dragState = {
+      folioId,
+      sourceElement: row,
+      sourceType: 'column',
+      originalPosition: parseInt(row.dataset.position),
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      moved: false
+    };
+
+    // Show ghost
+    dragGhost.style.display = 'flex';
+    dragGhost.querySelector('.folio-label').textContent = folioId;
+    dragGhost.style.left = (e.clientX - dragState.offsetX) + 'px';
+    dragGhost.style.top = (e.clientY - rect.top) + 'px';
+    dragGhost.style.width = rect.width + 'px';
+    dragGhost.style.height = '48px';
+
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+  }
+
+  function onPointerMove(e) {
+    if (!dragState) return;
+    e.preventDefault();
+
+    dragState.moved = true;
+    dragGhost.style.left = (e.clientX - dragState.offsetX) + 'px';
+    dragGhost.style.top = (e.clientY - dragState.offsetY) + 'px';
+
+    // Remove existing indicators
+    removeDropIndicators();
+
+    // Show drop indicator in main column
+    const colRect = mainColumn.getBoundingClientRect();
+    if (e.clientX >= colRect.left && e.clientX <= colRect.right &&
+        e.clientY >= colRect.top && e.clientY <= colRect.bottom) {
+      showDropIndicator(e.clientY);
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!dragState) return;
+    e.preventDefault();
+
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', onPointerUp);
+
+    dragGhost.style.display = 'none';
+    removeDropIndicators();
+
+    if (dragState.sourceType === 'rail') {
+      handleRailDrop(e);
+    } else {
+      handleColumnDrop(e);
+    }
+
+    dragState = null;
+    activePointerId = null;
+  }
+
+  function handleRailDrop(e) {
+    const colRect = mainColumn.getBoundingClientRect();
+    if (e.clientX >= colRect.left && e.clientX <= colRect.right &&
+        e.clientY >= colRect.top && e.clientY <= colRect.bottom) {
+      
+      const insertIdx = getInsertionIndex(e.clientY);
+      placedPages.splice(insertIdx, 0, { folioId: dragState.folioId });
+      fullRender();
+      
+      // Animate the dropped row
+      requestAnimationFrame(() => {
+        const rows = mainColumn.querySelectorAll('.placed-row');
+        if (rows[insertIdx]) {
+          rows[insertIdx].classList.add('drop-anim');
+          setTimeout(() => rows[insertIdx].classList.remove('drop-anim'), 150);
+        }
+      });
+    }
+  }
+
+  function handleColumnDrop(e) {
+    const colRect = mainColumn.getBoundingClientRect();
+    const origPos = dragState.originalPosition;
+
+    if (e.clientX >= colRect.left && e.clientX <= colRect.right &&
+        e.clientY >= colRect.top && e.clientY <= colRect.bottom) {
+      
+      const insertIdx = getInsertionIndex(e.clientY);
+      
+      if (insertIdx !== origPos && insertIdx !== origPos + 1) {
+        // Remove from current position and insert at new
+        const item = placedPages.splice(origPos, 1)[0];
+        const adjustedIdx = insertIdx > origPos ? insertIdx - 1 : insertIdx;
+        placedPages.splice(adjustedIdx, 0, item);
+        fullRender();
+
+        // Shudder animation
+        requestAnimationFrame(() => {
+          const rows = mainColumn.querySelectorAll('.placed-row');
+          const targetIdx = Math.min(adjustedIdx, rows.length - 1);
+          if (rows[targetIdx]) rows[targetIdx].classList.add('shudder');
+          if (rows[targetIdx + 1]) rows[targetIdx + 1].classList.add('shudder');
+          setTimeout(() => {
+            rows.forEach(r => r.classList.remove('shudder'));
+          }, 200);
+        });
+      } else {
+        fullRender();
+      }
+    }
+  }
+
+  function getInsertionIndex(clientY) {
+    const rows = mainColumn.querySelectorAll('.placed-row');
+    let idx = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i].getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      if (clientY > midY) idx = i + 1;
+    }
+    return idx;
+  }
+
+  function showDropIndicator(clientY) {
+    const rows = mainColumn.querySelectorAll('.placed-row');
+    let inserted = false;
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i].getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      if (clientY < midY) {
+        const indicator = document.createElement('div');
+        indicator.className = 'drop-indicator';
+        mainColumn.insertBefore(indicator, rows[i]);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted && rows.length > 0) {
+      const indicator = document.createElement('div');
+      indicator.className = 'drop-indicator';
+      mainColumn.appendChild(indicator);
+    }
+  }
+
+  function removeDropIndicators() {
+    mainColumn.querySelectorAll('.drop-indicator').forEach(el => el.remove());
+  }
+
+  // --- Clear Column ---
+  function clearColumn() {
+    placedPages = [];
+    fullRender();
+  }
+
+  // --- Error Note Click ---
+  mainColumn.addEventListener('click', (e) => {
+    const note = e.target.closest('.error-note');
+    if (!note) return;
+
+    const targetFolio = note.dataset.errorTarget || note.dataset.errorFolio;
+    if (!targetFolio) return;
+
+    const thumb = leftRail.querySelector(`[data-folio-id="${targetFolio}"]`);
+    if (thumb) {
+      thumb.classList.remove('pulse');
+      void thumb.offsetWidth; // force reflow
+      thumb.classList.add('pulse');
+      setTimeout(() => thumb.classList.remove('pulse'), 650);
+    }
+  });
+
+  // --- Hover highlighting for right panel ---
+  mainColumn.addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.placed-row');
+    if (!row) return;
+    const folioId = row.dataset.folioId;
+    const folio = allFolios.find(f => f.id === folioId);
+    if (!folio) return;
+
+    const gatheringBlock = quireDiagram.querySelector(`[data-gathering="${folio.gathering}"]`);
+    if (gatheringBlock) gatheringBlock.classList.add('highlighted');
+  });
+
+  mainColumn.addEventListener('mouseout', (e) => {
+    const row = e.target.closest('.placed-row');
+    if (!row) return;
+    quireDiagram.querySelectorAll('.quire-block').forEach(b => b.classList.remove('highlighted'));
+  });
+
+  // --- Init ---
+  fullRender();
+})();
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 335 | 633 | 294 | 41 |
+| 335 | 642 | 294 | 41 |
 
 ## Quick start
 
@@ -2380,9 +2380,11 @@ Single charcoal stroke draws across volcanic dark, sharpens into a geometric cal
 
 [prompt](prompts/motion-graphics/caldera-signature-ash/prompt.md) · [extended](prompts/motion-graphics/caldera-signature-ash/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/caldera-signature-ash/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 4.7s | 105s | 3 | [open](prompts/motion-graphics/caldera-signature-ash/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3688,9 +3690,11 @@ Place dominoes to bridge start-to-goal across obstacles. Rigid-body toppling, sp
 
 [prompt](prompts/games/domino-cascade-chain/prompt.md) · [extended](prompts/games/domino-cascade-chain/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.3s | 230s | — | — |
 
 ---
 
@@ -3719,9 +3723,11 @@ Toggle sluice gates to route particle water into basins before supply runs dry �
 
 [prompt](prompts/games/fluid-dam-break-routing/prompt.md) · [extended](prompts/games/fluid-dam-break-routing/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 178s | — | — |
 
 ---
 
@@ -3971,9 +3977,11 @@ Drop weighted spheres onto a tower of Hooke's-law spring platforms — every lan
 
 [prompt](prompts/games/spring-stack-elasticity/prompt.md) · [extended](prompts/games/spring-stack-elasticity/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.4s | 141s | — | — |
 
 ---
 
@@ -4002,9 +4010,11 @@ Hold pointer to wind cable taut against a snapping threshold; release at peak te
 
 [prompt](prompts/games/tug-of-war-rope-physics/prompt.md) · [extended](prompts/games/tug-of-war-rope-physics/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.9s | 194s | — | — |
 
 ---
 
@@ -4052,9 +4062,11 @@ Production-grade 2D game kit featuring 16 ornate UI frames with simulated tarnis
 
 [prompt](prompts/assets/bone-marrow-necro-bloom-kit/prompt.md) · [extended](prompts/assets/bone-marrow-necro-bloom-kit/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/bone-marrow-necro-bloom-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.4s | 445s | 2 | [open](prompts/assets/bone-marrow-necro-bloom-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4317,9 +4329,11 @@ A single-file HTML Asset Studio for a 2D Monochrome Noir Detective game kit, fea
 
 [prompt](prompts/assets/obsidian-volcano-ritual-kit/prompt.md) · [extended](prompts/assets/obsidian-volcano-ritual-kit/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/obsidian-volcano-ritual-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.5s | 398s | 4 | [open](prompts/assets/obsidian-volcano-ritual-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4551,9 +4565,11 @@ Raymarched Mie/Rayleigh scattering through three stacked cloud decks; scroll dri
 
 [prompt](prompts/webgl/cirrus-stratosphere-altitude-pan/prompt.md) · [extended](prompts/webgl/cirrus-stratosphere-altitude-pan/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/cirrus-stratosphere-altitude-pan/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.4s | 127s | 2 | [open](prompts/webgl/cirrus-stratosphere-altitude-pan/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5328,9 +5344,11 @@ Drag page thumbnails from a left rail into ordered columns; a live quire diagram
 
 [prompt](prompts/interfaces/collation-station-proof-reader/prompt.md) · [extended](prompts/interfaces/collation-station-proof-reader/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/collation-station-proof-reader/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.2s | 183s | 5 | [open](prompts/interfaces/collation-station-proof-reader/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
