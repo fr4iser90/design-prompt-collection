@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pressure Gauge Redline Fluctuation</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1a1a1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Space Mono', monospace;
+    position: relative;
+  }
+
+  /* Piping background elements */
+  .pipe {
+    position: absolute;
+    background: linear-gradient(90deg, #2a2a2a, #333, #2a2a2a);
+    border-radius: 4px;
+    opacity: 0.15;
+    filter: blur(2px);
+  }
+  .pipe-h1 { width: 120%; height: 18px; top: 12%; left: -10%; transform: rotate(-2deg); }
+  .pipe-h2 { width: 120%; height: 14px; bottom: 15%; left: -5%; transform: rotate(1deg); }
+  .pipe-v1 { width: 16px; height: 80%; left: 8%; top: 10%; transform: rotate(1deg); }
+  .pipe-v2 { width: 12px; height: 70%; right: 10%; top: 15%; transform: rotate(-1.5deg); }
+  .pipe-joint { 
+    position: absolute; width: 28px; height: 28px; border-radius: 50%; 
+    background: radial-gradient(circle, #3a3a3a, #2a2a2a); opacity: 0.2; filter: blur(1px);
+  }
+  .pipe-j1 { left: calc(8% - 6px); top: 25%; }
+  .pipe-j2 { right: calc(10% - 8px); bottom: 30%; }
+
+  .gauge-container {
+    position: relative;
+    width: min(60vh, 85vw);
+    height: min(60vh, 85vw);
+    cursor: pointer;
+  }
+
+  canvas#gaugeCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gauge-container { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="pipe pipe-h1"></div>
+<div class="pipe pipe-h2"></div>
+<div class="pipe pipe-v1"></div>
+<div class="pipe pipe-v2"></div>
+<div class="pipe-joint pipe-j1"></div>
+<div class="pipe-joint pipe-j2"></div>
+
+<div class="gauge-container" id="gaugeContainer">
+  <canvas id="gaugeCanvas"></canvas>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gaugeCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('gaugeContainer');
+
+  // High DPI support
+  let dpr = window.devicePixelRatio || 1;
+  let size, cx, cy, radius;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    const rect = container.getBoundingClientRect();
+    size = Math.min(rect.width, rect.height);
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    cx = canvas.width / 2;
+    cy = canvas.height / 2;
+    radius = size * dpr * 0.42;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Physics state
+  const REST_VALUE = 45;
+  const DANGER_START = 80;
+  const DANGER_END = 100;
+
+  let needleValue = 0;        // Current displayed value
+  let needleVelocity = 0;     // Velocity for spring physics
+  let targetValue = REST_VALUE;
+  let phase = 'entrance';     // entrance, idle, stress, violation, settling
+  let phaseTimer = 0;
+  let entranceDone = false;
+  let glowIntensity = 0;
+  let glowPhase = 0;
+  let jitterX = 0, jitterY = 0;
+  let mouseX = -9999, mouseY = -9999;
+  let isHovering = false;
+  let hoverProximity = 0;     // 0 to 1 based on distance
+  let loopTimer = 0;
+  let autoLoop = true;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Spring parameters
+  const SPRING_STIFFNESS = 0.015;
+  const SPRING_DAMPING = 0.85;
+  const STRESS_STIFFNESS = 0.008;
+  const VIOLATION_STIFFNESS = 0.04;  // Stiffer in danger zone
+  const VIOLATION_DAMPING = 0.78;
+
+  // Noise generator for jitter
+  let noiseTime = 0;
+  function simpleNoise(t) {
+    const x = Math.sin(t * 127.1) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function fbmNoise(t) {
+    let val = 0;
+    val += (simpleNoise(t * 1.0) - 0.5) * 0.6;
+    val += (simpleNoise(t * 2.3 + 100) - 0.5) * 0.3;
+    val += (simpleNoise(t * 4.7 + 200) - 0.5) * 0.1;
+    return val;
+  }
+
+  // Entrance animation
+  let entranceProgress = 0;
+  let entranceTarget = REST_VALUE;
+  let entranceVel = 0;
+
+  // Auto-loop timing
+  const IDLE_DURATION = 3000;
+  const STRESS_DURATION = 2000;
+  const SETTLE_DURATION = 2500;
+
+  // Mouse interaction
+  container.addEventListener('mousemove', (e) => {
+    const rect = container.getBoundingClientRect();
+    mouseX = e.clientX - rect.left;
+    mouseY = e.clientY - rect.top;
+    isHovering = true;
+    autoLoop = false;
+  });
+
+  container.addEventListener('mouseleave', () => {
+    isHovering = false;
+    mouseX = -9999;
+    mouseY = -9999;
+    hoverProximity = 0;
+    setTimeout(() => { autoLoop = true; loopTimer = 0; }, 1500);
+  });
+
+  container.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const rect = container.getBoundingClientRect();
+    const touch = e.touches[0];
+    mouseX = touch.clientX - rect.left;
+    mouseY = touch.clientY - rect.top;
+    isHovering = true;
+    autoLoop = false;
+  });
+
+  container.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const rect = container.getBoundingClientRect();
+    const touch = e.touches[0];
+    mouseX = touch.clientX - rect.left;
+    mouseY = touch.clientY - rect.top;
+  });
+
+  container.addEventListener('touchend', () => {
+    isHovering = false;
+    mouseX = -9999;
+    mouseY = -9999;
+    hoverProximity = 0;
+    setTimeout(() => { autoLoop = true; loopTimer = 0; }, 1500);
+  });
+
+  // Drawing functions
+  function drawBackground() {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function drawGaugeBody() {
+    const r = radius;
+
+    // Outer shadow
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy + 4 * dpr, r * 1.08, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.filter = `blur(${8 * dpr}px)`;
+    ctx.fill();
+    ctx.filter = 'none';
+    ctx.restore();
+
+    // Brass rim - outer ring with anisotropic effect
+    ctx.save();
+    const rimOuter = r * 1.08;
+    const rimInner = r * 0.98;
+
+    // Rim gradient - simulate brushed metal
+    const rimGrad = ctx.createConicalGradient ? null : null;
+    // Fallback: use linear gradients at angles
+    ctx.beginPath();
+    ctx.arc(cx, cy, rimOuter, 0, Math.PI * 2);
+    ctx.arc(cx, cy, rimInner, 0, Math.PI * 2, true);
+    ctx.closePath();
+
+    // Brushed steel look
+    const grad1 = ctx.createLinearGradient(cx - rimOuter, cy - rimOuter, cx + rimOuter, cy + rimOuter);
+    grad1.addColorStop(0, '#8a8a8a');
+    grad1.addColorStop(0.2, '#c0c0c0');
+    grad1.addColorStop(0.35, '#e0e0e0');
+    grad1.addColorStop(0.5, '#a0a0a0');
+    grad1.addColorStop(0.65, '#c8c8c8');
+    grad1.addColorStop(0.8, '#b0b0b0');
+    grad1.addColorStop(1, '#909090');
+    ctx.fillStyle = grad1;
+    ctx.fill();
+
+    // Rim edge highlights
+    ctx.beginPath();
+    ctx.arc(cx, cy, rimOuter, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, rimInner, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 2 * dpr;
+    ctx.stroke();
+
+    // Inner bevel
+    ctx.beginPath();
+    ctx.arc(cx, cy, rimInner - 2 * dpr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1 * dpr;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawFace() {
+    const r = radius * 0.96;
+
+    // White face with subtle warm tint
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const faceGrad = ctx.createRadialGradient(cx, cy * 0.95, 0, cx, cy, r);
+    faceGrad.addColorStop(0, '#ffffff');
+    faceGrad.addColorStop(0.7, '#fafafa');
+    faceGrad.addColorStop(1, '#f0ede8');
+    ctx.fillStyle = faceGrad;
+    ctx.fill();
+
+    // Subtle grain texture
+    ctx.save();
+    ctx.globalAlpha = 0.03;
+    for (let i = 0; i < 2000; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.random() * r;
+      const gx = cx + Math.cos(angle) * dist;
+      const gy = cy + Math.sin(angle) * dist;
+      ctx.fillStyle = Math.random() > 0.5 ? '#000' : '#999';
+      ctx.fillRect(gx, gy, 1 * dpr, 1 * dpr);
+    }
+    ctx.restore();
+
+    // Inner shadow ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+    ctx.lineWidth = 3 * dpr;
+    ctx.stroke();
+  }
+
+  // Convert gauge value to angle (0 at ~225° CW to 100 at ~-45°, so 270° sweep)
+  const ANGLE_START = (225 * Math.PI) / 180;  // 0 value position
+  const ANGLE_END = (-45 * Math.PI) / 180;     // 100 value position
+  const ANGLE_SWEEP = ANGLE_START - ANGLE_END; // Total sweep (positive)
+
+  function valueToAngle(value) {
+    return ANGLE_START - (value / 100) * ANGLE_SWEEP;
+  }
+
+  function drawDangerArc() {
+    const arcRadius = radius * 0.88;
+    const startAngle = valueToAngle(DANGER_START);
+    const endAngle = valueToAngle(DANGER_END);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, arcRadius, startAngle, endAngle, false);
+    ctx.strokeStyle = '#d32f2f';
+    ctx.lineWidth = 6 * dpr;
+    ctx.lineCap = 'butt';
+    ctx.stroke();
+
+    // Glow when needle is in danger zone
+    if (glowIntensity > 0.01) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcRadius, startAngle, endAngle, false);
+      ctx.strokeStyle = `rgba(211, 47, 47, ${glowIntensity * 0.6})`;
+      ctx.lineWidth = 12 * dpr;
+      ctx.shadowColor = '#d32f2f';
+      ctx.shadowBlur = 15 * dpr * glowIntensity;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+  }
+
+  function drawTicksAndNumbers() {
+    const tickOuter = radius * 0.90;
+    const tickInnerMajor = radius * 0.78;
+    const tickInnerMinor = radius * 0.84;
+    const numRadius = radius * 0.70;
+
+    ctx.save();
+    ctx.font = `${Math.round(radius * 0.085)}px 'Space Mono', monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Major ticks every 10
+    for (let v = 0; v <= 100; v += 10) {
+      const angle = valueToAngle(v);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+
+      ctx.beginPath();
+      ctx.moveTo(cx + cos * tickOuter, cy + sin * tickOuter);
+      ctx.lineTo(cx + cos * tickInnerMajor, cy + sin * tickInnerMajor);
+      ctx.strokeStyle = v >= DANGER_START ? '#d32f2f' : '#1a1a1a';
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.stroke();
+
+      // Numbers
+      ctx.fillStyle = v >= DANGER_START ? '#d32f2f' : '#1a1a1a';
+      ctx.fillText(
+        v.toString(),
+        cx + cos * numRadius,
+        cy + sin * numRadius
+      );
+    }
+
+    // Minor ticks every 2
+    for (let v = 0; v <= 100; v += 2) {
+      if (v % 10 === 0) continue;
+      const angle = valueToAngle(v);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+
+      ctx.beginPath();
+      ctx.moveTo(cx + cos * tickOuter, cy + sin * tickOuter);
+      ctx.lineTo(cx + cos * tickInnerMinor, cy + sin * tickInnerMinor);
+      ctx.strokeStyle = v >= DANGER_START ? 'rgba(211,47,47,0.6)' : '#555';
+      ctx.lineWidth = 1 * dpr;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawLabels() {
+    ctx.save();
+    const labelSize = Math.round(radius * 0.055);
+    ctx.font = `bold ${labelSize}px 'Space Mono', monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // "DANGER" label in the red zone
+    const dangerAngle = valueToAngle(90);
+    const dangerR = radius * 0.55;
+    ctx.fillStyle = '#d32f2f';
+    ctx.save();
+    ctx.translate(cx + Math.cos(dangerAngle) * dangerR, cy + Math.sin(dangerAngle) * dangerR);
+    ctx.rotate(-0.3);
+    ctx.fillText('DANGER', 0, 0);
+    ctx.restore();
+
+    // Unit label
+    ctx.fillStyle = '#666';
+    ctx.font = `${Math.round(labelSize * 0.85)}px 'Space Mono', monospace`;
+    ctx.fillText('PSI × 1000', cx, cy + radius * 0.35);
+
+    // Brand/title
+    ctx.fillStyle = '#444';
+    ctx.font = `bold ${Math.round(labelSize * 0.7)}px 'Space Mono', monospace`;
+    ctx.fillText('PRESSURE', cx, cy - radius * 0.30);
+
+    ctx.restore();
+  }
+
+  function drawNeedle(value) {
+    const angle = valueToAngle(value);
+    const needleLength = radius * 0.82;
+    const needleTail = radius * 0.15;
+    const needleWidth = 2.5 * dpr;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // Needle shadow for depth
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.3)';
+    ctx.shadowBlur = 6 * dpr;
+    ctx.shadowOffsetY = 3 * dpr;
+
+    // Needle body - tapered
+    ctx.beginPath();
+    ctx.moveTo(-needleTail, 0);
+    ctx.lineTo(-needleTail * 0.3, -needleWidth * 1.5);
+    ctx.lineTo(needleLength, 0);
+    ctx.lineTo(-needleTail * 0.3, needleWidth * 1.5);
+    ctx.closePath();
+
+    // Gradient along needle for metallic look
+    const needleGrad = ctx.createLinearGradient(-needleTail, 0, needleLength, 0);
+    needleGrad.addColorStop(0, '#8b0000');
+    needleGrad.addColorStop(0.3, '#d32f2f');
+    needleGrad.addColorStop(0.7, '#b71c1c');
+    needleGrad.addColorStop(1, '#d32f2f');
+    ctx.fillStyle = needleGrad;
+    ctx.fill();
+
+    ctx.restore();
+
+    // Red glow behind needle when in danger zone
+    if (glowIntensity > 0.01 && value >= DANGER_START) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(needleLength * 0.9, 0);
+      ctx.strokeStyle = `rgba(211, 47, 47, ${glowIntensity * 0.4})`;
+      ctx.lineWidth = 10 * dpr;
+      ctx.shadowColor = '#d32f2f';
+      ctx.shadowBlur = 20 * dpr * glowIntensity;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.restore();
+
+    // Center hub
+    ctx.save();
+    const hubR = radius * 0.06;
+    const hubGrad = ctx.createRadialGradient(cx - 2 * dpr, cy - 2 * dpr, 0, cx, cy, hubR);
+    hubGrad.addColorStop(0, '#e0e0e0');
+    hubGrad.addColorStop(0.5, '#a0a0a0');
+    hubGrad.addColorStop(1, '#707070');
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
+    ctx.fillStyle = hubGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+
+    // Hub screw detail
+    ctx.beginPath();
+    ctx.arc(cx, cy, hubR * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#888';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawGlassReflection() {
+    const r = radius * 0.95;
+
+    // Parallax reflection that shifts slightly
+    const parallaxX = (mouseX - size / 2) * 0.02 * dpr;
+    const parallaxY = (mouseY - size / 2) * 0.02 * dpr;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Main specular highlight (top-down light)
+    const hlGrad = ctx.createRadialGradient(
+      cx + parallaxX - r * 0.1,
+      cy + parallaxY - r * 0.5,
+      0,
+      cx + parallaxX,
+      cy + parallaxY - r * 0.2,
+      r * 0.8
+    );
+    hlGrad.addColorStop(0, 'rgba(255,255,255,0.18)');
+    hlGrad.addColorStop(0.3, 'rgba(255,255,255,0.08)');
+    hlGrad.addColorStop(0.7, 'rgba(255,255,255,0.02)');
+    hlGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hlGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Secondary small highlight
+    const hl2Grad = ctx.createRadialGradient(
+      cx + parallaxX + r * 0.3,
+      cy + parallaxY + r * 0.3,
+      0,
+      cx + parallaxX + r * 0.3,
+      cy + parallaxY + r * 0.3,
+      r * 0.25
+    );
+    hl2Grad.addColorStop(0, 'rgba(255,255,255,0.06)');
+    hl2Grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hl2Grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.restore();
+
+    // Glass edge reflection
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.97, -0.8, 0.5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2 * dpr;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Digital readout below gauge
+  function drawDigitalReadout(value) {
+    const readoutY = cy + radius * 1.25;
+    const readoutSize = Math.round(radius * 0.12);
+
+    ctx.save();
+    ctx.font = `bold ${readoutSize}px 'Space Mono', monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const displayVal = Math.max(0, Math.min(100, Math.round(value)));
+    const inDanger = value >= DANGER_START;
+
+    if (inDanger) {
+      ctx.fillStyle = `rgba(211, 47, 47, ${0.7 + glowIntensity * 0.3})`;
+      ctx.shadowColor = '#d32f2f';
+      ctx.shadowBlur = 8 * dpr * glowIntensity;
+    } else {
+      ctx.fillStyle = '#666';
+    }
+
+    ctx.fillText(`${displayVal} PSI`, cx, readoutY);
+    ctx.restore();
+  }
+
+  // Main animation loop
+  let lastTime = performance.now();
+  let fadeOpacity = 0;
+
+  function update(currentTime) {
+    const dt = Math.min((currentTime - lastTime) / 16.667, 3); // Normalize to ~60fps, cap
+    lastTime = currentTime;
+
+    noiseTime += dt * 0.05;
+    loopTimer += dt * 16.667;
+
+    // Fade in
+    if (fadeOpacity < 1) {
+      fadeOpacity = Math.min(1, fadeOpacity + 0.015 * dt);
+    }
+
+    // Jitter calculation
+    if (!reducedMotion) {
+      jitterX = fbmNoise(noiseTime) * 0.5 * dpr;
+      jitterY = fbmNoise(noiseTime + 50) * 0.5 * dpr;
+    }
+
+    // Phase management
+    if (phase === 'entrance') {
+      entranceProgress += dt * 0.02;
+      if (entranceProgress >= 1) {
+        phase = 'idle';
+        entranceDone = true;
+        needleValue = REST_VALUE;
+        needleVelocity = 0;
+      } else {
+        // Sweep from 0 to 45 with overshoot
+        const t = entranceProgress;
+        const ease = 1 - Math.pow(1 - t, 3);
+        const overshoot = Math.sin(t * Math.PI * 2.5) * Math.exp(-t * 4) * 8;
+        needleValue = ease * REST_VALUE + overshoot;
+        needleVelocity = 0;
+      }
+    } else if (autoLoop) {
+      // Auto loop phases
+      const cyclePos = loopTimer % 9000;
+
+      if (cyclePos < IDLE_DURATION) {
+        phase = 'idle';
+        targetValue = REST_VALUE;
+      } else if (cyclePos < IDLE_DURATION + STRESS_DURATION) {
+        phase = 'stress';
+        targetValue = 85;
+      } else if (cyclePos < IDLE_DURATION + STRESS_DURATION + 500) {
+        phase = 'violation';
+        // Snap past 90 then oscillate
+        if (needleValue < 80 && needleVelocity > 0) {
+          targetValue = 92;
+        } else {
+          targetValue = 85;
+        }
+      } else {
+        phase = 'settling';
+        targetValue = REST_VALUE;
+      }
+    } else if (isHovering) {
+      // Proximity-based pressure
+      const dx = mouseX - size / 2;
+      const dy = mouseY - size / 2;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const maxDist = size * 0.5;
+      hoverProximity = Math.max(0, Math.min(1, 1 - dist / maxDist));
+      targetValue = REST_VALUE + hoverProximity * 55; // Can reach up to 100
+
+      if (targetValue > DANGER_START && needleValue < DANGER_START) {
+        // Crossing into danger - add snap
+        if (needleValue >= 78) {
+          targetValue = Math.max(targetValue, 92);
+        }
+      }
+    } else {
+      phase = 'idle';
+      targetValue = REST_VALUE;
+    }
+
+    // Spring physics
+    let stiffness = SPRING_STIFFNESS;
+    let damping = SPRING_DAMPING;
+
+    if (phase === 'violation' || (needleValue >= DANGER_START)) {
+      stiffness = VIOLATION_STIFFNESS;
+      damping = VIOLATION_DAMPING;
+    } else if (phase === 'stress') {
+      stiffness = STRESS_STIFFNESS;
+    }
+
+    const force = (targetValue - needleValue) * stiffness;
+    needleVelocity += force * dt;
+    needleVelocity *= Math.pow(damping, dt);
+    needleValue += needleVelocity * dt;
+
+    // Clamp
+    needleValue = Math.max(-2, Math.min(105, needleValue));
+
+    // Glow logic
+    if (needleValue >= DANGER_START) {
+      glowPhase += dt * 0.12; // ~2Hz pulse
+      glowIntensity = 0.5 + 0.5 * Math.sin(glowPhase * Math.PI * 2);
+    } else {
+      glowIntensity *= Math.pow(0.9, dt);
+      if (glowIntensity < 0.01) glowIntensity = 0;
+    }
+  }
+
+  function draw() {
+    drawBackground();
+
+    ctx.save();
+    ctx.globalAlpha = fadeOpacity;
+
+    // Apply jitter to gauge body
+    ctx.save();
+    ctx.translate(jitterX, jitterY);
+
+    drawGaugeBody();
+    drawFace();
+    drawDangerArc();
+    drawTicksAndNumbers();
+    drawLabels();
+    drawNeedle(needleValue);
+    drawGlassReflection();
+
+    ctx.restore();
+
+    drawDigitalReadout(needleValue);
+
+    ctx.restore();
+  }
+
+  function animate(time) {
+    update(time);
+    draw();
+    requestAnimationFrame(animate);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

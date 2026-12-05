@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pulse Fix</title>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Jost',sans-serif}
+canvas{display:block;width:100%;height:100%}
+#ui{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;color:#0f0}
+#stability-wrap{position:absolute;top:16px;left:16px;width:clamp(120px,25vw,260px)}
+#stability-label{font-size:clamp(9px,1.4vw,13px);letter-spacing:.2em;text-transform:uppercase;margin-bottom:4px;font-weight:700}
+#stability-bar-bg{width:100%;height:clamp(8px,1.2vw,14px);background:#1a1a1a;border:1px solid #333;border-radius:2px;overflow:hidden}
+#stability-bar{height:100%;width:100%;background:#0f0;transition:width .15s,background-color .3s}
+#time-wrap{position:absolute;top:16px;right:16px;text-align:right}
+#time-label{font-size:clamp(9px,1.4vw,13px);letter-spacing:.2em;text-transform:uppercase;margin-bottom:4px;font-weight:700}
+#time-val{font-family:'Courier New',monospace;font-size:clamp(22px,4vw,42px);color:#fff;letter-spacing:.05em}
+#shock-cue{position:absolute;bottom:clamp(30px,6vh,60px);left:50%;transform:translateX(-50%);font-size:clamp(10px,1.6vw,15px);letter-spacing:.35em;text-transform:uppercase;font-weight:700;opacity:.5;transition:opacity .1s,color .15s}
+#combo-display{position:absolute;top:50px;right:16px;font-family:'Courier New',monospace;font-size:clamp(11px,1.5vw,16px);color:#0f0;opacity:0;transition:opacity .2s}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.88);pointer-events:auto;z-index:10}
+#overlay.hidden{display:none;pointer-events:none}
+#overlay h1{font-size:clamp(36px,8vw,80px);font-weight:900;letter-spacing:.15em;text-transform:uppercase;margin-bottom:8px}
+#overlay .sub{font-family:'Courier New',monospace;font-size:clamp(12px,2vw,18px);color:#aaa;margin-bottom:30px;letter-spacing:.1em}
+#overlay .score-line{font-family:'Courier New',monospace;font-size:clamp(14px,2.2vw,22px);color:#fff;margin-bottom:6px}
+#start-btn,#restart-btn{background:none;border:2px solid #0f0;color:#0f0;font-family:'Jost',sans-serif;font-size:clamp(13px,2vw,18px);font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding:12px 40px;cursor:pointer;margin-top:10px;transition:all .2s}
+#start-btn:hover,#restart-btn:hover{background:#0f0;color:#000}
+.hidden-el{display:none!important}
+@media(prefers-reduced-motion:reduce){#stability-bar{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div id="stability-wrap"><div id="stability-label">Stability</div><div id="stability-bar-bg"><div id="stability-bar"></div></div></div>
+  <div id="time-wrap"><div id="time-label">Time</div><div id="time-val">30.0</div></div>
+  <div id="combo-display">COMBO ×0</div>
+  <div id="shock-cue">⚡ SHOCK ⚡</div>
+</div>
+<div id="overlay">
+  <h1 id="ov-title" style="color:#0f0">Pulse Fix</h1>
+  <div class="sub" id="ov-sub">DEFIBRILLATOR RHYTHM SIMULATOR</div>
+  <div class="score-line hidden-el" id="ov-score"></div>
+  <div class="score-line hidden-el" id="ov-accuracy"></div>
+  <button id="start-btn">START</button>
+  <button id="restart-btn" class="hidden-el">RESTART</button>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const stabBar=document.getElementById('stability-bar');
+const timeVal=document.getElementById('time-val');
+const shockCue=document.getElementById('shock-cue');
+const comboEl=document.getElementById('combo-display');
+const overlay=document.getElementById('overlay');
+const ovTitle=document.getElementById('ov-title');
+const ovSub=document.getElementById('ov-sub');
+const ovScore=document.getElementById('ov-score');
+const ovAccuracy=document.getElementById('ov-accuracy');
+const startBtn=document.getElementById('start-btn');
+const restartBtn=document.getElementById('restart-btn');
+
+let W,H,dpr;
+function resize(){
+  dpr=window.devicePixelRatio||1;
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// State
+const STATE={MENU:0,PLAYING:1,GAMEOVER:2};
+let state=STATE.MENU;
+let stability=100;
+let gameTime=0;
+const TOTAL_TIME=30;
+let score=0;
+let combo=0;
+let maxCombo=0;
+let totalBeats=0;
+let hitBeats=0;
+
+// ECG data
+const POINTS=[];
+let scrollOffset=0;
+let ecgPhase=0;
+let bpm=60;
+let chaos=0;
+let beatQueue=[];// {x, isPeak, peakHit, peakMissed, time}
+let nextBeatTime=0;
+let lastBeatTimes=[];
+
+// Visual state
+let flashAlpha=0;
+let lineColor='#00FF00';
+let targetLineColor='#00FF00';
+let smoothMode=0;// frames of white/smooth after successful shock
+let shakeAmount=0;
+let redFade=0;
+
+// Pattern types
+const PATTERNS=[
+  {name:'Normal Sinus',bpm:60,chaos:0},
+  {name:'Tachycardia',bpm:100,chaos:0.1},
+  {name:'Atrial Fib',bpm:90,chaos:0.4},
+  {name:'V-Fib',bpm:150,chaos:0.8},
+  {name:'Wide Complex',bpm:80,chaos:0.3},
+];
+let currentPattern=PATTERNS[0];
+let patternTimer=0;
+let patternIndex=0;
+
+// Shock zone
+let shockZoneX=0;
+const SHOCK_WINDOW=150;// ms
+
+// Input
+let inputLocked=false;
+
+function initGame(){
+  stability=100;gameTime=0;score=0;combo=0;maxCombo=0;totalBeats=0;hitBeats=0;
+  POINTS.length=0;scrollOffset=0;ecgPhase=0;
+  bpm=60;chaos=0;beatQueue=[];nextBeatTime=0;lastBeatTimes=[];
+  flashAlpha=0;lineColor='#00FF00';targetLineColor='#00FF00';
+  smoothMode=0;shakeAmount=0;redFade=0;inputLocked=false;
+  currentPattern=PATTERNS[0];patternTimer=0;patternIndex=0;
+  for(let i=0;i<W+10;i++){POINTS.push({y:H/2,isPeak:false,passed:false,hit:false});}
+}
+
+// Generate ECG waveform value at phase t (0..1 represents one beat cycle)
+function ecgWaveform(t,pattern,c){
+  // t is 0..1 within a single beat period
+  let v=0;
+  // P wave
+  const pCenter=0.15,pWidth=0.06;
+  v+=0.08*Math.exp(-0.5*((t-pCenter)/pWidth)**2);
+  // QRS complex - sharp spike
+  const qrsQ=0.38,qrsR=0.40,qrsS=0.43;
+  if(t>=qrsQ&&t<=qrsR){v-=0.1*((t-qrsQ)/(qrsR-qrsQ));}
+  else if(t>qrsR&&t<=qrsR+0.02){
+    const rt=(t-qrsR)/0.02;
+    v=-0.1+1.1*Math.sin(rt*Math.PI);// tall R spike
+  }else if(t>qrsR+0.02&&t<=qrsS){
+    const st=(t-qrsR-0.02)/(qrsS-qrsR-0.02);
+    v=0-0.15*st;
+  }
+  // T wave
+  const tCenter=0.6,tWidth=0.08;
+  v+=0.15*Math.exp(-0.5*((t-tCenter)/tWidth)**2);
+
+  // Add chaos/noise
+  if(c>0){
+    v+=(Math.random()-0.5)*c*0.3;
+    // Extra jagged noise for high chaos
+    if(Math.random()<c*0.3)v+=(Math.random()-0.5)*c*0.5;
+  }
+  return v;
+}
+
+function getQRSCenter(pattern){
+  // The peak of the R wave in normalized beat time
+  return 0.41;
+}
+
+function updateDifficulty(dt){
+  gameTime+=dt;
+  patternTimer+=dt;
+
+  // Change pattern every 5-7 seconds
+  if(patternTimer>5.5){
+    patternTimer=0;
+    patternIndex=Math.min(patternIndex+1,PATTERNS.length-1);
+    currentPattern=PATTERNS[patternIndex];
+  }
+
+  // Gradually increase difficulty within patterns too
+  const progress=gameTime/TOTAL_TIME;
+  bpm=currentPattern.bpm+progress*40;
+  chaos=Math.min(currentPattern.chaos+progress*0.3,1.0);
+}
+
+function generatePoints(dt){
+  const speed=200;// pixels per second
+  const pixelsThisFrame=speed*dt;
+  scrollOffset+=pixelsThisFrame;
+
+  // How many new points to add
+  const newPixels=Math.ceil(pixelsThisFrame);
+  const beatPeriod=60/bpm;// seconds per beat
+  const beatPeriodPx=beatPeriod*speed;// pixels per beat
+
+  for(let i=0;i<newPixels;i++){
+    const beatProgress=(scrollOffset+i)%beatPeriodPx/beatPeriodPx;
+    const absBeatNum=Math.floor((scrollOffset+i)/beatPeriodPx);
+
+    let y=ecgWaveform(beatProgress,currentPattern,chaos);
+    const isPeak=(beatProgress>=0.39&&beatProgress<=0.43);
+
+    POINTS.push({y:y,isPeak:isPeak,passed:false,hit:false,absBeat:absBeatNum,beatProgress:beatProgress});
+  }
+
+  // Remove old points that are off screen left
+  while(POINTS.length>W+20){
+    POINTS.shift();
+  }
+
+  // Track upcoming peaks for hit detection
+  // A peak is "at shock zone" when its x position is near center
+  const centerX=W/2;
+  for(let i=0;i<POINTS.length;i++){
+    const px=i-scrollOffset%1;
+    const actualX=i-(scrollOffset-Math.floor(scrollOffset));
+    // Actually we just index by position
+  }
+}
+
+function updateECG(dt){
+  const speed=200;
+  scrollOffset+=speed*dt;
+
+  const beatPeriod=60/bpm;
+  const beatPeriodPx=beatPeriod*speed;
+
+  // We need enough points to fill screen width + buffer
+  const needed=Math.ceil(W)+10;
+
+  // Add new points on the right side
+  // Points array represents x=0 to x=POINTS.length
+  // As we scroll, we shift from left and add on right
+
+  // Simpler approach: maintain a fixed-size buffer indexed by pixel x
+  // Each frame, shift everything left by speed*dt pixels, add new on right
+
+  const shiftPixels=Math.round(speed*dt);
+
+  for(let s=0;s<shiftPixels;s++){
+    POINTS.shift();
+    const worldX=scrollOffset+W;
+    const beatProgress=((worldX)%beatPeriodPx)/beatPeriodPx;
+    let y=ecgWaveform(beatProgress,currentPattern,chaos);
+    const isPeak=(beatProgress>=0.39&&beatProgress<=0.44);
+    POINTS.push({y:y,isPeak:isPeak,hit:false,missed:false});
+  }
+}
+
+// Simplified ECG system
+class ECGSystem{
+  constructor(){
+    this.points=[];
+    this.speed=220;
+    this.offset=0;
+    this.beatAccum=0;
+    this.peaks=[];// {worldX, hit, missed, id}
+    this.nextBeatId=0;
+    this.init();
+  }
+  init(){
+    this.points=[];
+    this.peaks=[];
+    this.offset=0;
+    this.beatAccum=0;
+    this.nextBeatId=0;
+    for(let i=0;i<=W+20;i++){
+      this.points.push(H*0.45);
+    }
+  }
+  getBeatPeriodPx(bpmVal){
+    return(60/bpmVal)*this.speed;
+  }
+  update(dt,bpmVal,chaosVal,smoothVal){
+    const shiftPx=this.speed*dt;
+    this.offset+=shiftPx;
+    const beatsPerPx=bpmVal/(60*this.speed);
+
+    // Shift points left
+    const fullShift=Math.floor(shiftPx);
+    const frac=shiftPx-fullShift;
+
+    for(let i=0;i<fullShift;i++){
+      this.points.shift();
+      const worldX=this.offset+W;
+      const beatPhase=((worldX*beatsPerPx)%1+1)%1;
+      let y=this.generateY(beatPhase,chaosVal,smoothVal);
+      this.points.push(y);
+
+      // Check if a peak occurs at this position
+      if(this.isPeakPhase(beatPhase)){
+        this.peaks.push({worldX:worldX,hit:false,missed:false,id:this.nextBeatId++});
+      }
+    }
+
+    // Handle fractional shift via interpolation offset stored elsewhere
+    // For simplicity, ignore sub-pixel
+
+    // Clean old peaks
+    const minWorldX=this.offset-50;
+    this.peaks=this.peaks.filter(p=>p.worldX>minWorldX);
+
+    // Mark missed peaks (peaks that scrolled past the shock zone without being hit)
+    const shockWorldX=this.offset+W/2;
+    const windowPx=SHOCK_WINDOW/1000*this.speed;
+    for(const p of this.peaks){
+      if(!p.hit&&!p.missed&&p.worldX<shockWorldX-windowPx){
+        p.missed=true;
+        onMissedBeat();
+      }
+    }
+  }
+  isPeakPhase(phase){
+    // Peak is around 0.40-0.42
+    return phase>=0.395&&phase<=0.405;
+  }
+  generateY(phase,chaos,smooth){
+    let v=0;
+    // Baseline with slight wander
+    v+=0.01*Math.sin(phase*Math.PI*2*3);
+
+    // P wave (small bump at ~0.15)
+    v+=0.06*Math.exp(-Math.pow((phase-0.15)/0.04,2));
+
+    // QRS complex
+    // Q dip
+    if(phase>=0.35&&phase<0.38){
+      v-=0.08*((phase-0.35)/0.03);
+    }
+    // R spike (the big one)
+    else if(phase>=0.38&&phase<0.42){
+      const rt=(phase-0.38)/0.04;
+      v=-0.08+1.0*Math.sin(rt*Math.PI);
+    }
+    // S dip
+    else if(phase>=0.42&&phase<0.46){
+      const st=(phase-0.42)/0.04;
+      v=-0.15*(1-st);
+    }
+
+    // T wave (medium bump at ~0.6)
+    v+=0.12*Math.exp(-Math.pow((phase-0.6)/0.06,2));
+
+    // Chaos noise
+    if(chaos>0){
+      v+=(Math.random()-0.5)*chaos*0.25;
+      if(Math.random()<chaos*0.15){
+        v+=(Math.random()-0.5)*chaos*0.6;
+      }
+    }
+
+    // Smooth mode reduces chaos visually
+    if(smooth>0){
+      v*=0.5+0.5*(smooth/30);
+      if(smooth>20)v*=0.3;
+    }
+
+    // Convert to pixel Y (center of screen area, inverted because canvas Y goes down)
+    const centerY=H*0.45;
+    const amplitude=H*0.25;
+    return centerY-v*amplitude;
+  }
+  draw(ctx,lineCol,flashWhite){
+    const len=this.points.length;
+    ctx.beginPath();
+    ctx.moveTo(0,this.points[0]);
+    for(let i=1;i<len;i++){
+      ctx.lineTo(i,this.points[i]);
+    }
+    ctx.strokeStyle=flashWhite?'#FFFFFF':lineCol;
+    ctx.lineWidth=2;
+    ctx.shadowBlur=flashWhite?20:8;
+    ctx.shadowColor=flashWhite?'#FFFFFF':lineCol;
+    ctx.stroke();
+    ctx.shadowBlur=0;
+
+    // Draw second pass for glow
+    ctx.globalAlpha=0.3;
+    ctx.lineWidth=6;
+    ctx.beginPath();
+    ctx.moveTo(0,this.points[0]);
+    for(let i=1;i<len;i++){
+      ctx.lineTo(i,this.points[i]);
+    }
+    ctx.strokeStyle=flashWhite?'#FFFFFF':lineCol;
+    ctx.stroke();
+    ctx.globalAlpha=1;
+    ctx.lineWidth=1;
+  }
+  getUpcomingPeak(){
+    // Find nearest peak ahead of shock zone
+    const shockX=this.offset+W/2;
+    let nearest=null;
+    let nearestDist=Infinity;
+    for(const p of this.peaks){
+      if(!p.hit&&!p.missed){
+        const dist=Math.abs(p.worldX-shockX);
+        if(dist<nearestDist){
+          nearestDist=dist;
+          nearest=p;
+        }
+      }
+    }
+    return nearest?{peak:nearest,dist:nearestDist}:null;
+  }
+  tryShock(){
+    const shockWorldX=this.offset+W/2;
+    const windowPx=SHOCK_WINDOW/1000*this.speed;
+    let bestPeak=null;
+    let bestDist=Infinity;
+
+    for(const p of this.peaks){
+      if(p.hit||p.missed)continue;
+      const dist=Math.abs(p.worldX-shockWorldX);
+      if(dist<bestDist){
+        bestDist=dist;
+        bestPeak=p;
+      }
+    }
+
+    if(bestPeak&&bestDist<=windowPx){
+      bestPeak.hit=true;
+      return true;
+    }
+    return false;
+  }
+}
+
+let ecg=new ECGSystem();
+let running=false;
+let lastTime=0;
+let flatline=false;
+let flatlineTimer=0;
+let won=false;
+
+// Beat pulse for shock cue
+let beatPulse=0;
+
+function onHit(){
+  combo++;
+  if(combo>maxCombo)maxCombo=combo;
+  hitBeats++;
+  totalBeats++;
+  score+=100*(1+combo*0.5);
+  stability=Math.min(100,stability+8);
+  flashAlpha=1;
+  smoothMode=30;
+  targetLineColor='#00FF00';
+  comboEl.style.opacity='1';
+  comboEl.textContent='COMBO ×'+combo;
+  shockCue.style.color='#FFF';
+  setTimeout(()=>{shockCue.style.color='';},200);
+}
+
+function onMissedBeat(){
+  combo=0;
+  totalBeats++;
+  stability-=12;
+  redFade=20;
+  shakeAmount=8;
+  targetLineColor='#FF0000';
+  comboEl.style.opacity='0';
+  if(stability<=0){
+    stability=0;
+    endGame(false);
+  }
+}
+
+function onWrongShock(){
+  combo=0;
+  totalBeats++;
+  stability-=5;
+  redFade=15;
+  shakeAmount=5;
+  targetLineColor='#FF0000';
+  comboEl.style.opacity='0';
+  if(stability<=0){
+    stability=0;
+    endGame(false);
+  }
+}
+
+function handleInput(){
+  if(state!==STATE.PLAYING)return;
+  const hit=ecg.tryShock();
+  if(hit){
+    onHit();
+  }else{
+    onWrongShock();
+  }
+}
+
+function endGame(wonGame){
+  running=false;
+  state=STATE.GAMEOVER;
+  won=wonGame;
+  flatline=!wonGame;
+
+  setTimeout(()=>{
+    overlay.classList.remove('hidden');
+    startBtn.classList.add('hidden-el');
+    restartBtn.classList.remove('hidden-el');
+    ovScore.classList.remove('hidden-el');
+    ovAccuracy.classList.remove('hidden-el');
+
+    if(wonGame){
+      ovTitle.textContent='STABILIZED';
+      ovTitle.style.color='#0F0';
+      ovSub.textContent='PATIENT SURVIVED';
+    }else{
+      ovTitle.textContent='FLATLINE';
+      ovTitle.style.color='#F00';
+      ovSub.textContent='PATIENT LOST';
+    }
+    const acc=totalBeats>0?Math.round(hitBeats/totalBeats*100):0;
+    ovScore.textContent='SCORE: '+Math.round(score);
+    ovAccuracy.textContent='ACCURACY: '+acc+'% | MAX COMBO: '+maxCombo;
+  },wonGame?500:1500);
+}
+
+function startGame(){
+  state=STATE.PLAYING;
+  overlay.classList.add('hidden');
+  ecg=new ECGSystem();
+  stability=100;gameTime=0;score=0;combo=0;maxCombo=0;totalBeats=0;hitBeats=0;
+  flashAlpha=0;smoothMode=0;shakeAmount=0;redFade=0;
+  targetLineColor='#00FF00';
+  currentPattern=PATTERNS[0];patternTimer=0;patternIndex=0;
+  bpm=60;chaos=0;
+  running=true;flatline=false;won=false;
+  lastTime=performance.now();
+  requestAnimationFrame(loop);
+}
+
+startBtn.addEventListener('click',startGame);
+restartBtn.addEventListener('click',startGame);
+
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'){
+    e.preventDefault();
+    if(state===STATE.MENU){startGame();return;}
+    if(state===STATE.GAMEOVER){startGame();return;}
+    handleInput();
+  }
+});
+canvas.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(state===STATE.PLAYING)handleInput();
+});
+
+function loop(now){
+  const dt=Math.min((now-lastTime)/1000,0.05);
+  lastTime=now;
+
+  if(running){
+    // Update difficulty
+    updateDifficulty(dt);
+
+    // Update ECG
+    ecg.update(dt,bpm,chaos,smoothMode>0?smoothMode:0);
+
+    // Smooth mode countdown
+    if(smoothMode>0)smoothMode--;
+
+    // Color transition
+    if(redFade>0){
+      redFade--;
+      if(redFade<=0)targetLineColor='#00FF00';
+    }
+    if(smoothMode>20)targetLineColor='#FFFFFF';
+    else if(redFade>0)targetLineColor='#FF0000';
+    else targetLineColor='#00FF00';
+
+    // Line color lerp
+    if(targetLineColor==='#FF0000')lineColor='#FF0000';
+    else if(targetLineColor==='#FFFFFF')lineColor='#FFFFFF';
+    else lineColor='#00FF00';
+
+    // Flash decay
+    if(flashAlpha>0)flashAlpha-=dt*8;
+    if(shakeAmount>0)shakeAmount*=0.85;
+
+    // Beat pulse for shock cue
+    const beatPeriodSec=60/bpm;
+    beatPulse=(beatPulse+dt/beatPeriodSec)%1;
+
+    // Timer
+    const remaining=Math.max(0,TOTAL_TIME-gameTime);
+    timeVal.textContent=remaining.toFixed(1);
+
+    // Stability bar
+    stabBar.style.width=stability+'%';
+    if(stability>60)stabBar.style.backgroundColor='#0F0';
+    else if(stability>30)stabBar.style.backgroundColor='#FF8800';
+    else stabBar.style.backgroundColor='#F00';
+
+    // Win condition
+    if(gameTime>=TOTAL_TIME){
+      endGame(true);
+    }
+
+    // Flatline animation
+    if(stability<=0&&!flatline){
+      flatline=true;
+      flatlineTimer=0;
+    }
+  }
+
+  // Render
+  render();
+
+  if(state===STATE.PLAYING||state===STATE.GAMEOVER){
+    requestAnimationFrame(loop);
+  }
+}
+
+function render(){
+  ctx.save();
+
+  // Shake
+  if(shakeAmount>0.5){
+    ctx.translate(
+      (Math.random()-0.5)*shakeAmount,
+      (Math.random()-0.5)*shakeAmount
+    );
+  }
+
+  // Clear
+  ctx.fillStyle='#000';
+  ctx.fillRect(-10,-10,W+20,H+20);
+
+  // Flash
+  if(flashAlpha>0){
+    ctx.fillStyle='rgba(255,255,255,'+Math.min(flashAlpha,0.6)+')';
+    ctx.fillRect(-10,-10,W+20,H+20);
+  }
+
+  // Draw grid (subtle)
+  ctx.strokeStyle='rgba(0,255,0,0.04)';
+  ctx.lineWidth=0.5;
+  const gridSize=30;
+  for(let x=0;x<W;x+=gridSize){
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+  }
+  for(let y=0;y<H;y+=gridSize){
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+  }
+
+  // Draw shock zone
+  const szWidth=SHOCK_WINDOW/1000*ecg.speed*2;
+  const szX=W/2-szWidth/2;
+  ctx.fillStyle='rgba(255,255,255,0.03)';
+  ctx.fillRect(szX,0,szWidth,H);
+  ctx.strokeStyle='rgba(255,255,255,0.1)';
+  ctx.lineWidth=1;
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Draw ECG
+  if(flatline&&stability<=0){
+    // Flatline
+    flatlineTimer+=1/60;
+    const flatProgress=Math.min(flatlineTimer/2,1);
+    ctx.beginPath();
+    const midY=H*0.45;
+    for(let i=0;i<ecg.points.length;i++){
+      const origY=ecg.points[i];
+      const flatY=midY;
+      const y=origY+(flatY-origY)*flatProgress;
+      if(i===0)ctx.moveTo(i,y);else ctx.lineTo(i,y);
+    }
+    ctx.strokeStyle='#FF0000';
+    ctx.lineWidth=2;
+    ctx.shadowBlur=10;
+    ctx.shadowColor='#FF0000';
+    ctx.stroke();
+    ctx.shadowBlur=0;
+  }else{
+    ecg.draw(ctx,lineColor,flashAlpha>0.3);
+  }
+
+  // Pattern name indicator
+  if(state===STATE.PLAYING){
+    ctx.font='700 '+Math.max(10,W*0.012)+'px Jost, sans-serif';
+    ctx.fillStyle='rgba(0,255,0,0.4)';
+    ctx.textAlign='center';
+    ctx.fillText(currentPattern.name.toUpperCase(),W/2,H-20);
+
+    // BPM display
+    ctx.font=Math.max(10,W*0.011)+'px Courier New, monospace';
+    ctx.fillStyle='rgba(0,255,0,0.3)';
+    ctx.fillText(Math.round(bpm)+' BPM',W/2,H-40);
+  }
+
+  ctx.restore();
+}
+
+// Initial render for menu
+function menuRender(){
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,W,H);
+
+  // Animated background ECG
+  const t=performance.now()/1000;
+  ctx.beginPath();
+  for(let x=0;x<W;x++){
+    const phase=((x+t*100)%200)/200;
+    let y=H*0.5;
+    y+=0.06*Math.exp(-Math.pow((phase-0.15)/0.04,2))*H*-0.2;
+    if(phase>=0.38&&phase<0.42){
+      const rt=(phase-0.38)/0.04;
+      y-=Math.sin(rt*Math.PI)*H*0.15;
+    }
+    y+=0.12*Math.exp(-Math.pow((phase-0.6)/0.06,2))*H*-0.2;
+    if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='rgba(0,255,0,0.15)';
+  ctx.lineWidth=2;
+  ctx.stroke();
+
+  requestAnimationFrame(menuRender);
+}
+
+if(state===STATE.MENU){
+  menuRender();
+}
+
+// Pulse animation for shock cue
+setInterval(()=>{
+  if(state===STATE.PLAYING){
+    const intensity=0.3+0.7*Math.pow(Math.max(0,Math.cos(beatPulse*Math.PI*2)),4);
+    shockCue.style.opacity=intensity.toString();
+  }
+},50);
+
+})();
+</script>
+</body>
+</html>

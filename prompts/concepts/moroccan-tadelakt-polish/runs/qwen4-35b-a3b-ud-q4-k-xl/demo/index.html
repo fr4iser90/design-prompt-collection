@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Moroccan Tadelakt Polish</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a0f07;font-family:'Lato',sans-serif;-webkit-user-select:none;user-select:none}
+#canvas{position:fixed;top:0;left:0;width:100%;height:100%;cursor:none;display:block}
+.brand-overlay{position:fixed;top:0;left:0;width:100%;padding:clamp(16px,3vw,32px);pointer-events:none;z-index:10;text-align:center}
+.brand-title{font-family:'Amiri',serif;font-size:clamp(2rem,5.5vw,4.2rem);color:rgba(255,248,240,0.92);letter-spacing:.06em;text-shadow:0 2px 20px rgba(0,0,0,0.5),0 0 60px rgba(160,82,45,0.3);line-height:1.1;transition:opacity 1.5s ease}
+.brand-sub{font-family:'Lato',sans-serif;font-weight:300;font-size:clamp(.7rem,1.6vw,1rem);color:rgba(255,240,220,0.6);letter-spacing:.25em;text-transform:uppercase;margin-top:6px;transition:opacity 1.5s ease}
+.faded .brand-title,.faded .brand-sub{opacity:0.25}
+.hint{position:fixed;bottom:clamp(16px,3vw,32px);left:50%;transform:translateX(-50%);font-family:'Lato',sans-serif;font-weight:300;font-size:clamp(.65rem,1.3vw,.85rem);color:rgba(255,240,220,0.5);letter-spacing:.15em;pointer-events:none;z-index:10;text-align:center;transition:opacity 2s ease;line-height:1.6}
+.faded .hint{opacity:0}
+.controls{position:fixed;bottom:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);z-index:10;display:flex;gap:8px;flex-direction:column;align-items:flex-end}
+.ctrl-btn{background:rgba(255,248,240,0.08);border:1px solid rgba(255,248,240,0.15);color:rgba(255,240,220,0.7);font-family:'Lato',sans-serif;font-size:.7rem;letter-spacing:.1em;padding:6px 14px;border-radius:20px;cursor:pointer;transition:all .3s ease;backdrop-filter:blur(8px)}
+.ctrl-btn:hover{background:rgba(255,248,240,0.15);color:rgba(255,240,220,0.95)}
+.ctrl-btn.active{background:rgba(160,82,45,0.3);border-color:rgba(160,82,45,0.5)}
+.progress-ring{position:fixed;top:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);z-index:10;pointer-events:none}
+.progress-label{font-family:'Amiri',serif;font-size:clamp(.8rem,1.5vw,1.1rem);color:rgba(255,240,220,0.6);text-align:center;margin-top:4px}
+@media(prefers-reduced-motion:reduce){.brand-title,.brand-sub,.hint{transition:none}}
+@media(max-width:600px){.controls{flex-direction:row;bottom:12px;right:12px;left:12px;justify-content:center}}
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div class="brand-overlay" id="brandOverlay">
+    <div class="brand-title">Tadelakt</div>
+    <div class="brand-sub">Moroccan Lime Polish</div>
+</div>
+
+<div class="hint" id="hint">Drag to polish · Click for water droplets</div>
+
+<div class="controls">
+    <button class="ctrl-btn" id="btnReset">Reset Surface</button>
+    <button class="ctrl-btn" id="btnVariant">Green Variant</button>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', {willReadFrequently: false});
+let W, H, dpr;
+let maskCanvas, maskCtx, maskData;
+let noiseCanvas, noiseCtx;
+let polishedCount = 0, totalPixels = 1;
+let greenVariant = false;
+let interactionStarted = false;
+let animTime = 0;
+let mouseX = -200, mouseY = -200;
+let isPolishing = false;
+let lastMouseX = 0, lastMouseY = 0;
+let stoneRadius = 40;
+let droplets = [];
+let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Noise generation using simplex-like approach
+function createNoiseTexture(w, h) {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w;
+    offscreen.height = h;
+    const octx = offscreen.getContext('2d');
+    const img = octx.createImageData(w, h);
+    const d = img.data;
+
+    // Generate multi-octave noise for sandy texture
+    const perm = new Uint8Array(512);
+    for(let i = 0; i < 256; i++) perm[i] = i;
+    for(let i = 255; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [perm[i], perm[j]] = [perm[j], perm[i]];
+    }
+    for(let i = 0; i < 256; i++) perm[i + 256] = perm[i];
+
+    function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+    function lerp(a, b, t) { return a + t * (b - a); }
+    function grad(hash, x, y) {
+        const h = hash & 3;
+        const u = h < 2 ? x : y;
+        const v = h < 2 ? y : x;
+        return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+    }
+
+    function noise2D(x, y) {
+        const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+        x -= Math.floor(x); y -= Math.floor(y);
+        const u = fade(x), v = fade(y);
+        const A = perm[X] + Y, B = perm[X + 1] + Y;
+        return lerp(
+            lerp(grad(perm[A], x, y), grad(perm[B], x - 1, y), u),
+            lerp(grad(perm[A + 1], x, y - 1), grad(perm[B + 1], x - 1, y - 1), u),
+            v
+        );
+    }
+
+    function fbm(x, y, octaves) {
+        let val = 0, amp = 1, freq = 1, max = 0;
+        for(let i = 0; i < octaves; i++) {
+            val += noise2D(x * freq, y * freq) * amp;
+            max += amp;
+            amp *= 0.5;
+            freq *= 2.0;
+        }
+        return val / max;
+    }
+
+    const scale = 0.015;
+    for(let py = 0; py < h; py++) {
+        for(let px = 0; px < w; px++) {
+            const idx = (py * w + px) * 4;
+            const n1 = fbm(px * scale, py * scale, 5);
+            const n2 = fbm(px * scale * 3.7 + 100, py * scale * 3.7 + 100, 3);
+            const n3 = fbm(px * scale * 8 + 200, py * scale * 8 + 200, 2);
+
+            let grain = (n1 * 0.5 + 0.5) * 0.6 + (n2 * 0.5 + 0.5) * 0.25 + (n3 * 0.5 + 0.5) * 0.15;
+            grain = Math.max(0, Math.min(1, grain));
+
+            // Sandy color variation
+            const baseR = 210, baseG = 180, baseB = 140;
+            const varR = grain * 40 - 20;
+            const varG = grain * 30 - 15;
+            const varB = grain * 20 - 10;
+
+            d[idx]     = Math.max(0, Math.min(255, baseR + varR));
+            d[idx + 1] = Math.max(0, Math.min(255, baseG + varG));
+            d[idx + 2] = Math.max(0, Math.min(255, baseB + varB));
+            d[idx + 3] = 255;
+        }
+    }
+    octx.putImageData(img, 0, 0);
+    return offscreen;
+}
+
+// Create the polished surface texture
+function createPolishedTexture(w, h) {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w;
+    offscreen.height = h;
+    const octx = offscreen.getContext('2d');
+    const img = octx.createImageData(w, h);
+    const d = img.data;
+
+    const baseR = greenVariant ? 143 : 160;
+    const baseG = greenVariant ? 188 : 82;
+    const baseB = greenVariant ? 143 : 45;
+
+    for(let py = 0; py < h; py++) {
+        for(let px = 0; px < w; px++) {
+            const idx = (py * w + px) * 4;
+            // Subtle depth variation
+            const v = Math.sin(px * 0.008) * Math.cos(py * 0.006) * 8;
+            d[idx]     = Math.max(0, Math.min(255, baseR + v));
+            d[idx + 1] = Math.max(0, Math.min(255, baseG + v * 0.7));
+            d[idx + 2] = Math.max(0, Math.min(255, baseB + v * 0.5));
+            d[idx + 3] = 255;
+        }
+    }
+    octx.putImageData(img, 0, 0);
+    return offscreen;
+}
+
+let roughCanvas, polishedCanvas;
+
+function initCanvases() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Mask canvas tracks polish amount per pixel (grayscale)
+    maskCanvas = document.createElement('canvas');
+    maskCanvas.width = Math.floor(W * dpr);
+    maskCanvas.height = Math.floor(H * dpr);
+    maskCtx = maskCanvas.getContext('2d', {willReadFrequently: true});
+    maskCtx.fillStyle = '#000';
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+    // Textures at screen resolution
+    const texW = Math.floor(W);
+    const texH = Math.floor(H);
+    roughCanvas = createNoiseTexture(texW, texH);
+    polishedCanvas = createPolishedTexture(texW, texH);
+
+    totalPixels = texW * texH;
+    polishedCount = 0;
+}
+
+function paintMask(cx, cy, radius) {
+    const grad = maskCtx.createRadialGradient(
+        cx * dpr, cy * dpr, 0,
+        cx * dpr, cy * dpr, radius * dpr
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.2)');
+    grad.addColorStop(0.8, 'rgba(255,255,255,0.08)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+
+    maskCtx.globalCompositeOperation = 'lighter';
+    maskCtx.beginPath();
+    maskCtx.arc(cx * dpr, cy * dpr, radius * dpr, 0, Math.PI * 2);
+    maskCtx.fillStyle = grad;
+    maskCtx.fill();
+    maskCtx.globalCompositeOperation = 'source-over';
+}
+
+function interpolateStrokes(x0, y0, x1, y1) {
+    const dist = Math.sqrt((x1-x0)*(x1-x0) + (y1-y0)*(y1-y0));
+    const steps = Math.max(1, Math.floor(dist / (stoneRadius * 0.3)));
+    for(let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const px = x0 + (x1 - x0) * t;
+        const py = y0 + (y1 - y0) * t;
+        paintMask(px, py, stoneRadius);
+    }
+}
+
+// Water droplet physics
+class Droplet {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.baseRadius = 6 + Math.random() * 4;
+        this.radius = this.baseRadius;
+        this.life = 1;
+        this.decay = 0.0008;
+        this.settled = false;
+        this.checkPolish();
+    }
+
+    checkPolish() {
+        try {
+            const mx = Math.floor(this.x * dpr);
+            const my = Math.floor(this.y * dpr);
+            if(mx >= 0 && mx < maskCanvas.width && my >= 0 && my < maskCanvas.height) {
+                const pixel = maskCtx.getImageData(mx, my, 1, 1).data;
+                this.polishLevel = pixel[0] / 255;
+            } else {
+                this.polishLevel = 0;
+            }
+        } catch(e) {
+            this.polishLevel = 0;
+        }
+    }
+
+    update(dt) {
+        this.life -= this.decay * dt;
+        if(this.life <= 0) return false;
+
+        // Polished = high contact angle = beads and rolls
+        // Rough = spreads out and stays
+        if(this.polishLevel > 0.3) {
+            // Beading behavior - more spherical, can roll with slight gravity
+            const roundness = Math.min(1, this.polishLevel * 1.5);
+            this.radius = this.baseRadius * (0.7 + roundness * 0.3);
+            this.vy += 0.02 * roundness * dt * 0.06;
+            this.vx *= 0.98;
+            this.vy *= 0.98;
+            this.x += this.vx * dt * 0.06;
+            this.y += this.vy * dt * 0.06;
+            this.checkPolish();
+        } else {
+            // Spreading on rough surface
+            const spread = 1 + (1 - this.polishLevel) * 0.003 * dt * 0.06;
+            this.radius = Math.min(this.baseRadius * 2.5, this.radius * spread);
+            this.vy += 0.005 * dt * 0.06;
+            this.y += this.vy * dt * 0.06;
+            this.settled = true;
+        }
+        return this.life > 0;
+    }
+
+    draw(ctx) {
+        const alpha = this.life * 0.7;
+        const r = this.radius;
+
+        // Shadow
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(this.x + 1, this.y + r * 0.3, r * 1.1, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(60,30,10,${alpha * 0.15})`;
+        ctx.fill();
+
+        // Main droplet body
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y, r, r * (this.polishLevel > 0.3 ? 1 : 0.5), 0, 0, Math.PI * 2);
+        const dropGrad = ctx.createRadialGradient(
+            this.x - r * 0.25, this.y - r * 0.3, r * 0.1,
+            this.x, this.y, r
+        );
+        dropGrad.addColorStop(0, `rgba(220,240,255,${alpha * 0.9})`);
+        dropGrad.addColorStop(0.4, `rgba(180,210,240,${alpha * 0.5})`);
+        dropGrad.addColorStop(1, `rgba(140,180,220,${alpha * 0.2})`);
+        ctx.fillStyle = dropGrad;
+        ctx.fill();
+
+        // Specular highlight on droplet
+        if(this.polishLevel > 0.3) {
+            ctx.beginPath();
+            ctx.ellipse(this.x - r * 0.2, this.y - r * 0.25, r * 0.3, r * 0.2, -0.3, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255,255,255,${alpha * 0.8})`;
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+// Light source position (slowly moving sun)
+function getLightPos(time) {
+    const lx = W * 0.3 + Math.sin(time * 0.0003) * W * 0.15;
+    const ly = H * 0.2 + Math.cos(time * 0.0002) * H * 0.08;
+    return {x: lx, y: ly};
+}
+
+function render(time) {
+    animTime = time;
+    ctx.clearRect(0, 0, W, H);
+
+    // Draw rough base
+    ctx.drawImage(roughCanvas, 0, 0, W, H);
+
+    // Draw polished layer masked by polish mask
+    // We use composite operations to blend
+    ctx.save();
+
+    // Create a temporary canvas for the masked polished layer
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = W;
+    tempCanvas.height = H;
+    const tempCtx = tempCanvas.getContext('2d');
+
+    // Draw polished texture
+    tempCtx.drawImage(polishedCanvas, 0, 0);
+
+    // Apply mask (use mask as alpha channel)
+    tempCtx.globalCompositeOperation = 'destination-in';
+    tempCtx.drawImage(maskCanvas, 0, 0, W, H);
+
+    // Composite onto main canvas
+    ctx.globalAlpha = 1;
+    ctx.drawImage(tempCanvas, 0, 0);
+    ctx.restore();
+
+    // Dynamic light reflection on polished areas
+    const light = getLightPos(time);
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+
+    // Large soft light glow
+    const lightGrad = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, Math.max(W, H) * 0.6);
+    lightGrad.addColorStop(0, 'rgba(255,250,230,0.15)');
+    lightGrad.addColorStop(0.5, 'rgba(255,240,200,0.05)');
+    lightGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lightGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Specular highlights on polished areas near the light
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const specGrad = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, 250);
+    specGrad.addColorStop(0, 'rgba(255,255,255,0.08)');
+    specGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = specGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Glossy sheen band that moves across polished areas
+    if(!reducedMotion) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const sheenX = W * 0.5 + Math.sin(time * 0.0005) * W * 0.4;
+        const sheenGrad = ctx.createLinearGradient(sheenX - 200, 0, sheenX + 200, H);
+        sheenGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        sheenGrad.addColorStop(0.4, 'rgba(255,255,255,0.03)');
+        sheenGrad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+        sheenGrad.addColorStop(0.6, 'rgba(255,255,255,0.03)');
+        sheenGrad.addColorStop(1, 'rgba(255,255,255,0)');
+
+        // Only show sheen on polished areas
+        tempCanvas2.width = W;
+        tempCanvas2.height = H;
+        const tc2 = tempCanvas2.getContext('2d');
+        tc2.clearRect(0, 0, W, H);
+        tc2.fillStyle = sheenGrad;
+        tc2.fillRect(0, 0, W, H);
+        tc2.globalCompositeOperation = 'destination-in';
+        tc2.drawImage(maskCanvas, 0, 0, W, H);
+        ctx.drawImage(tempCanvas2, 0, 0);
+        ctx.restore();
+    }
+
+    // Water droplets
+    for(let i = droplets.length - 1; i >= 0; i--) {
+        droplets[i].draw(ctx);
+    }
+
+    // Cursor (river stone)
+    if(mouseX > -100) {
+        ctx.save();
+        const sr = stoneRadius;
+        // Stone shadow
+        ctx.beginPath();
+        ctx.arc(mouseX + 2, mouseY + 3, sr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        ctx.fill();
+
+        // Stone body
+        const stoneGrad = ctx.createRadialGradient(
+            mouseX - sr * 0.3, mouseY - sr * 0.3, sr * 0.1,
+            mouseX, mouseY, sr
+        );
+        stoneGrad.addColorStop(0, '#b8a898');
+        stoneGrad.addColorStop(0.3, '#9a8a7a');
+        stoneGrad.addColorStop(0.7, '#7a6a5a');
+        stoneGrad.addColorStop(1, '#5a4a3a');
+        ctx.beginPath();
+        ctx.arc(mouseX, mouseY, sr, 0, Math.PI * 2);
+        ctx.fillStyle = stoneGrad;
+        ctx.fill();
+
+        // Stone rim
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Highlight on stone
+        ctx.beginPath();
+        ctx.ellipse(mouseX - sr * 0.25, mouseY - sr * 0.3, sr * 0.35, sr * 0.2, -0.4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Update progress
+    updateProgress();
+}
+
+const tempCanvas2 = document.createElement('canvas');
+
+let progressTimer = 0;
+let progressValue = 0;
+
+function updateProgress() {
+    progressTimer++;
+    if(progressTimer % 30 !== 0) return; // Check every 30 frames
+
+    try {
+        const sampleStep = 20;
+        const sw = Math.floor(W / sampleStep);
+        const sh = Math.floor(H / sampleStep);
+        const sx = Math.floor(0);
+        const sy = Math.floor(0);
+
+        // Sample from mask
+        const imgData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+        const data = imgData.data;
+        let polished = 0, total = 0;
+
+        for(let y = 0; y < maskCanvas.height; y += sampleStep * Math.floor(dpr)) {
+            for(let x = 0; x < maskCanvas.width; x += sampleStep * Math.floor(dpr)) {
+                const idx = (y * maskCanvas.width + x) * 4;
+                total++;
+                if(data[idx] > 80) polished++;
+            }
+        }
+        progressValue = total > 0 ? polished / total : 0;
+    } catch(e) {
+        progressValue = 0;
+    }
+}
+
+let lastFrameTime = 0;
+function loop(timestamp) {
+    const dt = Math.min(timestamp - lastFrameTime, 50);
+    lastFrameTime = timestamp;
+
+    // Update droplets
+    for(let i = droplets.length - 1; i >= 0; i--) {
+        if(!droplets[i].update(dt)) {
+            droplets.splice(i, 1);
+        }
+    }
+
+    render(timestamp);
+    requestAnimationFrame(loop);
+}
+
+// Event handlers
+function getPos(e) {
+    if(e.touches) {
+        return {x: e.touches[0].clientX, y: e.touches[0].clientY};
+    }
+    return {x: e.clientX, y: e.clientY};
+}
+
+function onStart(e) {
+    e.preventDefault();
+    const pos = getPos(e);
+    mouseX = pos.x;
+    mouseY = pos.y;
+    isPolishing = true;
+    lastMouseX = pos.x;
+    lastMouseY = pos.y;
+
+    if(!interactionStarted) {
+        interactionStarted = true;
+        document.getElementById('brandOverlay').classList.add('faded');
+        setTimeout(() => document.getElementById('hint').classList.add('faded'), 3000);
+    }
+}
+
+function onMove(e) {
+    e.preventDefault();
+    const pos = getPos(e);
+    mouseX = pos.x;
+    mouseY = pos.y;
+
+    if(isPolishing) {
+        interpolateStrokes(lastMouseX, lastMouseY, pos.x, pos.y);
+        lastMouseX = pos.x;
+        lastMouseY = pos.y;
+    }
+}
+
+function onEnd(e) {
+    isPolishing = false;
+}
+
+function onClick(e) {
+    if(isPolishing) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Don't add droplet if we just finished polishing
+    droplets.push(new Droplet(x, y));
+    if(droplets.length > 30) droplets.shift();
+}
+
+canvas.addEventListener('mousedown', onStart);
+canvas.addEventListener('mousemove', onMove);
+canvas.addEventListener('mouseup', onEnd);
+canvas.addEventListener('mouseleave', (e) => { isPolishing = false; mouseX = -200; mouseY = -200; });
+canvas.addEventListener('click', onClick);
+
+canvas.addEventListener('touchstart', onStart, {passive: false});
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    mouseX = touch.clientX;
+    mouseY = touch.clientY;
+    if(isPolishing) {
+        interpolateStrokes(lastMouseX, lastMouseY, mouseX, mouseY);
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+    }
+}, {passive: false});
+canvas.addEventListener('touchend', (e) => {
+    isPolishing = false;
+    // Add droplet on tap (not drag)
+    if(Math.abs(mouseX - lastMouseX) < 5 && Math.abs(mouseY - lastMouseY) < 5) {
+        droplets.push(new Droplet(mouseX, mouseY));
+        if(droplets.length > 30) droplets.shift();
+    }
+    mouseX = -200;
+    mouseY = -200;
+});
+
+// Double tap for droplet on mobile
+let lastTap = 0;
+canvas.addEventListener('touchstart', function(e) {
+    const now = Date.now();
+    if(now - lastTap < 300) {
+        const touch = e.touches[0];
+        droplets.push(new Droplet(touch.clientX, touch.clientY));
+        if(droplets.length > 30) droplets.shift();
+    }
+    lastTap = now;
+});
+
+// Controls
+document.getElementById('btnReset').addEventListener('click', function(e) {
+    e.stopPropagation();
+    maskCtx.fillStyle = '#000';
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+    droplets = [];
+    polishedCanvas = createPolishedTexture(Math.floor(W), Math.floor(H));
+});
+
+document.getElementById('btnVariant').addEventListener('click', function(e) {
+    e.stopPropagation();
+    greenVariant = !greenVariant;
+    this.textContent = greenVariant ? 'Terracotta' : 'Green Variant';
+    this.classList.toggle('active', greenVariant);
+    polishedCanvas = createPolishedTexture(Math.floor(W), Math.floor(H));
+});
+
+// Resize handler
+let resizeTimeout;
+window.addEventListener('resize', function() {
+    clearTimeout(resizeTimeout);
+    resizeTimeout = setTimeout(function() {
+        const oldMask = maskCanvas;
+        initCanvases();
+        // We lose mask state on resize - acceptable trade-off
+    }, 200);
+});
+
+// Initialize
+initCanvases();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

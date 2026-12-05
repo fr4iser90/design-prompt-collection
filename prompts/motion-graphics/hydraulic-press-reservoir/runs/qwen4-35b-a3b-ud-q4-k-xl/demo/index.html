@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pascal's Squeeze — HydroForm</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0e0e0e}
+body{display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace}
+#wrap{position:relative;width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh}
+canvas{display:block;width:100%;height:100%}
+#info{position:absolute;bottom:6px;right:10px;color:#3a3a3a;font:11px 'Space Mono',monospace;pointer-events:none;user-select:none}
+@media(max-width:768px){#info{font-size:9px}}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas><div id="info">click / space = restart</div></div>
+<script>
+(function(){
+'use strict';
+
+var W=1920,H=1080,DUR=6,TAU=Math.PI*2;
+var canvas=document.getElementById('c');
+var ctx=canvas.getContext('2d');
+var dpr=window.devicePixelRatio||1;
+var offscreen=document.createElement('canvas');
+var octx=offscreen.getContext('2d');
+
+function resize(){
+  var r=canvas.parentElement.getBoundingClientRect();
+  var w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);
+  canvas.width=w;canvas.height=h;offscreen.width=w;offscreen.height=h;
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Easing
+function easeInOut(t){return t<.5?2*t*t:(4-2*t)*t-1}
+function easeIn(t){return t*t}
+function easeOut(t){return 1-(1-t)*(1-t)}
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+function lerp(a,b,t){return a+(b-a)*t}
+
+// Noise texture
+var noiseCvs=document.createElement('canvas');
+noiseCvs.width=256;noiseCvs.height=256;
+var nCtx=noiseCvs.getContext('2d');
+var nImg=nCtx.createImageData(256,256);
+for(var i=0;i<nImg.data.length;i+=4){
+  var v=(Math.random()*25)|0;
+  nImg.data[i]=v;nImg.data[i+1]=v;nImg.data[i+2]=v;nImg.data[i+3]=12;
+}
+nCtx.putImageData(nImg,0,0);
+var pat=null;
+
+// Sparks
+var sparks=[];
+function initSparks(){
+  sparks=[];
+  for(var i=0;i<14;i++){
+    var ang=-Math.PI*0.15-Math.random()*Math.PI*0.7;
+    var spd=200+Math.random()*500;
+    sparks.push({x:1340,y:808,vx:Math.cos(ang)*spd*(Math.random()>.5?1:-1),vy:-Math.abs(Math.sin(ang)*spd)-100,life:1,maxLife:.3+Math.random()*.4,size:1.5+Math.random()*2.5});
+  }
+}
+initSparks();
+
+function updateSparks(dt){
+  for(var i=0;i<sparks.length;i++){
+    var s=sparks[i];
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=1200*dt;s.life-=dt/s.maxLife;
+  }
+}
+
+function drawSparks(c){
+  for(var i=0;i<sparks.length;i++){
+    var s=sparks[i];
+    if(s.life<=0)continue;
+    var a=s.life;
+    c.save();
+    c.globalAlpha=a;
+    var gr=c.createRadialGradient(s.x,s.y,0,s.x,s.y,s.size*2);
+    gr.addColorStop(0,'rgba(255,255,240,'+a+')');
+    gr.addColorStop(.4,'rgba(255,160,50,'+a*.8+')');
+    gr.addColorStop(1,'rgba(255,87,34,0)');
+    c.fillStyle=gr;
+    c.beginPath();c.arc(s.x,s.y,s.size*2,0,TAU);c.fill();
+    c.restore();
+  }
+}
+
+// Spring-damper gauge needle
+var needlePos=0,needleVel=0;
+var NEEDLE_K=180,NEEDLE_DAMP=14;
+
+// Layout constants
+var MC={x:220,y:530,w:150,h:310};
+var SC={x:1180,y:430,w:300,h:410};
+var PIPE_Y=680,PIPE_H=28;
+var GAUGE={cx:960,cy:440,r:100};
+var BILLET_X=1195,BILLET_W=270,BILLET_H=55,BILLET_Y=825;
+var ANVIL_X=1150,ANVIL_W=360,ANVIL_Y=880,ANVIL_H=50;
+var TABLE_Y=930;
+var SMALL_PISTON={w:130,h:35};
+var LARGE_PISTON={w:280,h:45};
+var PISTON_TRAVEL_SMALL=180;
+var PISTON_TRAVEL_LARGE=280;
+
+function getPhase(t){
+  if(t<1.5)return{beat:0,p:t/1.5};
+  if(t<3.5)return{beat:1,p:(t-1.5)/2};
+  return{beat:2,p:(t-3.5)/2.5};
+}
+
+function getPistonStates(t){
+  var ph=getPhase(t);
+  var smallY=0,largeY=PISTON_TRAVEL_LARGE,fluidLevel=.5;
+  if(ph.beat===0){
+    var e=easeInOut(ph.p);
+    smallY=e*PISTON_TRAVEL_SMALL;
+    fluidLevel=.5-.15*e;
+  }else if(ph.beat===1){
+    smallY=PISTON_TRAVEL_SMALL;
+    largeY=PISTON_TRAVEL_LARGE-easeInOut(ph.p)*PISTON_TRAVEL_LARGE;
+    fluidLevel=.35+.1*easeInOut(ph.p);
+  }else{
+    smallY=PISTON_TRAVEL_SMALL;
+    var slamP=clamp(ph.p/.15,0,1);
+    largeY=PISTON_TRAVEL_LARGE*(1-easeIn(slamP));
+    fluidLevel=.45+.05*slamP;
+  }
+  return{smallY:smallY,largeY:largeY,fluidLevel:fluidLevel,beat:ph.beat,phaseP:ph.p};
+}
+
+function getTargetNeedle(t){
+  var ph=getPhase(t);
+  if(ph.beat===0)return easeInOut(ph.p)*.35;
+  if(ph.beat===1)return .35+.65*easeOut(ph.p);
+  return 1;
+}
+
+function updateNeedle(target,dt){
+  var force=(target-needlePos)*NEEDLE_K;
+  needleVel+=force*dt;
+  needleVel*=Math.exp(-NEEDLE_DAMP*dt);
+  needlePos+=needleVel*dt;
+}
+
+function getBilletSquash(t){
+  var ph=getPhase(t);
+  if(ph.beat<2)return 0;
+  var impactStart=.15;
+  if(ph.p<impactStart)return 0;
+  var sq=clamp((ph.p-impactStart)/(1-impactStart),0,1);
+  return easeOut(sq)*.55;
+}
+
+function getShakeOffset(t){
+  var ph=getPhase(t);
+  if(ph.beat!==2)return{x:0,y:0};
+  var shakeDur=.1/DUR;
+  if(ph.p>=shakeDur)return{x:0,y:0};
+  return{x:(Math.random()-.5)*4,y:(Math.random()-.5)*4};
+}
+
+function getTitleAlphas(t){
+  var inputA=0,outputA=0;
+  if(t>=.2&&t<1.5){inputA=clamp((t-.2)/.3,0,1);if(t>1.2)inputA=clamp((1.5-t)/.3,0,1);}
+  else if(t>=1.5)inputA=0;
+  if(t>=3.8&&t<5.8){outputA=clamp((t-3.8)/.3,0,1);if(t>5.5)outputA=clamp((6-t)/.3,0,1);}
+  return{input:inputA,output:outputA};
+}
+
+// Drawing functions
+function drawBackground(c){
+  c.fillStyle='#1A1A1A';
+  c.fillRect(0,0,W,H);
+  if(!pat)pat=c.createPattern(noiseCvs,'repeat');
+  if(pat){c.fillStyle=pat;c.fillRect(0,0,W,H);}
+}
+
+function drawMetalRect(c,x,y,w,h,baseH){
+  var gr=c.createLinearGradient(x,y,x+w,y);
+  gr.addColorStop(0,'#484848');gr.addColorStop(.15,'#6a6a6a');gr.addColorStop(.3,'#8a8a8a');
+  gr.addColorStop(.5,'#9a9a9a');gr.addColorStop(.7,'#8a8a8a');gr.addColorStop(.85,'#6a6a6a');gr.addColorStop(1,'#484848');
+  c.fillStyle=gr;
+  c.fillRect(x,y,w,h);
+  // Top bevel
+  var tg=c.createLinearGradient(x,y,x,y+h*.15);
+  tg.addColorStop(0,'rgba(255,255,255,.15)');tg.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=tg;c.fillRect(x,y,w,h*.15);
+  // Border
+  c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=2;
+  c.strokeRect(x,y,w,h);
+}
+
+function drawTable(c){
+  var gr=c.createLinearGradient(0,TABLE_Y,0,TABLE_Y+60);
+  gr.addColorStop(0,'#3a3a3a');gr.addColorStop(.1,'#4a4a4a');gr.addColorStop(1,'#2a2a2a');
+  c.fillStyle=gr;
+  c.fillRect(100,TABLE_Y,W-200,60);
+  c.strokeStyle='#555';c.lineWidth=1;
+  c.beginPath();c.moveTo(100,TABLE_Y);c.lineTo(W-100,TABLE_Y);c.stroke();
+}
+
+function drawAnvil(c){
+  // Base
+  var gr=c.createLinearGradient(ANVIL_X,ANVIL_Y,ANVIL_X+ANVIL_W,ANVIL_Y);
+  gr.addColorStop(0,'#3a3a3a');gr.addColorStop(.3,'#5a5a5a');gr.addColorStop(.5,'#6a6a6a');
+  gr.addColorStop(.7,'#5a5a5a');gr.addColorStop(1,'#3a3a3a');
+  c.fillStyle=gr;
+  c.fillRect(ANVIL_X,ANVIL_Y,ANVIL_W,ANVIL_H);
+  c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=2;
+  c.strokeRect(ANVIL_X,ANVIL_Y,ANVIL_W,ANVIL_H);
+  // Top highlight
+  c.fillStyle='rgba(255,255,255,.08)';
+  c.fillRect(ANVIL_X,ANVIL_Y,ANVIL_W,4);
+}
+
+function drawMasterCylinderBody(c){
+  // Outer walls
+  drawMetalRect(c,MC.x-15,MC.y,15,MC.h+20);
+  drawMetalRect(c,MC.x+MC.w,MC.y,15,MC.h+20);
+  // Bottom
+  drawMetalRect(c,MC.x-15,MC.y+MC.h,MC.w+30,20);
+  // Inner wall shading
+  c.fillStyle='rgba(0,0,0,.3)';
+  c.fillRect(MC.x,MC.y,MC.w,MC.h);
+  // Pipe hole in right wall
+  c.fillStyle='#1A1A1A';
+  c.fillRect(MC.x+MC.w,PIPE_Y,15,PIPE_H);
+}
+
+function drawFluidInMaster(c,level,time){
+  var fluidTop=MC.y+MC.h*(1-level);
+  // Fluid body
+  var gr=c.createLinearGradient(MC.x,fluidTop,MC.x,MC.y+MC.h);
+  gr.addColorStop(0,'rgba(0,180,216,.85)');gr.addColorStop(.5,'rgba(0,140,180,.9)');gr.addColorStop(1,'rgba(0,100,140,.95)');
+  c.fillStyle=gr;
+  c.fillRect(MC.x+2,fluidTop+4,MC.w-4,MC.y+MC.h-fluidTop-4);
+  
+  // Sloshing surface
+  c.beginPath();
+  var sloshAmp=3+Math.sin(time*5)*2;
+  c.moveTo(MC.x+2,fluidTop+4);
+  for(var x=MC.x+2;x<=MC.x+MC.w-2;x+=3){
+    var nx=(x-MC.x)/MC.w;
+    var sy=fluidTop+4+Math.sin(nx*TAU*2+time*6)*sloshAmp*Math.sin(nx*Math.PI);
+    c.lineTo(x,sy);
+  }
+  c.lineTo(MC.x+MC.w-2,fluidTop+4);
+  c.closePath();
+  c.fillStyle='rgba(0,200,240,.6)';
+  c.fill();
+  
+  // Surface highlight
+  c.beginPath();
+  c.moveTo(MC.x+10,fluidTop+8);
+  for(var x=MC.x+10;x<=MC.x+MC.w-10;x+=3){
+    var nx=(x-MC.x)/MC.w;
+    var sy=fluidTop+8+Math.sin(nx*TAU*2+time*6)*sloshAmp*.5*Math.sin(nx*Math.PI);
+    c.lineTo(x,sy);
+  }
+  c.strokeStyle='rgba(100,230,255,.4)';c.lineWidth=2;c.stroke();
+}
+
+function drawSmallPiston(c,pistonY){
+  var py=MC.y-SMALL_PISTON.h+pistonY;
+  // Piston head
+  var gr=c.createLinearGradient(MC.x+10,py,MC.x+MC.w-10,py);
+  gr.addColorStop(0,'#606060');gr.addColorStop(.3,'#909090');gr.addColorStop(.5,'#a0a0a0');
+  gr.addColorStop(.7,'#909090');gr.addColorStop(1,'#606060');
+  c.fillStyle=gr;
+  c.fillRect(MC.x+10,py,SMALL_PISTON.w,SMALL_PISTON.h);
+  c.strokeStyle='rgba(0,0,0,.4)';c.lineWidth=1.5;
+  c.strokeRect(MC.x+10,py,SMALL_PISTON.w,SMALL_PISTON.h);
+  
+  // Seal rings
+  c.fillStyle='#333';
+  c.fillRect(MC.x+10,py+SMALL_PISTON.h-6,SMALL_PISTON.w,3);
+  c.fillRect(MC.x+10,py+4,SMALL_PISTON.w,2);
+  
+  // Rod
+  var rodW=30,rodX=MC.x+MC.w/2-rodW/2;
+  var rodGr=c.createLinearGradient(rodX,0,rodX+rodW,0);
+  rodGr.addColorStop(0,'#707070');rodGr.addColorStop(.5,'#a0a0a0');rodGr.addColorStop(1,'#707070');
+  c.fillStyle=rodGr;
+  c.fillRect(rodX,py-200,rodW,200);
+  c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=1;
+  c.strokeRect(rodX,py-200,rodW,200);
+  
+  // Handle plate at top of rod
+  var hpx=rodX-20,hpy=py-210;
+  var hgr=c.createLinearGradient(hpx,hpy,hpx+rodW+40,hpy);
+  hgr.addColorStop(0,'#555');hgr.addColorStop(.5,'#888');hgr.addColorStop(1,'#555');
+  c.fillStyle=hgr;
+  c.fillRect(hpx,hpy,rodW+40,15);
+  c.strokeStyle='rgba(0,0,0,.4)';c.lineWidth=1;
+  c.strokeRect(hpx,hpy,rodW+40,15);
+  
+  // Force arrow
+  c.save();
+  c.strokeStyle='#FF5722';c.lineWidth=3;c.lineCap='round';
+  var ax=MC.x+MC.w/2,ay=hpy-30;
+  c.beginPath();c.moveTo(ax,ay);c.lineTo(ax,ay+20);c.stroke();
+  c.beginPath();c.moveTo(ax-8,ay+12);c.lineTo(ax,ay+22);c.lineTo(ax+8,ay+12);c.stroke();
+  c.restore();
+}
+
+function drawPipe(c,time,pressure){
+  var px=MC.x+MC.w;
+  var pw=SC.x-px;
+  var py=PIPE_Y;
+  var pulse=pressure>.01?Math.sin(time*12)*pressure*2:0;
+  
+  // Pipe walls
+  var wg=c.createLinearGradient(px,py-6,px,py+PIPE_H+6);
+  wg.addColorStop(0,'#5a5a5a');wg.addColorStop(.5,'#8a8a8a');wg.addColorStop(1,'#5a5a5a');
+  c.fillStyle=wg;
+  c.fillRect(px,py-6,pw,6);
+  c.fillRect(px,py+PIPE_H,pw,6);
+  c.strokeStyle='rgba(0,0,0,.4)';c.lineWidth=1;
+  c.strokeRect(px,py-6,pw,6);
+  c.strokeRect(px,py+PIPE_H,pw,6);
+  
+  // Fluid inside pipe
+  var fg=c.createLinearGradient(px,py+pulse,px,py+PIPE_H-pulse);
+  fg.addColorStop(0,'rgba(0,180,216,.7)');fg.addColorStop(.5,'rgba(0,160,200,.9)');fg.addColorStop(1,'rgba(0,180,216,.7)');
+  c.fillStyle=fg;
+  c.fillRect(px,py+pulse,pw,PIPE_H-pulse*2);
+  
+  // Flow indicators (subtle moving highlights)
+  if(pressure>.05){
+    c.save();c.globalAlpha=.3*pressure;
+    for(var i=0;i<3;i++){
+      var flowX=px+((time*200+i*pw/3)%pw);
+      c.fillStyle='rgba(100,230,255,.5)';
+      c.fillRect(flowX,py+4,20,PIPE_H-8);
+    }
+    c.restore();
+  }
+}
+
+function drawSlaveCylinderBody(c){
+  // Left wall
+  drawMetalRect(c,SC.x-15,SC.y,15,SC.h+20);
+  // Right wall
+  drawMetalRect(c,SC.x+SC.w,SC.y,15,SC.h+20);
+  // Bottom
+  drawMetalRect(c,SC.x-15,SC.y+SC.h,SC.w+30,20);
+  // Inner dark area
+  c.fillStyle='rgba(0,0,0,.25)';
+  c.fillRect(SC.x,SC.y,SC.w,SC.h);
+  // Pipe hole in left wall
+  c.fillStyle='#1A1A1A';
+  c.fillRect(SC.x-15,PIPE_Y,15,PIPE_H);
+}
+
+function drawFluidInSlave(c,largeY,time){
+  var fluidTop=SC.y+largeY+LARGE_PISTON.h;
+  if(fluidTop>=SC.y+SC.h)return;
+  var gr=c.createLinearGradient(SC.x,fluidTop,SC.x,SC.y+SC.h);
+  gr.addColorStop(0,'rgba(0,180,216,.8)');gr.addColorStop(1,'rgba(0,120,160,.9)');
+  c.fillStyle=gr;
+  c.fillRect(SC.x+2,fluidTop,SC.w-4,SC.y+SC.h-fluidTop);
+  
+  // Surface
+  c.beginPath();
+  c.moveTo(SC.x+2,fluidTop);
+  for(var x=SC.x+2;x<=SC.x+SC.w-2;x+=4){
+    var nx=(x-SC.x)/SC.w;
+    var sy=fluidTop+Math.sin(nx*TAU*3+time*8)*2*Math.sin(nx*Math.PI);
+    c.lineTo(x,sy);
+  }
+  c.lineTo(SC.x+SC.w-2,fluidTop);
+  c.closePath();
+  c.fillStyle='rgba(0,200,240,.4)';c.fill();
+}
+
+function drawLargePiston(c,largeY){
+  var py=SC.y+largeY;
+  // Piston head
+  var gr=c.createLinearGradient(SC.x+10,py,SC.x+SC.w-10,py);
+  gr.addColorStop(0,'#555');gr.addColorStop(.2,'#808080');gr.addColorStop(.5,'#959595');
+  gr.addColorStop(.8,'#808080');gr.addColorStop(1,'#555');
+  c.fillStyle=gr;
+  c.fillRect(SC.x+10,py,LARGE_PISTON.w,LARGE_PISTON.h);
+  c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=2;
+  c.strokeRect(SC.x+10,py,LARGE_PISTON.w,LARGE_PISTON.h);
+  
+  // Seal
+  c.fillStyle='#333';
+  c.fillRect(SC.x+10,py+LARGE_PISTON.h-5,LARGE_PISTON.w,3);
+  
+  // Rod going up
+  var rodW=50,rodX=SC.x+SC.w/2-rodW/2;
+  var rodGr=c.createLinearGradient(rodX,0,rodX+rodW,0);
+  rodGr.addColorStop(0,'#606060');rodGr.addColorStop(.5,'#909090');rodGr.addColorStop(1,'#606060');
+  c.fillStyle=rodGr;
+  c.fillRect(rodX,py-350,rodW,350);
+  c.strokeStyle='rgba(0,0,0,.3)';c.lineWidth=1;
+  c.strokeRect(rodX,py-350,rodW,350);
+}
+
+function drawGauge(c,needleVal){
+  var cx=GAUGE.cx,cy=GAUGE.cy,r=GAUGE.r;
+  
+  // Outer ring
+  c.beginPath();c.arc(cx,cy,r+8,0,TAU);
+  var rg=c.createRadialGradient(cx,cy,r,cx,cy,r+8);
+  rg.addColorStop(0,'#666');rg.addColorStop(1,'#444');
+  c.fillStyle=rg;c.fill();
+  c.strokeStyle='#555';c.lineWidth=2;c.stroke();
+  
+  // Face
+  c.beginPath();c.arc(cx,cy,r,0,TAU);
+  c.fillStyle='#1e1e1e';c.fill();
+  c.strokeStyle='#555';c.lineWidth=1;c.stroke();
+  
+  // Scale markings (270° sweep from 225° to -45°)
+  var startA=Math.PI*1.25; // 225 degrees
+  var endA=Math.PI*2.25;   // 405 degrees = 45 degrees
+  for(var i=0;i<=10;i++){
+    var frac=i/10;
+    var angle=startA+frac*(endA-startA);
+    var cos_a=Math.cos(angle),sin_a=Math.sin(angle);
+    var inner=r*.78,outer=r*.92;
+    c.beginPath();
+    c.moveTo(cx+cos_a*inner,cy+sin_a*inner);
+    c.lineTo(cx+cos_a*outer,cy+sin_a*outer);
+    c.strokeStyle=i%5===0?'#aaa':'#666';
+    c.lineWidth=i%5===0?2:1;
+    c.stroke();
+    
+    if(i%5===0){
+      c.font='bold 12px "Space Mono",monospace';
+      c.fillStyle='#888';c.textAlign='center';c.textBaseline='middle';
+      var lx=cx+cos_a*r*.65,ly=cy+sin_a*r*.65;
+      c.fillText(i*100,lx,ly);
+    }
+  }
+  
+  // Danger zone marking
+  c.beginPath();
+  c.arc(cx,cy,r*.85,startA+.8*(endA-startA),endA);
+  c.strokeStyle='rgba(255,87,34,.5)';c.lineWidth=4;c.stroke();
+  
+  // PSI label
+  c.font='bold 14px "Space Mono",monospace';
+  c.fillStyle='#666';c.textAlign='center';c.textBaseline='middle';
+  c.fillText('PSI',cx,cy+r*.35);
+  
+  // Digital readout
+  var psi=Math.round(needleVal*1000);
+  c.font='bold 18px "Space Mono",monospace';
+  c.fillStyle=psi>800?'#FF5722':'#00B4D8';
+  c.fillText(psi,cx,cy+r*.55);
+  
+  // Needle
+  var needleAngle=startA+clamp(needleVal,0,1.05)*(endA-startA);
+  c.save();
+  c.translate(cx,cy);
+  c.rotate(needleAngle);
+  c.beginPath();
+  c.moveTo(-4,0);c.lineTo(0,-3);c.lineTo(r*.82,0);c.lineTo(0,3);c.lineTo(-4,0);
+  c.fillStyle='#cc2200';c.fill();
+  c.restore();
+  
+  // Center cap
+  c.beginPath();c.arc(cx,cy,8,0,TAU);
+  c.fillStyle='#555';c.fill();
+  c.strokeStyle='#777';c.lineWidth=1;c.stroke();
+}
+
+function drawBillet(c,squash){
+  var bw=BILLET_W*(1+squash*.6);
+  var bh=BILLET_H*(1-squash);
+  var bx=BILLET_X+BILLET_W/2-bw/2;
+  var by=BILLET_Y+BILLET_H-bh;
+  
+  // Glow beneath billet when hot
+  c.save();
+  c.shadowColor='rgba(255,87,34,.4)';c.shadowBlur=20;
+  
+  // Billet body gradient (hot steel look)
+  var gr=c.createLinearGradient(bx,by,bx+bw,by+bh);
+  gr.addColorStop(0,'#cc3300');gr.addColorStop(.2,'#ff5722');gr.addColorStop(.4,'#ff7744');
+  gr.addColorStop(.5,'#ffaa66');gr.addColorStop(.6,'#ff7744');gr.addColorStop(.8,'#ff5722');gr.addColorStop(1,'#cc3300');
+  c.fillStyle=gr;
+  
+  // Rounded rect for billet
+  var cr=4;
+  c.beginPath();
+  c.moveTo(bx+cr,by);c.lineTo(bx+bw-cr,by);c.quadraticCurveTo(bx+bw,by,bx+bw,by+cr);
+  c.lineTo(bx+bw,by+bh-cr);c.quadraticCurveTo(bx+bw,by+bh,bx+bw-cr,by+bh);
+  c.lineTo(bx+cr,by+bh);c.quadraticCurveTo(bx,by+bh,bx,by+bh-cr);
+  c.lineTo(bx,by+cr);c.quadraticCurveTo(bx,by,bx+cr,by);
+  c.closePath();
+  c.fill();
+  
+  // Hot center line
+  c.fillStyle='rgba(255,200,100,.3)';
+  c.fillRect(bx+bw*.2,by+bh*.3,bw*.6,bh*.15);
+  
+  c.restore();
+  
+  // Edge highlight
+  c.strokeStyle='rgba(255,150,50,.5)';c.lineWidth=1;
+  c.beginPath();
+  c.moveTo(bx+cr,by);c.lineTo(bx+bw-cr,by);
+  c.stroke();
+}
+
+function drawTitle(c,alpha){
+  if(alpha<=0)return;
+  c.save();
+  c.globalAlpha=alpha;
+  c.font='48px "Archivo Black",sans-serif';
+  c.fillStyle='#fff';c.textAlign='left';c.textBaseline='top';
+  c.fillText("Pascal's Squeeze",60,50);
+  c.font='18px "Space Mono",monospace';
+  c.fillStyle='#00B4D8';
+  c.fillText('HydroForm',60,108);
+  // Underline accent
+  c.fillStyle='#00B4D8';
+  c.fillRect(60,132,180,2);
+  c.restore();
+}
+
+function drawBeatLabel(c,text,alpha,pos){
+  if(alpha<=0)return;
+  c.save();
+  c.globalAlpha=alpha;
+  c.font='42px "Archivo Black",sans-serif';
+  c.fillStyle='#fff';
+  if(pos==='left'){c.textAlign='left';c.textBaseline='top';c.fillText(text,60,180);}
+  else{c.textAlign='right';c.textBaseline='bottom';c.fillText(text,W-60,H-80);}
+  c.restore();
+}
+
+function drawTechLabel(c,text,x,y,alpha){
+  if(alpha<=0)return;
+  c.save();c.globalAlpha=alpha;
+  c.font='14px "Space Mono",monospace';
+  c.fillStyle='#888';c.textAlign='center';c.textBaseline='top';
+  c.fillText(text,x,y);
+  c.restore();
+}
+
+// Main render
+function render(t){
+  var sc=canvas.width/W;
+  var states=getPistonStates(t);
+  var shake=getShakeOffset(t);
+  var alphas=getTitleAlphas(t);
+  var squash=getBilletSquash(t);
+  var pressure=states.beat===0?states.phaseP*.3:states.beat===1?.3+states.phaseP*.7:1;
+  
+  var c=octx;
+  c.save();
+  c.scale(sc,sc);
+  c.translate(shake.x,shake.y);
+  
+  // Background
+  drawBackground(c);
+  
+  // Table surface
+  drawTable(c);
+  
+  // Anvil
+  drawAnvil(c);
+  
+  // Billet (behind piston when not crushed)
+  drawBillet(c,squash);
+  
+  // Pipe (behind cylinders)
+  drawPipe(c,t,pressure);
+  
+  // Master cylinder
+  drawMasterCylinderBody(c);
+  drawFluidInMaster(c,states.fluidLevel,t);
+  drawSmallPiston(c,states.smallY);
+  
+  // Slave cylinder
+  drawSlaveCylinderBody(c);
+  drawFluidInSlave(c,states.largeY,t);
+  drawLargePiston(c,states.largeY);
+  
+  // Gauge
+  drawGauge(c,needlePos);
+  
+  // Tech labels
+  drawTechLabel(c,'MASTER CYLINDER',MC.x+MC.w/2,MC.y+MC.h+30,1);
+  drawTechLabel(c,'SLAVE CYLINDER',SC.x+SC.w/2,SC.y+SC.h+30,1);
+  drawTechLabel(c,'PRESSURE MULTIPLICATION',GAUGE.cx,GAUGE.cy+GAUGE.r+25,states.beat>=1?1:.4);
+  
+  // Ratio label
+  c.save();c.globalAlpha=.5;
+  c.font='13px "Space Mono",monospace';
+  c.fillStyle='#666';c.textAlign='center';
+  c.fillText('Area ratio: 1 : 4',GAUGE.cx,GAUGE.cy+GAUGE.r+45);
+  c.restore();
+  
+  // Title
+  drawTitle(c,alphas.input>0||alphas.output>0||t<1.5?1:1);
+  
+  // Beat labels
+  drawBeatLabel(c,'INPUT FORCE',alphas.input,'left');
+  drawBeatLabel(c,'OUTPUT FORCE',alphas.output,'right');
+  
+  // Sparks
+  if(states.beat===2&&states.phaseP>=.15&&states.phaseP<.5){
+    drawSparks(c);
+  }
+  
+  // Brand watermark
+  c.save();c.globalAlpha=.15;
+  c.font='bold 16px "Space Mono",monospace';
+  c.fillStyle='#fff';c.textAlign='right';c.textBaseline='bottom';
+  c.fillText('HYDROFORM',W-40,H-30);
+  c.restore();
+  
+  c.restore();
+  
+  // Copy to main canvas
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(offscreen,0,0);
+}
+
+// Animation loop
+var startTime=null;
+var lastTime=null;
+var running=true;
+var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function frame(ts){
+  if(!startTime)startTime=ts;
+  if(!lastTime)lastTime=ts;
+  var dt=Math.min((ts-lastTime)/1000,.05);
+  lastTime=ts;
+  
+  var elapsed=((ts-startTime)/1000)%DUR;
+  
+  // Reset sparks on new cycle
+  var prevElapsed=((ts-startTime-16)/1000)%DUR;
+  if(elapsed<prevElapsed)initSparks();
+  
+  // Update physics
+  var targetNeedle=getTargetNeedle(elapsed);
+  updateNeedle(targetNeedle,dt);
+  
+  if(getPhase(elapsed).beat===2&&getPhase(elapsed).phaseP>=.15){
+    updateSparks(dt);
+  }
+  
+  render(elapsed);
+  
+  if(running&&!reducedMotion)requestAnimationFrame(frame);
+}
+
+function showStaticFrame(){
+  // Show final state: crushed billet, maxed gauge
+  needlePos=1;needleVel=0;
+  render(5.5);
+}
+
+if(reducedMotion){
+  showStaticFrame();
+}else{
+  requestAnimationFrame(frame);
+}
+
+// Restart
+function restart(){
+  startTime=null;lastTime=null;
+  needlePos=0;needleVel=0;
+  initSparks();
+  if(!running){running=true;if(!reducedMotion)requestAnimationFrame(frame);}
+}
+
+document.addEventListener('keydown',function(e){
+  if(e.code==='Space'){e.preventDefault();restart();}
+});
+canvas.addEventListener('click',restart);
+canvas.style.cursor='pointer';
+
+})();
+</script>
+</body>
+</html>
