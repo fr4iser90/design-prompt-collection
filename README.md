@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 335 | 642 | 294 | 41 |
+| 341 | 642 | 300 | 41 |
 
 ## Quick start
 
@@ -2608,6 +2608,20 @@ Heavy serif glyphs crash onto a paper plate, shaking the canvas and bleeding red
 
 ---
 
+### Patina Timeline
+
+Copper bar slides in warm, then oxidizes through four chemically-accurate stages — raw bronze to full verdigris — as a broadcast lower-third data sequence with clip-path chemical labels.
+
+**Status:** polished · `timeline` `lower-third` `metal` `patina` `broadcast` `verdigris` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/motion-graphics/oxidized-copper-timeline/prompt.md) · [extended](prompts/motion-graphics/oxidized-copper-timeline/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### The Tear Line
 
 Create a 6-second looping motion graphic titled 'The Tear Line' for 'Rip & Read'. High-contrast editorial style, stark white paper background (#F4F4F4) with grain texture. No digital gradients or soft shadows; use…
@@ -2707,6 +2721,20 @@ Full-bleed kinetic typography hero for Signal Atelier: Communication Design ener
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.8s | 134s | 1 | [open](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/signal-type-hero/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 711ms | 94s | 2 | [open](prompts/motion-graphics/signal-type-hero/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Slip Cast Morph
+
+Scroll-driven slip-casting sequence: viscous SVG path morphs pour, drain, trim, and reveal a bisque-fired vessel form against bone-white ground. TENCHŌ wordmark masked by the falling stream at poster frame.
+
+**Status:** polished · `hero-kinetic` `scroll-story` `material-poetry` `fluid-dynamics` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/motion-graphics/slip-cast-morph-pour/prompt.md) · [extended](prompts/motion-graphics/slip-cast-morph-pour/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -3694,7 +3722,7 @@ Place dominoes to bridge start-to-goal across obstacles. Rigid-body toppling, sp
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 380ms | 198s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 208ms | 192s | — | — |
 
 ---
 
@@ -3727,7 +3755,7 @@ Toggle sluice gates to route particle water into basins before supply runs dry �
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 367ms | 203s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 220ms | 147s | — | — |
 
 ---
 
@@ -3762,6 +3790,20 @@ Draw smooth white tracks to guide glass marbles into swaying collection cups. Av
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/glass-marble-rail-drag/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.1s | 203s | 6 | [open](prompts/games/glass-marble-rail-drag/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/games/glass-marble-rail-drag/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.6s | 127s | 5 | [open](prompts/games/glass-marble-rail-drag/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Needle Gyro
+
+Tap once to brake a spinning gyroscope disc so its needle stops inside the gold target arc. Three shattered jewel bearings end the run; ten instruments of increasing speed and narrowness test your timing.
+
+**Status:** polished · `canvas2d` `state-stack` `game` `precision` `tapping` `mechanical` `horology` `arcade` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/gyroscope-needle-thread/prompt.md) · [extended](prompts/games/gyroscope-needle-thread/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -3901,6 +3943,20 @@ Hold to load the pole's elastic potential, release at peak flex to launch. Rotat
 
 ---
 
+### Pressure Hull Weld
+
+Hold pointer to weld seams on a deep-sea hull; release precisely at seam end or the bead overheats and pops the pressure vessel. Five depth tiers, three seams each — one button, escalating dread.
+
+**Status:** polished · `canvas2d` `state-stack` `game` `precision` `hold-to-charge` `deep-sea` `industrial` `arcade` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/games/pressure-hull-weld-seal/prompt.md) · [extended](prompts/games/pressure-hull-weld-seal/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Satellite Orbit Sync
 
 A rhythm-timing game where players drop data packets from orbiting satellites into a pulsing receiver window. Requires precise anticipation of orbital position and window phase to transfer 100GB of data before 5…
@@ -3981,7 +4037,7 @@ Drop weighted spheres onto a tower of Hooke's-law spring platforms — every lan
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 372ms | 147s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 212ms | 168s | — | — |
 
 ---
 
@@ -4014,7 +4070,7 @@ Hold pointer to wind cable taut against a snapping threshold; release at peak te
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 666ms | 107s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 171ms | 113s | — | — |
 
 ---
 
@@ -4455,6 +4511,20 @@ Build a single-file HTML asset studio for the 'Volcanic Geothermal Kit' (MAGMA C
 ---
 
 ## Webgl
+
+### Aeolian Dune Field
+
+Continuous barchan dune heightmap mesh where horizontal drag rotates wind vector 0–360°, recomputing horn elongation and slip-face steepening in real-time via fragment-shader erosion — stark overhead sun, matte ochre…
+
+**Status:** polished · `raw-webgl` `heightmap` `procedural-terrain` `wind-simulation` `glsl` `parameter-scrub` `single-file-html` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/webgl/aeolian-dune-field-simulation/prompt.md) · [extended](prompts/webgl/aeolian-dune-field-simulation/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
 
 ### Titanium Oxide Bloom
 
@@ -5653,6 +5723,20 @@ IsolatorOS: A high-voltage grid maintenance interface enforcing deliberate actio
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/interfaces/substation-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.9s | 202s | 9 | [open](prompts/interfaces/substation-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/substation-relay-lockout/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.2s | 238s | 1 | [open](prompts/interfaces/substation-relay-lockout/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Timing Conductor
+
+Draggable subtitle blocks stretch over a waveform band — letters elongate like taffy under tension, snap to audio peaks with rubber-band feedback, and spring back on release.
+
+**Status:** polished · `post-production` `kinetic-type` `timing` `audio-sync` `utility` `single-file-html` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/interfaces/subtitle-timing-waveform-conductor/prompt.md) · [extended](prompts/interfaces/subtitle-timing-waveform-conductor/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
