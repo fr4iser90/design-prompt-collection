@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mobius Dynamics</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Text&family=Space+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1a1a;font-family:'Space Mono',monospace}
+canvas{position:absolute;top:0;left:0;width:100vw;height:100vh;z-index:0;display:block}
+#header{position:absolute;top:10%;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:1}
+#header h1{font-family:'DM Serif Text',serif;font-size:clamp(2rem,6vw,4.5rem);color:#fff;opacity:.8;letter-spacing:-.02em;font-weight:400;white-space:nowrap}
+#controls{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);text-align:center;z-index:1;pointer-events:auto;width:90%;max-width:500px}
+#controls label{display:block;color:#00ffaa;font-family:'Space Mono',monospace;font-size:.85rem;margin-bottom:8px}
+#twist-slider{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:#333;border-radius:2px;outline:none;accent-color:#00ffaa;cursor:pointer}
+#twist-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:#00ffaa;cursor:pointer;border:none}
+#twist-slider::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#00ffaa;cursor:pointer;border:none}
+#formula{color:#00ffaa;font-family:'Space Mono',monospace;font-size:.7rem;margin-top:12px;line-height:1.4;opacity:.85;word-break:break-all}
+@media(max-width:600px){#header h1{font-size:1.8rem}#controls{bottom:6%}#formula{font-size:.6rem}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="header"><h1>Mobius Dynamics</h1></div>
+<div id="controls">
+<label id="slider-label">Twist Factor: 180°</label>
+<input type="range" id="twist-slider" min="0" max="1000" value="0" step="1">
+<div id="formula">r(u,v) = [(R+v·cos(nu))·cos u, (R+v·cos(nu))·sin u, v·sin(nu)] &nbsp; n=1</div>
+</div>
+<script>
+"use strict";
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl',{antialias:true,alpha:false});
+if(!gl){document.body.innerHTML='<p style="color:#fff;text-align:center;margin-top:40vh">WebGL not supported</p>';throw'no webgl';}
+
+/* ---- Resize ---- */
+function resize(){
+const dpr=Math.min(window.devicePixelRatio||1,2);
+canvas.width=window.innerWidth*dpr;
+canvas.height=window.innerHeight*dpr;
+gl.viewport(0,0,canvas.width,canvas.height);
+}
+resize();
+window.addEventListener('resize',resize);
+
+/* ---- Shader sources ---- */
+const VS=`
+precision highp float;
+attribute vec2 aUV;
+uniform mat4 uProj,uView,uModel;
+uniform float u_twist,u_time,u_scale;
+varying vec3 vNormal,vWorldPos,vViewDir;
+varying float vDepth,vCurvY;
+
+void main(){
+float u=aUV.x*6.28318530718;
+float v=(aUV.y-0.5)*0.6;
+float halfT=u_twist*3.14159265359;
+float R=1.5;
+float cu=cos(u),su=sin(u),ch=cos(halfT),sh=sin(halfT);
+float cv=cos(v),sv=sin(v);
+float t2=u_twist*2.0;
+vec3 pM=vec3((R+v*cv)*cu,(R+v*cv)*su,v*sh);
+float w=R+v*cos(t2*u);
+vec3 pF=vec3(w*cos(u),w*sin(u),v*sin(2.0*u));
+vec3 pos=mix(pM,pF,u_twist);
+
+float du=0.005,dv=0.005;
+float u2=u+du,v2=v+dv;
+float cu2=cos(u2),su2=sin(u2),ch2=cos(halfT),sh2=sin(halfT);
+float cv2=cos(v2),sv2=sin(v2);
+float t2b=u_twist*2.0;
+vec3 pMu=vec3((R+v2*cv2)*cu2,(R+v2*cv2)*su2,v2*sh2);
+float wu=R+v2*cos(t2b*u2);
+vec3 pFu=vec3(wu*cos(u2),wu*sin(u2),v2*sin(2.0*u2));
+vec3 pu=mix(pMu,pFu,u_twist);
+float u3=u-du;
+float cu3=cos(u3),su3=sin(u3);
+float cv3=cos(v2),sv3=sin(v2);
+vec3 pMl=vec3((R+v2*cv3)*cu3,(R+v2*cv3)*su3,v2*sh2);
+float wl=R+v2*cos(t2b*u3);
+vec3 pFl=vec3(wl*cos(u3),wl*sin(u3),v2*sin(2.0*u3));
+vec3 pl=mix(pMl,pFl,u_twist);
+float v3=v-dv;
+float cv4=cos(v3),sv4=sin(v3);
+vec3 pMd=vec3((R+v3*cv4)*cu,(R+v3*cv4)*su,v3*sh);
+float wd=R+v3*cos(t2b*u);
+vec3 pFd=vec3(wd*cos(u),wd*sin(u),v3*sin(2.0*u));
+vec3 pd=mix(pMd,pFd,u_twist);
+vec3 duD=pu-pl;
+vec3 dvD=pD-pd;
+vec3 norm=cross(duD,dvD);
+float nl=length(norm);
+norm=nl>0.0001?norm/nl:vec3(0.0,1.0,0.0);
+
+float disp=0.05*sin(u*3.0+u_time*0.5)*sin(v*5.0+u_time*0.3)*cos(u_time*0.7);
+pos+=norm*disp;
+pos*=u_scale;
+
+vec4 world=uModel*vec4(pos,1.0);
+vec4 view=uView*world;
+gl_Position=uProj*view;
+vDepth=gl_Position.w;
+mat3 nm=mat3(uModel);
+vNormal=normalize(nm*norm);
+vWorldPos=world.xyz;
+vViewDir=-world.xyz;
+vCurvY=abs(norm.y);
+}`;
+
+const FS=`
+precision highp float;
+varying vec3 vNormal,vWorldPos,vViewDir;
+varying float vDepth,vCurvY;
+uniform float u_twist;
+
+void main(){
+vec3 N=normalize(vNormal);
+vec3 V=normalize(vViewDir);
+vec3 L=normalize(vec3(-0.6,0.8,0.5));
+vec3 H=normalize(L+V);
+float diff=max(dot(N,L),0.0);
+float spec=pow(max(dot(N,H),0.0),64.0);
+float fresnel=pow(1.0-max(dot(N,V),0.0),3.0);
+vec3 cLo=vec3(0.0,1.0,0.667);
+vec3 cHi=vec3(1.0,0.0,0.667);
+float cf=smoothstep(0.1,0.9,vCurvY);
+vec3 base=mix(cLo,cHi,cf);
+base=mix(base,base*0.7+cHi*0.3,u_twist*0.5);
+vec3 col=base*(0.12+diff*0.65)+vec3(1.0)*spec*0.4+base*fresnel*0.35;
+col+=vec3(0.02);
+if(u_twist>0.5){
+float intensity=(u_twist-0.5)*2.0;
+float sFactor=fresnel*intensity;
+float thresh=0.45-intensity*0.2;
+if(sFactor>thresh){
+float blend=smoothstep(thresh,thresh+0.2,sFactor);
+col=mix(col,vec3(1.0,0.95,0.95),blend*0.85);
+}}
+col=pow(col,vec3(0.95));
+gl_FragColor=vec4(col,1.0);
+}`;
+
+/* ---- Compile shaders ---- */
+function createShader(src,type){
+const s=gl.createShader(type);
+gl.shaderSource(s,src);gl.compileShader(s);
+if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(s));gl.deleteShader(s);return null;}
+return s;
+}
+const vs=createShader(VS,gl.VERTEX_SHADER);
+const fs=createShader(FS,gl.FRAGMENT_SHADER);
+const prog=gl.createProgram();
+gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(prog));}
+gl.useProgram(prog);
+
+/* ---- Uniforms ---- */
+const uProj=gl.getUniformLocation(prog,'uProj');
+const uView=gl.getUniformLocation(prog,'uView');
+const uModel=gl.getUniformLocation(prog,'uModel');
+const uTwist=gl.getUniformLocation(prog,'u_twist');
+const uTime=gl.getUniformLocation(prog,'u_time');
+const uScale=gl.getUniformLocation(prog,'u_scale');
+
+/* ---- Geometry: 128x128 grid ---- */
+const RES=128;
+const verts=[];
+for(let j=0;j<=RES;j++)for(let i=0;i<=RES;i++){verts.push(i/RES,j/RES);}
+const indices=[];
+for(let j=0;j<RES;j++)for(let i=0;i<RES;i++){
+const a=j*(RES+1)+i,b=a+1,c=a+RES+1,d=c+1;
+indices.push(a,c,b,b,c,d);
+}
+const uvBuf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,uvBuf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+const aUV=gl.getAttribLocation(prog,'aUV');
+gl.enableVertexAttribArray(aUV);
+gl.vertexAttribPointer(aUV,2,gl.FLOAT,false,0,0);
+
+const idxBuf=gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idxBuf);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+const idxCount=indices.length;
+
+/* ---- Matrix math ---- */
+function perspective(fov,asp,near,far){
+const f=1/Math.tan(fov/2),nf=1/(near-far);
+return new Float32Array([f/asp,0,0,0,0,f,0,0,0,0,(far+near)*nf,-1,0,0,2*far*near*nf,0]);
+}
+function lookAt(eye,tgt,up){
+const z0=eye[0]-tgt[0],z1=eye[1]-tgt[1],z2=eye[2]-tgt[2];
+let l=Math.sqrt(z0*z0+z1*z1+z2*z2);
+const ax=z0/l,ay=z1/l,az=z2/l;
+const bx=up[1]*az-up[2]*ay,by=up[2]*ax-up[0]*az,bz=up[0]*ay-up[1]*ax;
+l=Math.sqrt(bx*bx+by*by+bz*bz);
+const cx=by*bz-bz*by,cy=bz*bx-bx*bz,cz=bx*by-by*bx;
+const nx=ay*cz-az*cy,ny=az*cx-ax*cz,nz=ax*cy-ay*cx;
+return new Float32Array([
+bx/l,by/l,bz/l,0,
+cx,cy,cz,0,
+ax,ay,az,0,
+-(bx/l*eye[0]+by/l*eye[1]+bz/l*eye[2]),
+-(cx*eye[0]+cy*eye[1]+cz*eye[2]),
+-(ax*eye[0]+ay*eye[1]+az*eye[2]),1
+]);
+}
+function rotY(a){
+const c=Math.cos(a),s=Math.sin(a);
+return new Float32Array([c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]);
+}
+
+/* ---- Interaction ---- */
+let twistTarget=0,currentTwist=0;
+let rotYAngle=0.3,isDragging=false,lastMX=0;
+const slider=document.getElementById('twist-slider');
+const sliderLabel=document.getElementById('slider-label');
+const formulaEl=document.getElementById('formula');
+
+slider.addEventListener('input',()=>{twistTarget=parseInt(slider.value)/1000;updateUI();});
+canvas.addEventListener('mousedown',e=>{isDragging=true;lastMX=e.clientX;e.preventDefault();});
+canvas.addEventListener('touchstart',e=>{isDragging=true;lastMX=e.touches[0].clientX;},{passive:true});
+window.addEventListener('mousemove',e=>{if(isDragging){rotYAngle+=(e.clientX-lastMX)*0.005;lastMX=e.clientX;}});
+window.addEventListener('touchmove',e=>{if(isDragging){rotYAngle+=(e.touches[0].clientX-lastMX)*0.005;lastMX=e.touches[0].clientX;}},{passive:true});
+window.addEventListener('mouseup',()=>{isDragging=false;});
+window.addEventListener('touchend',()=>{isDragging=false;});
+
+function updateUI(){
+const deg=Math.round(180+twistTarget*180);
+sliderLabel.textContent='Twist Factor: '+deg+'°';
+if(twistTarget<0.3){
+formulaEl.textContent='r(u,v) = [(R+v·cos(u/2))·cos u, (R+v·cos(u/2))·sin u, v·sin(u/2)]';
+}else if(twistTarget<0.7){
+formulaEl.textContent='r(u,v) → morphing: interpolation between Möbius and figure-8 immersion';
+}else{
+formulaEl.textContent='r(u,v) = [(R+v·cos(2u))·cos u, (R+v·cos(2u))·sin u, v·sin(2u)]';
+}
+}
+updateUI();
+
+/* ---- Entrance animation ---- */
+const startTime=performance.now();
+const entranceDur=1500;
+const easeOutCubic=t=>{const t1=t-1;return 1+t1*t1*t1;};
+
+/* ---- GL state ---- */
+gl.clearColor(26/255,26/255,26/255,1);
+gl.enable(gl.DEPTH_TEST);
+gl.enable(gl.CULL_FACE);
+gl.cullFace(gl.BOTH);
+
+/* ---- Render loop ---- */
+function render(now){
+const elapsed=now-startTime;
+const entranceProgress=Math.min(elapsed/entranceDur,1);
+const easedScale=easeOutCubic(entranceProgress);
+const entranceTwist=twistTarget*easedScale;
+
+currentTwist+=(entranceTwist-currentTwist)*0.12;
+if(Math.abs(currentTwist-entranceTwist)<0.0001)currentTwist=entranceTwist;
+
+const asp=canvas.width/canvas.height;
+const proj=perspective(Math.PI/4,asp,0.1,100);
+const camDist=4.5;
+const eye=[0,1.2,camDist];
+const view=lookAt(eye,[0,0,0],[0,1,0]);
+const model=rotY(rotYAngle);
+
+gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+gl.uniformMatrix4fv(uProj,false,proj);
+gl.uniformMatrix4fv(uView,false,view);
+gl.uniformMatrix4fv(uModel,false,model);
+gl.uniform1f(uTwist,currentTwist);
+gl.uniform1f(uTime,now*0.001);
+gl.uniform1f(uScale,easedScale);
+
+gl.drawElements(gl.TRIANGLES,idxCount,gl.UNSIGNED_SHORT,0);
+requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+
+/* ---- Context loss handling ---- */
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();},false);
+canvas.addEventListener('webglcontextrestored',()=>{location.reload();},false);
+</script>
+</body>
+</html>

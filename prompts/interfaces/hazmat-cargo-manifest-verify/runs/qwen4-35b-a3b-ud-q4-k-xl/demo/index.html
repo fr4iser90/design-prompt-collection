@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HazMat Cargo Manifest Verifier — SafeLoad Systems</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+@font-face{font-family:'Druk Wide';src:local('Druk Wide Bold'),local('DrukWide-Bold'),local('Druk Wide');font-weight:700;font-display:swap}
+
+:root{
+  --bg:#F2F2F2;--ink:#000;--hazard:#FFB000;--alert:#D0021B;
+  --stripe-w:10px;--border-w:20px;
+  --display:'Druk Wide','Arial Black','Impact',sans-serif;
+  --mono:'IBM Plex Mono','Courier New',monospace;
+}
+
+html{font-size:16px;-webkit-font-smoothing:antialiased}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:var(--mono);min-height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  padding:32px 16px;
+  background-image:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.012) 3px,rgba(0,0,0,.012) 4px);
+}
+
+/* ═══ MANIFEST PANEL ═══ */
+.manifest-panel{
+  width:100%;max-width:800px;position:relative;
+  border:var(--border-w)solid transparent;
+  background-clip:padding-box;
+  transition:border-width .4s cubic-bezier(.25,1,.5,1);
+}
+.manifest-inner{background:var(--bg);padding:20px;position:relative}
+
+/* ═══ HAZARD STRIPES ═══ */
+.hz-h,.hz-v{position:absolute;z-index:2;pointer-events:none;will-change:transform;overflow:hidden}
+.hz-h{left:0;right:0;height:var(--border-w)}
+.hz-h.top{top:0}.hz-h.bot{bottom:0}
+.hz-v{top:0;bottom:0;width:var(--border-w)}
+.hz-v.lft{left:0}.hz-v.rgt{right:0}
+.hz-h .fill,.hz-v .fill{
+  position:absolute;inset:0;
+  background:repeating-linear-gradient(var(--angle,45deg),var(--hazard) 0,var(--hazard) var(--stripe-w),var(--ink) var(--stripe-w),var(--ink) calc(var(--stripe-w)*2));
+  transition:background .3s ease;
+}
+.hz-h.top .fill{--angle:45deg;animation:slideL .8s cubic-bezier(.25,1,.5,1) both}
+.hz-h.bot .fill{--angle:-45deg;animation:slideR .8s cubic-bezier(.25,1,.5,1) both}
+.hz-v.lft .fill{--angle:45deg;animation:slideT .8s cubic-bezier(.25,1,.5,1) both}
+.hz-v.rgt .fill{--angle:-45deg;animation:slideB .8s cubic-bezier(.25,1,.5,1) both}
+
+@keyframes slideL{from{transform:translateX(-105%)}to{transform:translateX(0)}}
+@keyframes slideR{from{transform:translateX(105%)}to{transform:translateX(0)}}
+@keyframes slideT{from{transform:translateY(-105%)}to{transform:translateY(0)}}
+@keyframes slideB{from{transform:translateY(105%)}to{transform:translateY(0)}}
+
+.manifest-panel.error-flash .hz-h .fill,
+.manifest-panel.error-flash .hz-v .fill{
+  background:repeating-linear-gradient(var(--angle,45deg),var(--alert) 0,var(--alert) var(--stripe-w),var(--ink) var(--stripe-w),var(--ink) calc(var(--stripe-w)*2))!important;
+  animation:flashRed .2s steps(1) infinite!important;
+}
+@keyframes flashRed{0%,100%{opacity:1}50%{opacity:.15}}
+
+.manifest-panel.vibrate{animation:vib .1s linear infinite}
+@keyframes vib{0%,100%{transform:translateX(0)}25%{transform:translateX(1px)}75%{transform:translateX(-1px)}}
+
+.manifest-panel.shake{animation:shakeH .3s ease-in-out}
+@keyframes shakeH{0%,100%{transform:translateX(0)}15%{transform:translateX(-5px)}30%{transform:translateX(5px)}45%{transform:translateX(-5px)}60%{transform:translateX(5px)}75%{transform:translateX(-3px)}90%{transform:translateX(3px)}}
+
+/* ═══ HEADER ═══ */
+.panel-header{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--ink);margin-bottom:16px;flex-wrap:wrap;gap:4px}
+.brand{font-family:var(--display);font-size:11px;text-transform:uppercase;letter-spacing:-.05em;color:var(--ink);line-height:1}
+.manifest-id{font-family:var(--mono);font-size:10px;color:var(--ink);letter-spacing:.04em}
+
+/* ═══ TITLE ═══ */
+.panel-title{text-align:center;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--ink)}
+.panel-title h1{font-family:var(--display);font-size:clamp(20px,5vw,32px);text-transform:uppercase;letter-spacing:-.05em;line-height:1.1}
+.panel-title .sub{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.15em;margin-top:4px;color:#555}
+
+/* ═══ FORM ═══ */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin-bottom:20px;position:relative}
+.field{display:flex;flex-direction:column;gap:3px}
+.field.full{grid-column:1/-1}
+.field label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.field input,.field select,.field textarea{
+  font-family:var(--mono);font-size:13px;padding:8px 10px;
+  border:1px solid var(--ink);border-radius:0;background:var(--bg);color:var(--ink);
+  outline:2px solid transparent;outline-offset:1px;transition:outline-color .15s ease;width:100%;
+  -webkit-appearance:none;appearance:none;
+}
+.field textarea{resize:vertical;min-height:56px}
+.field input:focus,.field select:focus,.field textarea:focus{outline:3px solid var(--ink)}
+.field input.invalid,.field select.invalid{border-color:var(--alert);outline-color:var(--alert)}
+.field .err-msg{font-family:var(--mono);font-size:10px;color:var(--alert);display:none;text-transform:uppercase;letter-spacing:.04em}
+.field.has-error .err-msg{display:block}
+.field select{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23000'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px}
+
+/* ═══ WATERMARK ═══ */
+.watermark{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);
+  font-family:var(--display);font-size:clamp(28px,7vw,52px);text-transform:uppercase;
+  letter-spacing:-.05em;color:rgba(0,0,0,.07);pointer-events:none;white-space:nowrap;z-index:1;
+  transition:opacity .3s ease;
+}
+.watermark.hidden{opacity:0}
+
+/* ═══ RISK SLIDER ═══ */
+.risk-section{padding:16px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);margin-bottom:20px}
+.risk-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.risk-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.risk-value{font-family:var(--display);font-size:22px;letter-spacing:-.05em;min-width:28px;text-align:center}
+.risk-value.high{color:var(--alert)}
+.slider-track{position:relative;height:10px;background:var(--ink);margin:0 10px}
+.risk-slider{
+  -webkit-appearance:none;appearance:none;width:calc(100% + 20px);height:30px;
+  background:transparent;position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);margin:0;cursor:pointer;outline:none;
+}
+.risk-slider::-webkit-slider-runnable-track{height:10px;background:var(--ink);border-radius:0}
+.risk-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;width:22px;height:22px;background:var(--hazard);
+  border:2px solid var(--ink);border-radius:0;cursor:grab;margin-top:-6px;
+}
+.risk-slider::-webkit-slider-thumb:active{cursor:grabbing;background:var(--ink)}
+.risk-slider::-moz-range-track{height:10px;background:var(--ink);border:0;border-radius:0}
+.risk-slider::-moz-range-thumb{width:22px;height:22px;background:var(--hazard);border:2px solid var(--ink);border-radius:0;cursor:grab}
+.risk-slider:focus-visible::-webkit-slider-thumb{outline:3px solid var(--ink);outline-offset:2px}
+.risk-slider:focus-visible::-moz-range-thumb{outline:3px solid var(--ink);outline-offset:2px}
+.risk-ticks{display:flex;justify-content:space-between;margin:6px 10px 0;padding:0 2px}
+.risk-ticks span{font-family:var(--mono);font-size:10px;color:#666}
+
+/* ═══ VERIFY BUTTON ═══ */
+.verify-btn{
+  width:100%;height:60px;background:var(--ink);color:var(--hazard);
+  font-family:var(--display);font-size:18px;text-transform:uppercase;
+  letter-spacing:-.05em;border:2px solid var(--ink);border-radius:0;
+  cursor:pointer;transition:background .12s ease,color .12s ease,transform .08s ease;
+  position:relative;overflow:hidden;
+}
+.verify-btn:hover:not(:disabled){background:var(--hazard);color:var(--ink)}
+.verify-btn:active:not(:disabled){transform:scale(.98)}
+.verify-btn:focus-visible{outline:3px solid var(--hazard);outline-offset:3px}
+.verify-btn:disabled{cursor:default;opacity:.85}
+.verify-btn.verified{background:var(--alert);color:#fff;border-color:var(--alert)}
+.verify-btn.shaking{animation:btnShake .3s ease-in-out}
+@keyframes btnShake{0%,100%{transform:translateX(0)}15%{transform:translateX(-4px)}30%{transform:translateX(4px)}45%{transform:translateX(-4px)}60%{transform:translateX(4px)}75%{transform:translateX(-2px)}90%{transform:translateX(2px)}}
+
+/* ═══ STAMP ═══ */
+.stamp-overlay{
+  position:absolute;top:0;left:0;right:0;bottom:0;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;z-index:10;
+}
+.stamp-graphic{
+  opacity:0;transform:scale(2.5) rotate(-18deg);
+  filter:blur(3px) contrast(1);
+  will-change:transform,opacity,filter;
+}
+.stamp-graphic.animate{
+  animation:stampSlam .12s steps(1) forwards;
+}
+.stamp-graphic.settle{
+  animation:stampSettle .35s cubic-bezier(.22,.61,.36,1) forwards;
+}
+@keyframes stampSlam{
+  0%{opacity:.9;transform:scale(1.5) rotate(-5deg);filter:blur(1px) contrast(1.2)}
+  100%{opacity:1;transform:scale(1.0) rotate(-5deg);filter:blur(1px) contrast(1.2)}
+}
+@keyframes stampSettle{
+  0%{opacity:1;transform:scale(1.0) rotate(-5deg);filter:blur(1px) contrast(1.2)}
+  60%{filter:blur(.3px) contrast(1.05)}
+  100%{opacity:1;transform:scale(1.0) rotate(-5deg);filter:blur(0) contrast(1)}
+}
+
+/* ═══ STATUS BAR ═══ */
+.status-bar{
+  margin-top:12px;padding-top:10px;border-top:1px solid var(--ink);
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;
+}
+.status-text{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.status-dot{display:inline-block;width:8px;height:8px;border:1px solid var(--ink);margin-right:6px;vertical-align:middle}
+.status-dot.ready{background:var(--hazard)}.status-dot.error{background:var(--alert)}.status-dot.success{background:#0a0}
+
+/* ═══ REDUCED MOTION ═══ */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .manifest-panel.vibrate{animation:none!important}
+  .stamp-graphic.animate{opacity:1;transform:scale(1) rotate(-5deg);filter:none}
+}
+
+/* ═══ RESPONSIVE ═══ */
+@media(max-width:600px){
+  body{padding:16px 16px}
+  .form-grid{grid-template-columns:1fr}
+  .panel-title h1{font-size:22px}
+  .verify-btn{height:56px;font-size:16px}
+  :root{--border-w:16px}
+  .manifest-inner{padding:14px}
+}
+</style>
+</head>
+<body>
+
+<div class="manifest-panel" id="panel">
+  <!-- Hazard Stripes -->
+  <div class="hz-h top"><div class="fill"></div></div>
+  <div class="hz-h bot"><div class="fill"></div></div>
+  <div class="hz-v lft"><div class="fill"></div></div>
+  <div class="hz-v rgt"><div class="fill"></div></div>
+
+  <div class="manifest-inner" id="manifestInner">
+    <!-- Header -->
+    <div class="panel-header">
+      <span class="brand">SafeLoad Systems</span>
+      <span class="manifest-id" id="manifestId">MANIFEST ID: —</span>
+    </div>
+
+    <!-- Title -->
+    <div class="panel-title">
+      <h1>HazMat Cargo<br>Manifest Verifier</h1>
+      <div class="sub">Dangerous Goods Transport Compliance</div>
+    </div>
+
+    <!-- Watermark -->
+    <div class="watermark" id="watermark">AWAITING DATA</div>
+
+    <!-- Form -->
+    <form id="manifestForm" novalidate autocomplete="off">
+      <div class="form-grid">
+        <div class="field" id="f-un">
+          <label for="unNumber">UN Number *</label>
+          <input type="text" id="unNumber" placeholder="e.g. UN1234" maxlength="10">
+          <span class="err-msg" id="err-un">Valid format: UN followed by 4 digits</span>
+        </div>
+        <div class="field" id="f-psn">
+          <label for="psn">Proper Shipping Name *</label>
+          <input type="text" id="psn" placeholder="e.g. Gasoline" maxlength="80">
+          <span class="err-msg" id="err-psn">Shipping name is required</span>
+        </div>
+        <div class="field" id="f-class">
+          <label for="hazClass">Hazard Class *</label>
+          <select id="hazClass">
+            <option value="">— SELECT —</option>
+            <option value="1">Class 1 — Explosives</option>
+            <option value="2">Class 2 — Gases</option>
+            <option value="3">Class 3 — Flammable Liquids</option>
+            <option value="4">Class 4 — Flammable Solids</option>
+            <option value="5">Class 5 — Oxidizers</option>
+            <option value="6">Class 6 — Toxic Substances</option>
+            <option value="7">Class 7 — Radioactive</option>
+            <option value="8">Class 8 — Corrosives</option>
+            <option value="9">Class 9 — Misc.</option>
+          </select>
+          <span class="err-msg" id="err-class">Select a hazard class</span>
+        </div>
+        <div class="field" id="f-pkg">
+          <label for="packGrp">Packing Group</label>
+          <select id="packGrp">
+            <option value="">— SELECT —</option>
+            <option value="I">Group I — High Danger</option>
+            <option value="II">Group II — Medium</option>
+            <option value="III">Group III — Low</option>
+          </select>
+          <span class="err-msg" id="err-pkg">Select packing group</span>
+        </div>
+        <div class="field full" id="f-desc">
+          <label for="desc">Additional Description</label>
+          <textarea id="desc" placeholder="Technical description, emergency contact, handling notes..." maxlength="300" rows="2"></textarea>
+        </div>
+      </div>
+
+      <!-- Risk Level Slider -->
+      <div class="risk-section">
+        <div class="risk-header">
+          <span class="risk-label">Risk Level Assessment</span>
+          <span class="risk-value" id="riskVal">1</span>
+        </div>
+        <div class="slider-track">
+          <input type="range" class="risk-slider" id="riskSlider" min="1" max="5" value="1" step="1">
+        </div>
+        <div class="risk-ticks"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+      </div>
+
+      <!-- Verify Button -->
+      <button type="submit" class="verify-btn" id="verifyBtn">VERIFY MANIFEST</button>
+    </form>
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span class="status-text"><span class="status-dot ready" id="statusDot"></span><span id="statusMsg">READY FOR INPUT</span></span>
+      <span class="status-text" id="timestamp"></span>
+    </div>
+
+    <!-- Stamp Overlay -->
+    <div class="stamp-overlay">
+      <div class="stamp-graphic" id="stampGraphic">
+        <svg width="260" height="120" viewBox="0 0 260 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="4" width="252" height="112" rx="0" ry="0" stroke="#D0021B" stroke-width="6"/>
+          <rect x="14" y="14" width="232" height="92" rx="0" ry="0" stroke="#D0021B" stroke-width="2"/>
+          <text x="130" y="52" text-anchor="middle" dominant-baseline="central" fill="#D0021B" font-family="'Druk Wide','Arial Black',Impact,sans-serif" font-size="30" font-weight="700" letter-spacing="-1">VERIFIED</text>
+          <text x="130" y="82" text-anchor="middle" dominant-baseline="central" fill="#D0021B" font-family="'IBM Plex Mono',monospace" font-size="11" font-weight="600" letter-spacing="2" id="stampDate">COMPLIANT</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = s => document.querySelector(s);
+  const panel = $('#panel');
+  const form = $('#manifestForm');
+  const verifyBtn = $('#verifyBtn');
+  const riskSlider = $('#riskSlider');
+  const riskVal = $('#riskVal');
+  const watermark = $('#watermark');
+  const statusDot = $('#statusDot');
+  const statusMsg = $('#statusMsg');
+  const manifestId = $('#manifestId');
+  const stampGraphic = $('#stampGraphic');
+  const stampDate = $('#stampDate');
+  const timestamp = $('#timestamp');
+
+  let verified = false;
+  const fields = {
+    un: { el: $('#unNumber'), wrap: $('#f-un'), err: $('#err-un') },
+    psn: { el: $('#psn'), wrap: $('#f-psn'), err: $('#err-psn') },
+    cls: { el: $('#hazClass'), wrap: $('#f-class'), err: $('#err-class') },
+    pkg: { el: $('#packGrp'), wrap: $('#f-pkg'), err: $('#err-pkg') }
+  };
+
+  // Generate manifest ID
+  function genManifestId(){
+    const ts = Date.now().toString(36).toUpperCase();
+    const rnd = Math.random().toString(36).substring(2,6).toUpperCase();
+    return `SL-${ts}-${rnd}`;
+  }
+  manifestId.textContent = 'MANIFEST ID: ' + genManifestId();
+
+  // Timestamp
+  function updateTimestamp(){
+    const now = new Date();
+    timestamp.textContent = now.toISOString().replace('T',' ').substring(0,19) + ' UTC';
+  }
+  updateTimestamp();
+  setInterval(updateTimestamp, 1000);
+
+  // Update stamp date
+  const today = new Date();
+  stampDate.textContent = today.toISOString().split('T')[0];
+
+  // Stripe density
+  function updateStripes(level){
+    const stripeW = 4 + level * 3;
+    const borderW = 12 + level * 5;
+    document.documentElement.style.setProperty('--stripe-w', stripeW + 'px');
+    document.documentElement.style.setProperty('--border-w', borderW + 'px');
+  }
+
+  // Risk slider
+  riskSlider.addEventListener('input', function(){
+    const val = parseInt(this.value);
+    riskVal.textContent = val;
+    riskVal.classList.toggle('high', val > 3);
+    updateStripes(val);
+
+    if(val > 3 && !verified){
+      panel.classList.add('vibrate');
+    } else {
+      panel.classList.remove('vibrate');
+    }
+  });
+
+  // Track if any field has data (for watermark)
+  function checkEmpty(){
+    const hasData = Object.values(fields).some(f => f.el.value.trim() !== '');
+    watermark.classList.toggle('hidden', hasData);
+  }
+  Object.values(fields).forEach(f => {
+    f.el.addEventListener('input', () => { checkEmpty(); clearFieldError(f); });
+    f.el.addEventListener('change', () => { checkEmpty(); clearFieldError(f); });
+  });
+  $('#desc').addEventListener('input', checkEmpty);
+
+  // Clear individual field error
+  function clearFieldError(f){
+    f.wrap.classList.remove('has-error');
+    f.el.classList.remove('invalid');
+  }
+
+  // Clear all errors
+  function clearErrors(){
+    Object.values(fields).forEach(clearFieldError);
+    panel.classList.remove('error-flash','shake');
+    verifyBtn.classList.remove('shaking');
+  }
+
+  // Set field error
+  function setFieldError(f){
+    f.wrap.classList.add('has-error');
+    f.el.classList.add('invalid');
+  }
+
+  // Validate
+  function validate(){
+    clearErrors();
+    let valid = true;
+
+    // UN Number
+    const unVal = fields.un.el.value.trim();
+    if(!unVal || !/^UN\d{4}$/i.test(unVal)){
+      setFieldError(fields.un);
+      valid = false;
+    }
+
+    // PSN
+    if(!fields.psn.el.value.trim()){
+      setFieldError(fields.psn);
+      valid = false;
+    }
+
+    // Hazard Class
+    if(!fields.cls.el.value){
+      setFieldError(fields.cls);
+      valid = false;
+    }
+
+    return valid;
+  }
+
+  // Show error state
+  function showError(){
+    panel.classList.add('error-flash','shake');
+    verifyBtn.classList.add('shaking');
+    statusDot.className = 'status-dot error';
+    statusMsg.textContent = 'VALIDATION FAILED';
+
+    setTimeout(() => {
+      panel.classList.remove('shake');
+      verifyBtn.classList.remove('shaking');
+    }, 300);
+
+    setTimeout(() => {
+      panel.classList.remove('error-flash');
+    }, 1500);
+  }
+
+  // Show success stamp
+  function showStamp(){
+    verified = true;
+    panel.classList.remove('vibrate');
+    verifyBtn.disabled = true;
+    verifyBtn.textContent = '✓ VERIFIED';
+    verifyBtn.classList.add('verified');
+    statusDot.className = 'status-dot success';
+    statusMsg.textContent = 'MANIFEST APPROVED';
+
+    stampGraphic.classList.add('animate');
+    setTimeout(() => {
+      stampGraphic.classList.remove('animate');
+      stampGraphic.classList.add('settle');
+    }, 120);
+  }
+
+  // Form submit
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    if(verified) return;
+
+    const isValid = validate();
+    if(isValid){
+      showStamp();
+    } else {
+      showError();
+    }
+  });
+
+  // Focus tracking for selection state
+  document.querySelectorAll('input, select, textarea').forEach(el => {
+    el.addEventListener('focus', () => {
+      if(!verified){
+        statusMsg.textContent = 'INPUT ACTIVE';
+        statusDot.className = 'status-dot ready';
+      }
+    });
+    el.addEventListener('blur', () => {
+      if(!verified){
+        statusMsg.textContent = 'READY FOR INPUT';
+      }
+    });
+  });
+
+  // Initial state
+  checkEmpty();
+  updateStripes(1);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reef Acoustic</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #051018; font-family: 'Space Mono', monospace; }
+#root { width: 100%; height: 100%; position: relative; }
+canvas { display: block; width: 100% !important; height: 100% !important; }
+
+.hud {
+  position: fixed; bottom: 24px; left: 24px; z-index: 10;
+  pointer-events: none; user-select: none;
+}
+.hud-title {
+  font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(28px, 5vw, 52px);
+  text-transform: uppercase; color: rgba(0, 240, 255, 0.7);
+  letter-spacing: 0.06em; line-height: 1.1;
+  text-shadow: 0 0 30px rgba(0, 240, 255, 0.15), 0 0 60px rgba(0, 240, 255, 0.05);
+}
+.hud-data {
+  font-family: 'Space Mono', monospace; font-size: clamp(10px, 1.4vw, 13px);
+  color: rgba(255, 126, 103, 0.55); margin-top: 8px; line-height: 1.6;
+  letter-spacing: 0.03em;
+}
+.hud-data span { color: rgba(0, 240, 255, 0.5); }
+
+.loading-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: #051018; display: flex; align-items: center; justify-content: center;
+  transition: opacity 1.5s ease-out;
+}
+.loading-overlay.fade-out { opacity: 0; pointer-events: none; }
+.loading-text {
+  font-family: 'Space Mono', monospace; font-size: 13px;
+  color: rgba(0, 240, 255, 0.4); letter-spacing: 0.15em; text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-overlay { transition: none; }
+}
+@media (max-width: 600px) {
+  .hud { bottom: 16px; left: 16px; }
+  .hud-title { font-size: 24px; }
+}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.2.0",
+    "react/jsx-runtime": "https://esm.sh/react@18.2.0/jsx-runtime",
+    "react-dom": "https://esm.sh/react-dom@18.2.0",
+    "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
+    "@react-three/drei": "https://esm.sh/@react-three/drei@9.92.7?external=react,react-dom,three,@react-three/fiber"
+  }
+}
+</script>
+</head>
+<body>
+<div id="root"></div>
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-text">Initializing reef...</div>
+</div>
+<div class="hud" id="hud" style="opacity:0; transition: opacity 2s ease-in 0.5s;">
+  <div class="hud-title">Reef Acoustic</div>
+  <div class="hud-data" id="hudData">
+    <span>BASS:</span> 0 Hz · <span>AMP:</span> 0.00<br>
+    <span>FREQ BAND:</span> 0–200 Hz · <span>POLYPS:</span> 10000
+  </div>
+</div>
+
+<script type="module">
+import React, { useRef, useMemo, useEffect, useState, useCallback } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+
+// ─── Audio Engine ──────────────────────────────────────────────
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.analyser = null;
+    this.dataArray = null;
+    this.simulated = true;
+    this.oscillator = null;
+    this.gainNode = null;
+    this.bassValue = 0;
+    this.targetBass = 0;
+    this.avgAmplitude = 0;
+    this.sweepPhase = 0;
+    this.initialized = false;
+  }
+
+  async init() {
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      await this.ctx.resume().catch(() => {});
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.analyser.smoothingTimeConstant = 0.82;
+      this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+
+      // Simulated low-frequency sweep
+      this.oscillator = this.ctx.createOscillator();
+      this.oscillator.type = 'sine';
+      this.oscillator.frequency.value = 40;
+
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.08;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 80;
+      lfo.connect(lfoGain);
+      lfoGain.connect(this.oscillator.frequency);
+
+      const lfo2 = this.ctx.createOscillator();
+      lfo2.type = 'sine';
+      lfo2.frequency.value = 0.03;
+      const lfo2Gain = this.ctx.createGain();
+      lfo2Gain.gain.value = 0.4;
+      lfo2.connect(lfo2Gain);
+      lfo2Gain.connect(this.gainNode || (() => { const g = this.ctx.createGain(); g.gain.value = 0.5; return g; })());
+
+      this.gainNode = this.ctx.createGain();
+      this.gainNode.gain.value = 0.35;
+
+      this.oscillator.connect(this.gainNode);
+      this.gainNode.connect(this.analyser);
+      // Don't connect to destination — keep it silent
+
+      this.oscillator.start();
+      lfo.start();
+      lfo2.start();
+      this.initialized = true;
+    } catch (e) {
+      console.warn('Web Audio unavailable, using pure simulation');
+      this.simulated = true;
+      this.initialized = true;
+    }
+  }
+
+  update(time) {
+    if (!this.initialized) return;
+
+    let bass = 0;
+    let amp = 0;
+
+    if (this.analyser && this.dataArray) {
+      this.analyser.getByteFrequencyData(this.dataArray);
+      // Bass range: bins 0-10 (~0-430Hz at 44100Hz sample rate with fftSize 512)
+      for (let i = 0; i < 10; i++) {
+        bass += this.dataArray[i];
+      }
+      bass /= (10 * 255);
+
+      for (let i = 0; i < this.dataArray.length; i++) {
+        amp += this.dataArray[i];
+      }
+      amp /= (this.dataArray.length * 255);
+    } else {
+      // Pure JS simulation
+      bass = 0.5 + 0.5 * Math.sin(time * 0.3) * Math.cos(time * 0.17);
+      amp = 0.3 + 0.2 * Math.sin(time * 0.5 + 1.0);
+    }
+
+    // Add some organic noise
+    bass += 0.05 * Math.sin(time * 2.3) * Math.sin(time * 0.7);
+    bass = Math.max(0, Math.min(1, bass));
+
+    // Smooth lerp
+    this.bassValue += (bass - this.bassValue) * 0.06;
+    this.avgAmplitude += (amp - this.avgAmplitude) * 0.08;
+  }
+
+  getBass() { return this.bassValue; }
+  getAmplitude() { return this.avgAmplitude; }
+}
+
+const audio = new AudioEngine();
+
+// ─── Coral Shader Material ─────────────────────────────────────
+const coralVertexShader = `
+  attribute float aHeight;
+  attribute float aIntensity;
+  attribute vec3 aBaseColor;
+
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying float vHeight;
+  varying float vIntensity;
+  varying vec3 vBaseColor;
+  varying vec3 vViewDir;
+
+  void main() {
+    vHeight = aHeight;
+    vIntensity = aIntensity;
+    vBaseColor = aBaseColor;
+
+    vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormal = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+
+    vec4 mvPos = viewMatrix * worldPos;
+    vViewDir = normalize(-mvPos.xyz);
+
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const coralFragmentShader = `
+  uniform float uTime;
+  uniform float uGlobalBass;
+  uniform vec3 uCyanColor;
+  uniform vec3 uCoralColor;
+  uniform vec3 uLightDir;
+  uniform vec3 uLightColor;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying float vHeight;
+  varying float vIntensity;
+  varying vec3 vBaseColor;
+  varying vec3 vViewDir;
+
+  // Simplex-like noise
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 perm(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+  float noise3d(vec3 p) {
+    vec3 a = floor(p);
+    vec3 d = p - a;
+    d = d * d * (3.0 - 2.0 * d);
+    vec4 b = a.xxyy + vec4(0.0, 1.0, 0.0, 1.0);
+    vec4 k1 = perm(b.xyxy);
+    vec4 k2 = perm(k1.xyxy + b.zzww);
+    vec4 c = k2 + a.zzzz;
+    vec4 k3 = perm(c);
+    vec4 k4 = perm(c + 1.0);
+    vec4 o1 = fract(k3 * (1.0 / 41.0));
+    vec4 o2 = fract(k4 * (1.0 / 41.0));
+    vec4 o3 = o2 * d.z + o1 * (1.0 - d.z);
+    vec3 o4 = vec3(o3.x, o3.yzw * d.x + o3.xzw * (1.0 - d.x));
+    return mix(o4.x, o4.y, d.y);
+  }
+
+  void main() {
+    // Color based on intensity: cyan -> coral red
+    float t = smoothstep(0.1, 0.7, vIntensity);
+    vec3 baseCol = mix(uCyanColor * 0.6, uCoralColor, t);
+
+    // Subsurface scattering approximation
+    vec3 lightDir = normalize(uLightDir);
+    float NdotL = dot(vNormal, lightDir);
+
+    // Back-lighting SSS
+    float backLight = max(0.0, -NdotL) * 0.5;
+    // Wrap lighting for translucency
+    float wrapDiffuse = max(0.0, (NdotL + 0.6) / 1.6);
+    // Forward scatter
+    float scatter = pow(max(0.0, dot(vViewDir, -lightDir)), 3.0) * 0.3;
+
+    // Internal glow based on intensity and height
+    float glowStrength = vIntensity * 0.4 * (1.0 + 0.3 * sin(uTime * 1.5 + vWorldPos.x * 2.0));
+    vec3 sssColor = mix(uCyanColor, uCoralColor, t) * glowStrength;
+
+    // Caustic pattern on surface
+    float caustic = noise3d(vWorldPos * 1.5 + vec3(uTime * 0.3, uTime * 0.2, uTime * 0.15));
+    caustic = pow(caustic, 2.0) * 0.15;
+
+    // Combine
+    vec3 diffuse = baseCol * wrapDiffuse * uLightColor;
+    vec3 sss = sssColor * (backLight + scatter + 0.15);
+    vec3 ambient = baseCol * 0.08;
+    vec3 caustics = uLightColor * caustic * max(0.0, vNormal.y);
+
+    vec3 finalColor = diffuse + sss + ambient + caustics;
+
+    // Depth-based fog
+    float depth = length(vWorldPos - cameraPosition);
+    float fogFactor = 1.0 - exp(-uFogDensity * depth * depth * 0.001);
+    finalColor = mix(finalColor, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+    // Top highlight - sunlight filtering through water
+    float topLight = max(0.0, vNormal.y) * 0.12;
+    finalColor += uLightColor * topLight;
+
+    gl_FragColor = vec4(finalColor, 1.0);
+  }
+`;
+
+// ─── Seabed Shader ─────────────────────────────────────────────
+const seabedVertexShader = `
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormal = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const seabedFragmentShader = `
+  uniform float uTime;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+  uniform vec3 uLightDir;
+
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 perm(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+  float noise3d(vec3 p) {
+    vec3 a = floor(p);
+    vec3 d = p - a;
+    d = d * d * (3.0 - 2.0 * d);
+    vec4 b = a.xxyy + vec4(0.0, 1.0, 0.0, 1.0);
+    vec4 k1 = perm(b.xyxy);
+    vec4 k2 = perm(k1.xyxy + b.zzww);
+    vec4 c = k2 + a.zzzz;
+    vec4 k3 = perm(c);
+    vec4 k4 = perm(c + 1.0);
+    vec4 o1 = fract(k3 * (1.0 / 41.0));
+    vec4 o2 = fract(k4 * (1.0 / 41.0));
+    vec4 o3 = o2 * d.z + o1 * (1.0 - d.z);
+    vec3 o4 = vec3(o3.x, o3.yzw * d.x + o3.xzw * (1.0 - d.x));
+    return mix(o4.x, o4.y, d.y);
+  }
+
+  float fbm(vec3 p) {
+    float f = 0.0;
+    f += 0.5 * noise3d(p); p *= 2.01;
+    f += 0.25 * noise3d(p); p *= 2.02;
+    f += 0.125 * noise3d(p); p *= 2.03;
+    f += 0.0625 * noise3d(p);
+    return f;
+  }
+
+  void main() {
+    vec3 baseColor = vec3(0.102, 0.169, 0.235); // #1A2B3C
+
+    // Animated caustics
+    vec3 cp = vWorldPos * 0.8 + vec3(uTime * 0.15, uTime * 0.1, uTime * 0.12);
+    float caustic1 = fbm(cp);
+    float caustic2 = fbm(cp * 1.3 + vec3(5.0, 3.0, 7.0));
+    float causticPattern = caustic1 * caustic2 * 3.0;
+    causticPattern = pow(max(0.0, causticPattern), 1.5) * 0.2;
+
+    // Sandy texture
+    float sandNoise = noise3d(vWorldPos * 4.0) * 0.05;
+
+    vec3 col = baseColor + sandNoise;
+    col += vec3(0.0, 0.6, 0.7) * causticPattern * max(0.0, vNormal.y);
+
+    // Directional light
+    float NdotL = max(0.0, dot(vNormal, normalize(uLightDir)));
+    col *= 0.3 + 0.7 * NdotL;
+
+    // Fog
+    float depth = length(vWorldPos - cameraPosition);
+    float fogFactor = 1.0 - exp(-uFogDensity * depth * depth * 0.001);
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// ─── Light Beam Shader ─────────────────────────────────────────
+const beamVertexShader = `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const beamFragmentShader = `
+  uniform float uTime;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+
+  void main() {
+    float radialDist = length(vUv - vec2(0.5, 0.0));
+    float beam = smoothstep(0.5, 0.0, radialDist);
+    beam *= smoothstep(0.0, 0.3, vUv.y);
+
+    float flicker = 0.9 + 0.1 * sin(uTime * 0.7 + vWorldPos.x * 3.0);
+    float dust = 0.95 + 0.05 * sin(uTime * 2.0 + vUv.y * 20.0);
+
+    vec3 col = vec3(0.0, 0.85, 1.0) * beam * flicker * dust;
+    float alpha = beam * uOpacity * 0.12 * flicker;
+
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// ─── Reef Component ────────────────────────────────────────────
+function Reef({ timeRef }) {
+  const meshRef = useRef();
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  const GRID = 100;
+  const COUNT = GRID * GRID;
+  const SPREAD = 40;
+
+  const { positions, heights, intensities, baseColors, scales } = useMemo(() => {
+    const pos = [];
+    const hts = new Float32Array(COUNT);
+    const ints = new Float32Array(COUNT);
+    const cols = new Float32Array(COUNT * 3);
+    const scs = [];
+
+    const rng = (seed) => {
+      let s = seed;
+      return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    };
+    const rand = rng(42);
+
+    for (let i = 0; i < GRID; i++) {
+      for (let j = 0; j < GRID; j++) {
+        const idx = i * GRID + j;
+        const x = (i / GRID - 0.5) * SPREAD + (rand() - 0.5) * 0.3;
+        const z = (j / GRID - 0.5) * SPREAD + (rand() - 0.5) * 0.3;
+
+        // Asymmetric distribution - taller on one side
+        const asymmetry = 0.5 + 0.5 * Math.sin((x / SPREAD) * Math.PI + 0.5);
+        const edgeFade = 1.0 - Math.pow(Math.max(Math.abs(x), Math.abs(z)) / (SPREAD * 0.5), 3.0);
+
+        // Base height from procedural noise-like function
+        const nx = x * 0.15, nz = z * 0.15;
+        const baseH = (
+          Math.sin(nx * 1.2 + nz * 0.8) * 0.5 +
+          Math.cos(nx * 0.7 - nz * 1.3) * 0.3 +
+          Math.sin(nx * 2.1 + nz * 1.7) * 0.2
+        ) * 0.5 + 0.5;
+
+        const density = Math.max(0, baseH * asymmetry * Math.max(0, edgeFade));
+
+        pos.push(new THREE.Vector3(x, 0, z));
+        hts[idx] = density * 0.5;
+        ints[idx] = density * 0.3;
+        scs[idx] = density > 0.1 ? (0.3 + density * 0.4) : 0;
+
+        // Base color variation
+        const cv = 0.3 + rand() * 0.4;
+        cols[idx * 3] = cv * 0.2;
+        cols[idx * 3 + 1] = cv * 0.8;
+        cols[idx * 3 + 2] = cv * 0.9;
+      }
+    }
+    return { positions: pos, heights: hts, intensities: ints, baseColors: cols, scales: scs };
+  }, []);
+
+  const geometry = useMemo(() => {
+    const geo = new THREE.BoxGeometry(0.35, 1, 0.35);
+    geo.setAttribute('aHeight', new THREE.InstancedBufferAttribute(heights, 1));
+    geo.setAttribute('aIntensity', new THREE.InstancedBufferAttribute(intensities, 1));
+    geo.setAttribute('aBaseColor', new THREE.InstancedBufferAttribute(baseColors, 3));
+    return geo;
+  }, [heights, intensities, baseColors]);
+
+  const material = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      vertexShader: coralVertexShader,
+      fragmentShader: coralFragmentShader,
+      uniforms: {
+        uTime: { value: 0 },
+        uGlobalBass: { value: 0 },
+        uCyanColor: { value: new THREE.Color(0x00F0FF) },
+        uCoralColor: { value: new THREE.Color(0xFF7E67) },
+        uLightDir: { value: new THREE.Vector3(0.3, 1.0, 0.2).normalize() },
+        uLightColor: { value: new THREE.Color(0.4, 0.7, 0.8) },
+        uFogColor: { value: new THREE.Color(0x051018) },
+        uFogDensity: { value: 2.5 },
+      },
+      side: THREE.FrontSide,
+    });
+  }, []);
+
+  // Smooth height targets for lerping
+  const targetHeights = useMemo(() => new Float32Array(COUNT), []);
+  const currentHeights = useMemo(() => new Float32Array(COUNT), []);
+  const currentIntensities = useMemo(() => new Float32Array(COUNT), []);
+
+  useFrame((state) => {
+    if (!meshRef.current) return;
+    const t = state.clock.elapsedTime;
+    const bass = audio.getBass();
+    const amp = audio.getAmplitude();
+
+    material.uniforms.uTime.value = t;
+    material.uniforms.uGlobalBass.value = bass;
+
+    const heightAttr = geometry.getAttribute('aHeight');
+    const intensityAttr = geometry.getAttribute('aIntensity');
+
+    for (let i = 0; i < COUNT; i++) {
+      const px = positions[i].x;
+      const pz = positions[i].z;
+      const dist = Math.sqrt(px * px + pz * pz) / (SPREAD * 0.5);
+
+      // Audio influence varies by distance from center
+      const audioInfluence = Math.max(0, 1.0 - dist * 0.8);
+
+      // Height driven by bass + procedural base
+      const targetH = scales[i] * (0.5 + bass * audioInfluence * 5.0 +
+        Math.sin(t * 0.5 + px * 0.3 + pz * 0.2) * 0.3 * audioInfluence);
+
+      // Smooth lerp
+      currentHeights[i] += (targetH - currentHeights[i]) * 0.04;
+      const h = Math.max(0.05, currentHeights[i]);
+
+      // Intensity for color
+      const targetInt = Math.min(1.0, bass * audioInfluence * 1.5 + amp * 0.3);
+      currentIntensities[i] += (targetInt - currentIntensities[i]) * 0.05;
+
+      heightAttr.array[i] = currentIntensities[i];
+      intensityAttr.array[i] = currentIntensities[i];
+
+      dummy.position.set(px, h * 0.5, pz);
+      dummy.scale.set(
+        scales[i] > 0 ? 1.0 : 0.0,
+        h,
+        scales[i] > 0 ? 1.0 : 0.0
+      );
+      dummy.updateMatrix();
+      meshRef.current.setMatrixAt(i, dummy.matrix);
+    }
+
+    heightAttr.needsUpdate = true;
+    intensityAttr.needsUpdate = true;
+    meshRef.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return React.createElement('instancedMesh', {
+    ref: meshRef,
+    args: [geometry, material, COUNT],
+    castShadow: true,
+    receiveShadow: true,
+    frustumCulled: false,
+  });
+}
+
+// ─── Seabed ────────────────────────────────────────────────────
+function Seabed() {
+  const material = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      vertexShader: seabedVertexShader,
+      fragmentShader: seabedFragmentShader,
+      uniforms: {
+        uTime: { value: 0 },
+        uFogColor: { value: new THREE.Color(0x051018) },
+        uFogDensity: { value: 2.5 },
+        uLightDir: { value: new THREE.Vector3(0.3, 1.0, 0.2).normalize() },
+      },
+    });
+  }, []);
+
+  useFrame((state) => {
+    material.uniforms.uTime.value = state.clock.elapsedTime;
+  });
+
+  return React.createElement('mesh', {
+    rotation: [-Math.PI / 2, 0, 0],
+    position: [0, -0.1, 0],
+    receiveShadow: true,
+  },
+    React.createElement('planeGeometry', { args: [60, 60, 64, 64] }),
+    material
+  );
+}
+
+// ─── Volumetric Light Beams ────────────────────────────────────
+function LightBeams() {
+  const groupRef = useRef();
+  const materials = useMemo(() => {
+    return Array.from({ length: 5 }, (_, i) =>
+      new THREE.ShaderMaterial({
+        vertexShader: beamVertexShader,
+        fragmentShader: beamFragmentShader,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+  }, []);
+
+  const beams = useMemo(() => [
+    { x: -5, z: -3, rot: 0.1, scale: [4, 25, 4] },
+    { x: 3, z: 5, rot: -0.15, scale: [5, 28, 5] },
+    { x: -2, z: 8, rot: 0.05, scale: [3, 22, 3] },
+    { x: 8, z: -6, rot: -0.08, scale: [4.5, 26, 4.5] },
+    { x: -8, z: 2, rot: 0.12, scale: [3.5, 24, 3.5] },
+  ], []);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    const fadeIn = Math.min(1.0, t / 4.0); // Fade in over 4 seconds
+
+    materials.forEach((mat, i) => {
+      mat.uniforms.uTime.value = t;
+      mat.uniforms.uOpacity.value = fadeIn * (0.6 + 0.4 * Math.sin(t * 0.3 + i * 1.5));
+    });
+  });
+
+  return React.createElement('group', { ref: groupRef },
+    ...beams.map((beam, i) =>
+      React.createElement('mesh', {
+        key: i,
+        position: [beam.x, 12, beam.z],
+        rotation: [0, 0, beam.rot],
+        scale: beam.scale,
+      },
+        React.createElement('coneGeometry', { args: [1, 1, 8, 1, true] }),
+        materials[i]
+      )
+    )
+  );
+}
+
+// ─── Floating Particles ────────────────────────────────────────
+function Particles() {
+  const pointsRef = useRef();
+  const count = 500;
+
+  const { positions, velocities } = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 50;
+      pos[i * 3 + 1] = Math.random() * 20;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 50;
+      vel[i * 3] = (Math.random() - 0.5) * 0.01;
+      vel[i * 3 + 1] = Math.random() * 0.005 + 0.002;
+      vel[i * 3 + 2] = (Math.random() - 0.5) * 0.01;
+    }
+    return { positions: pos, velocities: vel };
+  }, []);
+
+  const geo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return g;
+  }, [positions]);
+
+  useFrame(() => {
+    if (!pointsRef.current) return;
+    const pos = pointsRef.current.geometry.attributes.position.array;
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] += velocities[i * 3] + Math.sin(Date.now() * 0.0003 + i) * 0.003;
+      pos[i * 3 + 1] += velocities[i * 3 + 1];
+      pos[i * 3 + 2] += velocities[i * 3 + 2] + Math.cos(Date.now() * 0.0002 + i) * 0.003;
+
+      if (pos[i * 3 + 1] > 20) {
+        pos[i * 3 + 1] = 0;
+        pos[i * 3] = (Math.random() - 0.5) * 50;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 50;
+      }
+    }
+    pointsRef.current.geometry.attributes.position.needsUpdate = true;
+  });
+
+  return React.createElement('points', { ref: pointsRef, geometry: geo },
+    React.createElement('pointsMaterial', {
+      size: 0.06,
+      color: 0x88ccdd,
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    })
+  );
+}
+
+// ─── Scene Setup ───────────────────────────────────────────────
+function Scene() {
+  const { scene } = useThree();
+
+  useEffect(() => {
+    scene.fog = new THREE.FogExp2(0x051018, 0.025);
+    scene.background = new THREE.Color(0x051018);
+  }, [scene]);
+
+  return React.createElement(React.Fragment, null,
+    // Lighting
+    React.createElement('ambientLight', { intensity: 0.15, color: 0x1a3a4a }),
+    React.createElement('directionalLight', {
+      position: [5, 20, 3],
+      intensity: 0.8,
+      color: 0x6ab7c7,
+      castShadow: true,
+      shadowMapSize: [1024, 1024],
+      shadowCameraFar: 50,
+    }),
+    React.createElement('pointLight', {
+      position: [0, 8, 0],
+      intensity: 0.3,
+      color: 0x00F0FF,
+      distance: 30,
+      decay: 2,
+    }),
+    React.createElement('pointLight', {
+      position: [-10, 3, -5],
+      intensity: 0.2,
+      color: 0xFF7E67,
+      distance: 20,
+      decay: 2,
+    }),
+
+    // Objects
+    React.createElement(Seabed, null),
+    React.createElement(Reef, null),
+    React.createElement(LightBeams, null),
+    React.createElement(Particles, null),
+
+    // Camera controls
+    React.createElement(OrbitControls, {
+      enableDamping: true,
+      dampingFactor: 0.03,
+      rotateSpeed: 0.4,
+      zoomSpeed: 0.6,
+      minDistance: 8,
+      maxDistance: 45,
+      maxPolarAngle: Math.PI * 0.75,
+      minPolarAngle: Math.PI * 0.15,
+      target: [0, 3, 0],
+      autoRotate: true,
+      autoRotateSpeed: 0.15,
+    })
+  );
+}
+
+// ─── HUD Update ────────────────────────────────────────────────
+function startHUDUpdates() {
+  const hudData = document.getElementById('hudData');
+  if (!hudData) return;
+
+  setInterval(() => {
+    const bass = audio.getBass();
+    const freq = Math.round(20 + bass * 180);
+    const amp = audio.getAmplitude();
+    hudData.innerHTML =
+      `<span>BASS:</span> ${freq} Hz · <span>AMP:</span> ${amp.toFixed(2)}<br>` +
+      `<span>FREQ BAND:</span> 0–200 Hz · <span>POLYPS:</span> 10000`;
+  }, 100);
+}
+
+// ─── App ───────────────────────────────────────────────────────
+function App() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const init = async () => {
+      await audio.init();
+      setReady(true);
+
+      // Hide loading overlay
+      setTimeout(() => {
+        const overlay = document.getElementById('loadingOverlay');
+        if (overlay) overlay.classList.add('fade-out');
+        const hud = document.getElementById('hud');
+        if (hud) hud.style.opacity = '1';
+        startHUDUpdates();
+      }, 500);
+    };
+    init();
+  }, []);
+
+  if (!ready) return null;
+
+  return React.createElement(Canvas, {
+    camera: {
+      position: [15, 4, 15],
+      fov: 55,
+      near: 0.5,
+      far: 100,
+    },
+    dpr: [1, 1.5],
+    gl: {
+      antialias: true,
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: 0.9,
+      outputColorSpace: THREE.SRGBColorSpace,
+    },
+    style: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+    onCreated: ({ gl }) => {
+      gl.setClearColor(0x051018);
+    }
+  },
+    React.createElement(Scene, null)
+  );
+}
+
+// ─── Mount ─────────────────────────────────────────────────────
+const root = createRoot(document.getElementById('root'));
+root.render(React.createElement(App));
+
+// Handle resize
+window.addEventListener('resize', () => {
+  const canvas = document.querySelector('canvas');
+  if (canvas) {
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+  }
+});
+</script>
+</body>
+</html>

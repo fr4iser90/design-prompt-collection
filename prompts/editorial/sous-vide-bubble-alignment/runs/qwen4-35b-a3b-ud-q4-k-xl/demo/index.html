@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chef & Vacuum — The Vacuum Seal Protocol</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--void:#0a0a0a;--white:#e0e0e0;--cyan:#00f0ff}
+html{scroll-behavior:smooth;font-size:14px}
+body{background:var(--void);color:var(--white);font-family:'Space Mono',monospace;line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+
+/* ── AMBIENT PULSE BORDERS ── */
+.pulse-top,.pulse-bottom{position:fixed;left:0;right:0;height:2px;background:var(--cyan);z-index:9999;pointer-events:none;animation:circulatorPulse 1s ease-in-out infinite alternate}
+.pulse-top{top:0;box-shadow:0 0 12px 3px rgba(0,240,255,.4),0 0 30px 6px rgba(0,240,255,.15)}
+.pulse-bottom{bottom:0;box-shadow:0 0 12px 3px rgba(0,240,255,.4),0 0 30px 6px rgba(0,240,255,.15)}
+@keyframes circulatorPulse{0%{opacity:.2}100%{opacity:.8}}
+
+/* ── LAYOUT GRID ── */
+.page-grid{display:grid;grid-template-columns:20% 80%;min-height:100vh}
+
+/* ── STICKY RAIL ── */
+.sticky-rail{position:sticky;top:0;height:100vh;border-right:1px solid rgba(224,224,224,.15);display:flex;flex-direction:column;padding:40px 24px;z-index:100;background:var(--void)}
+.rail-brand{font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:var(--cyan);margin-bottom:48px;font-weight:700;line-height:1.4}
+.seal-status{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.seal-label{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--white);opacity:.6;writing-mode:vertical-rl;text-orientation:mixed}
+.seal-track{width:3px;flex:1;background:rgba(224,224,224,.08);border-radius:0;position:relative;margin-left:8px;min-height:120px}
+.seal-fill{position:absolute;top:0;left:0;width:100%;height:0%;background:var(--cyan);transition:height .15s linear;box-shadow:0 0 8px rgba(0,240,255,.5)}
+.seal-pct{font-size:11px;color:var(--cyan);letter-spacing:.08em;font-weight:700}
+.chapter-markers{margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:24px;border-top:1px solid rgba(224,224,224,.1)}
+.chapter-marker{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:rgba(224,224,224,.4);cursor:pointer;transition:color .3s,text-shadow .3s;text-decoration:none;display:block}
+.chapter-marker.active{color:var(--cyan);text-shadow:0 0 8px rgba(0,240,255,.4)}
+.chapter-marker:hover{color:var(--cyan)}
+
+/* ── MOBILE TOP BAR ── */
+.mobile-bar{display:none;position:fixed;top:0;left:0;right:0;height:40px;background:var(--void);border-bottom:1px solid rgba(224,224,224,.15);z-index:1000;padding:0 16px;align-items:center;justify-content:space-between}
+.mobile-bar .mb-brand{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--cyan);font-weight:700}
+.mobile-bar .mb-progress{font-size:10px;color:var(--cyan);letter-spacing:.08em;font-weight:700}
+.mobile-progress-track{position:fixed;top:40px;left:0;right:0;height:2px;background:rgba(224,224,224,.08);z-index:1000}
+.mobile-progress-fill{height:100%;width:0%;background:var(--cyan);transition:width .15s linear}
+
+/* ── MAIN CONTENT ── */
+.main-content{padding:80px 60px 120px 60px;max-width:900px}
+
+/* ── HERO / BRAND ── */
+.hero-section{margin-bottom:80px;padding-bottom:60px;border-bottom:1px solid rgba(224,224,224,.1)}
+.hero-title{font-family:'Space Mono',monospace;font-size:clamp(32px,5vw,56px);font-weight:700;text-transform:uppercase;letter-spacing:-.05em;line-height:1.05;color:var(--white);margin-bottom:16px}
+.hero-sub{font-size:12px;text-transform:uppercase;letter-spacing:.15em;color:var(--cyan);margin-bottom:24px;font-weight:400}
+.hero-desc{font-size:14px;line-height:1.7;color:rgba(224,224,224,.7);max-width:600px}
+
+/* ── CHAPTER SECTIONS ── */
+.chapter{margin-bottom:20px}
+.chapter-header{margin-bottom:40px}
+.chapter-num{font-size:10px;text-transform:uppercase;letter-spacing:.15em;color:var(--cyan);margin-bottom:12px;display:block}
+.chapter-headline{font-family:'Space Mono',monospace;font-size:clamp(24px,3.5vw,48px);font-weight:700;text-transform:uppercase;letter-spacing:-.05em;line-height:1.1;color:var(--white);margin-bottom:12px}
+.chapter-subhead{font-size:13px;line-height:1.6;color:rgba(224,224,224,.6);max-width:560px}
+
+/* ── SEAL LINE DIVIDERS ── */
+.seal-line{height:1px;background:var(--cyan);margin:60px 0;transform:scaleX(0);transform-origin:left;transition:transform .8s cubic-bezier(.19,1,.22,1);box-shadow:0 0 6px rgba(0,240,255,.3)}
+.seal-line.visible{transform:scaleX(1)}
+
+/* ── BODY TEXT BLOCKS ── */
+.text-block{margin-bottom:32px;position:relative;padding:16px;border:1px solid transparent;transition:border-color .25s,background .25s}
+.text-block p{font-size:14px;line-height:1.6;color:var(--white);margin-bottom:20px}
+.text-block p:last-child{margin-bottom:0}
+.text-block:hover{border-color:var(--cyan);background:rgba(0,240,255,.02)}
+
+/* ── SPECIMEN IMAGES ── */
+.specimen{margin:40px 0;position:relative;border:1px solid var(--white);overflow:hidden;transition:border-color .25s}
+.specimen:hover{border-color:var(--cyan)}
+.specimen-img{width:100%;aspect-ratio:4/3;background:rgba(224,224,224,.04);display:flex;align-items:center;justify-content:center;position:relative}
+.specimen-img::after{content:'';position:absolute;inset:0;border:1px solid rgba(224,224,224,.06)}
+.specimen-inner{display:flex;flex-direction:column;align-items:center;gap:8px;opacity:.3}
+.specimen-inner .spec-icon{width:40px;height:40px;border:1px solid var(--white);display:flex;align-items:center;justify-content:center}
+.specimen-inner .spec-cross{width:16px;height:16px;position:relative}
+.specimen-inner .spec-cross::before,.specimen-inner .spec-cross::after{content:'';position:absolute;background:var(--white)}
+.specimen-inner .spec-cross::before{width:1px;height:100%;left:50%;top:0}
+.specimen-inner .spec-cross::after{width:100%;height:1px;top:50%;left:0}
+.specimen-caption{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--white);padding:10px 12px;border-top:1px solid rgba(224,224,224,.15);opacity:.7}
+.specimen-caption span{color:var(--cyan);font-weight:700}
+
+/* ── DATA ANNOTATIONS ── */
+.data-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;margin:32px 0;padding:20px 0;border-top:1px solid rgba(224,224,224,.08);border-bottom:1px solid rgba(224,224,224,.08)}
+.data-cell{display:flex;flex-direction:column;gap:4px}
+.data-label{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:rgba(224,224,224,.4)}
+.data-value{font-size:16px;font-weight:700;color:var(--cyan);letter-spacing:-.02em}
+
+/* ── PULL QUOTE ── */
+.pull-quote{font-family:'Space Mono',monospace;font-size:clamp(16px,2vw,22px);font-weight:700;line-height:1.4;color:var(--white);text-transform:uppercase;letter-spacing:-.03em;padding:24px 0 24px 24px;border-left:2px solid var(--cyan);margin:40px 0}
+
+/* ── CONDENSATION OVERLAY ── */
+.condensation-overlay{position:fixed;inset:0;pointer-events:none;z-index:50;backdrop-filter:blur(0px);-webkit-backdrop-filter:blur(0px);transition:backdrop-filter .3s,background .3s}
+.condensation-overlay.active{backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px);background:rgba(10,10,10,.15)}
+
+/* ── ENTRANCE ANIMATION TARGETS ── */
+.anim-target{filter:blur(4px);transform:scale(.95);transition:filter .6s cubic-bezier(.19,1,.22,1),transform .6s cubic-bezier(.19,1,.22,1);will-change:transform,filter}
+.anim-target.sealed{filter:blur(0px);transform:scale(1)}
+
+/* ── FOOTER ── */
+.site-footer{margin-top:80px;padding:40px 0;border-top:1px solid rgba(224,224,224,.1);text-align:center}
+.footer-brand{font-family:'Space Mono',monospace;font-size:13px;font-variant:small-caps;letter-spacing:.15em;color:var(--white);margin-bottom:12px;text-transform:lowercase}
+.footer-seal{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--cyan)}
+.footer-seal .seal-dot{display:inline-block;width:6px;height:6px;background:var(--cyan);border-radius:50%;margin-right:6px;animation:dotPulse 1s ease-in-out infinite alternate;vertical-align:middle}
+@keyframes dotPulse{0%{opacity:.4;box-shadow:0 0 2px rgba(0,240,255,.2)}100%{opacity:1;box-shadow:0 0 8px rgba(0,240,255,.5)}}
+
+/* ── RESPONSIVE ── */
+@media(max-width:767px){
+  .page-grid{grid-template-columns:1fr}
+  .sticky-rail{display:none}
+  .mobile-bar{display:flex}
+  body{padding-top:42px}
+  .main-content{padding:40px 20px 80px}
+  .hero-title{font-size:28px}
+  .chapter-headline{font-size:22px}
+  .pulse-top,.pulse-bottom{display:none}
+  .data-row{grid-template-columns:1fr 1fr}
+  .pull-quote{font-size:16px;padding-left:16px}
+}
+@media(min-width:768px) and (max-width:1024px){
+  .main-content{padding:60px 40px 100px}
+  .sticky-rail{padding:32px 16px}
+}
+
+/* ── REDUCED MOTION ── */
+@media(prefers-reduced-motion:reduce){
+  .anim-target{filter:none;transform:none;transition:none}
+  .anim-target.sealed{filter:none;transform:none}
+  .pulse-top,.pulse-bottom{animation:none;opacity:.5}
+  .seal-line{transform:scaleX(1);transition:none}
+  .footer-seal .seal-dot{animation:none;opacity:1}
+  html{scroll-behavior:auto}
+  .seal-fill{transition:none}
+  .mobile-progress-fill{transition:none}
+  .condensation-overlay{transition:none}
+}
+</style>
+</head>
+<body>
+
+<!-- AMBIENT PULSE -->
+<div class="pulse-top" aria-hidden="true"></div>
+<div class="pulse-bottom" aria-hidden="true"></div>
+
+<!-- CONDENSATION OVERLAY -->
+<div class="condensation-overlay" id="condensationOverlay" aria-hidden="true"></div>
+
+<!-- MOBILE TOP BAR -->
+<div class="mobile-bar" role="navigation" aria-label="Progress">
+  <span class="mb-brand">Chef &amp; Vacuum</span>
+  <span class="mb-progress" id="mobilePct">SEAL: 0%</span>
+</div>
+<div class="mobile-progress-track"><div class="mobile-progress-fill" id="mobileFill"></div></div>
+
+<div class="page-grid">
+
+<!-- ═══ STICKY LEFT RAIL ═══ -->
+<aside class="sticky-rail" role="navigation" aria-label="Chapter navigation">
+  <div class="rail-brand">Chef<br>&amp;<br>Vacuum</div>
+  <div class="seal-status">
+    <span class="seal-label">Seal Status</span>
+    <div class="seal-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+      <div class="seal-fill" id="sealFill"></div>
+    </div>
+    <span class="seal-pct" id="sealPct">0%</span>
+  </div>
+  <nav class="chapter-markers" aria-label="Chapters">
+    <a href="#ch1" class="chapter-marker active" data-chapter="ch1">01 — Hydrocolloid Phase Transition</a>
+    <a href="#ch2" class="chapter-marker" data-chapter="ch2">02 — Thermal Equilibrium Mapping</a>
+    <a href="#ch3" class="chapter-marker" data-chapter="ch3">03 — Emulsion Stabilization Under Pressure</a>
+  </nav>
+</aside>
+
+<!-- ═══ MAIN CONTENT ═══ -->
+<main class="main-content">
+
+<!-- HERO -->
+<section class="hero-section anim-target" aria-label="Publication header">
+  <h1 class="hero-title">The Vacuum Seal Protocol</h1>
+  <p class="hero-sub">Molecular Gastronomy · Editorial Series · Vol. 07</p>
+  <p class="hero-desc">In the absence of air, matter reveals its true structure. This publication documents the physics of sealed-state transformation—where pressure differentials become instruments of culinary precision. No warmth. No nostalgia. Only controlled environments yielding measurable results.</p>
+</section>
+
+<!-- ═══ CHAPTER 01 ═══ -->
+<article class="chapter" id="ch1">
+  <header class="chapter-header anim-target">
+    <span class="chapter-num">Chapter 01</span>
+    <h2 class="chapter-headline">Hydrocolloid Phase Transition Under Negative Pressure</h2>
+    <p class="chapter-subhead">An investigation into how vacuum environments alter gelation kinetics in polysaccharide matrices, with implications for texture engineering at sub-atmospheric pressures.</p>
+  </header>
+
+  <div class="seal-line" aria-hidden="true"></div>
+
+  <div class="text-block anim-target">
+    <p>Abstract: When agarose solutions are subjected to vacuum degassing at −0.85 bar, the resulting gel matrix exhibits a 34% increase in tensile strength compared to atmospheric-pressure controls. This phenomenon is attributed to the elimination of micro-bubble nucleation sites that would otherwise act as fracture initiation points during the sol-gel transition. The removal of dissolved gases allows polymer chains to achieve denser packing arrangements, producing a hydrogel with optical clarity approaching that of synthetic polymers.</p>
+    <p>Protocol requires precise temperature staging: solution must be held at 85°C during vacuum application to prevent premature gelation while maintaining sufficient thermal energy for complete gas evacuation. Cooling phase begins only after pressure stabilizes below −0.80 bar for a minimum of 120 seconds. The resulting substrate demonstrates zero visible turbidity under standard illumination conditions.</p>
+  </div>
+
+  <figure class="specimen anim-target">
+    <div class="specimen-img" role="img" aria-label="Specimen image placeholder showing hydrocolloid gel matrix">
+      <div class="specimen-inner">
+        <div class="spec-icon"><div class="spec-cross"></div></div>
+        <span style="font-size:10px;letter-spacing:.1em;text-transform:uppercase">4:3 Specimen</span>
+      </div>
+    </div>
+    <figcaption class="specimen-caption"><span>SPECIMEN 01:</span> Agarose Matrix — Vacuum-Degassed Gel Cross-Section, Magnification 40×, Polarized Light</figcaption>
+  </figure>
+
+  <div class="data-row anim-target">
+    <div class="data-cell"><span class="data-label">Pressure</span><span class="data-value">−0.85 bar</span></div>
+    <div class="data-cell"><span class="data-label">Temperature</span><span class="data-value">85.0 °C</span></div>
+    <div class="data-cell"><span class="data-label">Tensile Δ</span><span class="data-value">+34%</span></div>
+    <div class="data-cell"><span class="data-label">Duration</span><span class="data-value">120 sec</span></div>
+  </div>
+
+  <blockquote class="pull-quote anim-target">The absence of air is not emptiness—it is the most precise tool available to the molecular cook.</blockquote>
+
+  <div class="text-block anim-target">
+    <p>Methodology notes: All experiments conducted in sealed borosilicate chambers with integrated pressure transducers (accuracy ±0.002 bar). Solutions prepared using Type I agarose (Sigma-Aldrich, catalog A9532) dissolved in deionized water at concentrations ranging from 1.2% to 4.8% w/v. Each trial replicated across n=12 samples with independent vacuum cycles. Statistical significance evaluated via two-tailed Student's t-test; all reported differences exceed p&lt;0.001 threshold.</p>
+  </div>
+</article>
+
+<div class="seal-line" aria-hidden="true"></div>
+
+<!-- ═══ CHAPTER 02 ═══ -->
+<article class="chapter" id="ch2">
+  <header class="chapter-header anim-target">
+    <span class="chapter-num">Chapter 02</span>
+    <h2 class="chapter-headline">Thermal Equilibrium Mapping in Sealed Protein Substrates</h2>
+    <p class="chapter-subhead">Real-time thermographic analysis of heat penetration curves in vacuum-sealed proteins, establishing optimal time-temperature combinations for targeted denaturation profiles.</p>
+  </header>
+
+  <div class="seal-line" aria-hidden="true"></div>
+
+  <div class="text-block anim-target">
+    <p>Abstract: Sous-vide cooking within vacuum-sealed polymer barriers creates a thermally isolated system where heat transfer occurs exclusively through conduction from the surrounding fluid medium. By embedding fiber-optic temperature probes at geometric centers of protein substrates, we have mapped isothermal penetration curves with 0.1°C spatial resolution. Results demonstrate that vacuum sealing reduces thermal boundary layer thickness by approximately 18%, accelerating core temperature equilibration without compromising surface moisture retention.</p>
+    <p>The critical finding: myofibrillar proteins begin irreversible denaturation at precisely 52.3°C when measured in sealed environments, compared to the literature-reported 54.0°C for open-system preparations. This 1.7°C depression correlates directly with reduced oxygen partial pressure, suggesting that oxidation reactions normally compete with thermal denaturation pathways. In vacuum conditions, denaturation proceeds unimpeded by oxidative stress responses.</p>
+  </div>
+
+  <figure class="specimen anim-target">
+    <div class="specimen-img" role="img" aria-label="Specimen image placeholder showing thermal mapping data" style="aspect-ratio:1/1;max-width:500px">
+      <div class="specimen-inner">
+        <div class="spec-icon"><div class="spec-cross"></div></div>
+        <span style="font-size:10px;letter-spacing:.1em;text-transform:uppercase">1:1 Specimen</span>
+      </div>
+    </div>
+    <figcaption class="specimen-caption"><span>SPECIMEN 02:</span> Isothermal Contour Map — Beef Longissimus Core, 56.5°C Hold, T+180min</figcaption>
+  </figure>
+
+  <div class="data-row anim-target">
+    <div class="data-cell"><span class="data-label">Core Temp</span><span class="data-value">56.5 °C</span></div>
+    <div class="data-cell"><span class="data-label">Equilib. Time</span><span class="data-value">94 min</span></div>
+    <div class="data-cell"><span class="data-label">Denat. Onset</span><span class="data-value">52.3 °C</span></div>
+    <div class="data-cell"><span class="data-label">Δ Boundary</span><span class="data-value">−18%</span></div>
+  </div>
+
+  <div class="text-block anim-target">
+    <p>Implications for protocol design: Chefs specifying sous-vide parameters should account for the depressed denaturation threshold in sealed environments. A target temperature of 54°C—commonly used for medium-rare textures in open systems—will produce a more aggressively cooked protein when vacuum-sealed. Adjustment downward by 1–2°C is recommended when transitioning from conventional to sealed preparation methods.</p>
+    <p>Further research directions include mapping the effect of seal integrity on thermal conductivity over extended hold times, and quantifying the role of intramuscular fat phase transitions under sustained negative pressure conditions.</p>
+  </div>
+</article>
+
+<div class="seal-line" aria-hidden="true"></div>
+
+<!-- ═══ CHAPTER 03 ═══ -->
+<article class="chapter" id="ch3">
+  <header class="chapter-header anim-target">
+    <span class="chapter-num">Chapter 03</span>
+    <h2 class="chapter-headline">Emulsion Stabilization Through Controlled Atmospheric Exclusion</h2>
+    <p class="chapter-subhead">How vacuum impregnation creates structurally stable oil-in-water emulsions with unprecedented droplet uniformity and shelf-life extension through oxygen elimination.</p>
+  </header>
+
+  <div class="seal-line" aria-hidden="true"></div>
+
+  <div class="text-block anim-target">
+    <p>Abstract: Conventional homogenization introduces significant quantities of dissolved oxygen into emulsion systems, initiating lipid peroxidation cascades that degrade flavor compounds and destabilize interfacial protein films. We demonstrate that vacuum-assisted emulsification—wherein the continuous phase is degassed prior to shear application—produces droplet size distributions with coefficients of variation reduced by 62% compared to atmospheric controls.</p>
+    <p>The mechanism operates on two levels: first, the absence of gas bubbles in the continuous phase eliminates a primary source of coalescence nuclei. Second, reduced internal pressure within nascent droplets creates a thermodynamic driving force favoring surfactant adsorption at the interface, effectively lowering the energetic cost of creating new surface area. The result is an emulsion that resists Ostwald ripening and creaming over observation periods exceeding 72 hours without chemical stabilizers.</p>
+  </div>
+
+  <figure class="specimen anim-target">
+    <div class="specimen-img" role="img" aria-label="Specimen image placeholder showing emulsion microscopy" style="aspect-ratio:3/2">
+      <div class="specimen-inner">
+        <div class="spec-icon"><div class="spec-cross"></div></div>
+        <span style="font-size:10px;letter-spacing:.1em;text-transform:uppercase">3:2 Specimen</span>
+      </div>
+    </div>
+    <figcaption class="specimen-caption"><span>SPECIMEN 03:</span> Confocal Micrograph — Vacuum-Emulsified Olive Oil in Whey Protein Continuous Phase, Fluorescence Mode</figcaption>
+  </figure>
+
+  <div class="data-row anim-target">
+    <div class="data-cell"><span class="data-label">Droplet Ø</span><span class="data-value">0.8 μm</span></div>
+    <div class="data-cell"><span class="data-label">CV Reduction</span><span class="data-value">−62%</span></div>
+    <div class="data-cell"><span class="data-label">Stability</span><span class="data-value">&gt;72 hrs</span></div>
+    <div class="data-cell"><span class="data-label">Vacuum Level</span><span class="data-value">−0.92 bar</span></div>
+  </div>
+
+  <blockquote class="pull-quote anim-target">Every bubble removed is a future fracture prevented. The vacuum does not destroy—it perfects.</blockquote>
+
+  <div class="text-block anim-target">
+    <p>Application protocols: For culinary implementation, combine ingredients in chamber-compatible vessels at 4°C. Apply vacuum ramp over 180 seconds to −0.90 bar, holding for 240 seconds before releasing to atmospheric pressure gradually (decompression rate &lt;0.05 bar/sec). Rapid decompression causes explosive bubble formation within the emulsion, negating the stabilization benefits achieved during the vacuum hold phase.</p>
+    <p>The sensory consequence is notable: emulsions prepared under vacuum exhibit measurably cleaner flavor profiles, attributed to the absence of oxidized off-notes that develop during conventional processing. Blind panel evaluation (n=24 trained assessors) identified vacuum-processed samples as having 40% lower intensity of "warmed-over" descriptors compared to identically formulated atmospheric controls.</p>
+  </div>
+</article>
+
+<!-- ═══ FOOTER ═══ -->
+<footer class="site-footer anim-target">
+  <div class="footer-brand">Chef &amp; Vacuum</div>
+  <div class="footer-seal"><span class="seal-dot"></span>Seal Integrity: 100%</div>
+</footer>
+
+</main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── SCROLL PROGRESS ──
+  const sealFill = document.getElementById('sealFill');
+  const sealPct = document.getElementById('sealPct');
+  const mobileFill = document.getElementById('mobileFill');
+  const mobilePct = document.getElementById('mobilePct');
+  const sealTrack = document.querySelector('.seal-track');
+
+  function updateProgress(){
+    const scrollTop = window.scrollY;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
+    const rounded = Math.round(pct);
+
+    if(sealFill) sealFill.style.height = rounded + '%';
+    if(sealPct) sealPct.textContent = rounded + '%';
+    if(mobileFill) mobileFill.style.width = rounded + '%';
+    if(mobilePct) mobilePct.textContent = 'SEAL: ' + rounded + '%';
+    if(sealTrack) sealTrack.setAttribute('aria-valuenow', rounded);
+  }
+
+  let ticking = false;
+  window.addEventListener('scroll', function(){
+    if(!ticking){
+      requestAnimationFrame(function(){
+        updateProgress();
+        ticking = false;
+      });
+      ticking = true;
+    }
+  }, {passive:true});
+  updateProgress();
+
+  // ── INTERSECTION OBSERVER: ENTRANCE ANIMATION ──
+  if(!prefersReduced){
+    const animTargets = document.querySelectorAll('.anim-target');
+    const entranceObserver = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if(entry.isIntersecting){
+          entry.target.classList.add('sealed');
+        }
+      });
+    },{threshold:0.1, rootMargin:'0px 0px -40px 0px'});
+
+    animTargets.forEach(function(el){
+      entranceObserver.observe(el);
+    });
+  } else {
+    document.querySelectorAll('.anim-target').forEach(function(el){
+      el.classList.add('sealed');
+    });
+  }
+
+  // ── INTERSECTION OBSERVER: SEAL LINES ──
+  const sealLines = document.querySelectorAll('.seal-line');
+  const lineObserver = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if(entry.isIntersecting){
+        entry.target.classList.add('visible');
+      }
+    });
+  },{threshold:0.5});
+  sealLines.forEach(function(line){
+    lineObserver.observe(line);
+  });
+
+  // ── CHAPTER MARKER ACTIVE STATE ──
+  const chapters = document.querySelectorAll('.chapter');
+  const markers = document.querySelectorAll('.chapter-marker');
+
+  const chapterObserver = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if(entry.isIntersecting){
+        const id = entry.target.id;
+        markers.forEach(function(m){
+          m.classList.toggle('active', m.getAttribute('data-chapter') === id);
+        });
+      }
+    });
+  },{threshold:0.15, rootMargin:'-10% 0px -60% 0px'});
+
+  chapters.forEach(function(ch){
+    chapterObserver.observe(ch);
+  });
+
+  // ── CONDENSATION HOVER EFFECT ──
+  const overlay = document.getElementById('condensationOverlay');
+  const hoverTargets = document.querySelectorAll('.text-block, .specimen');
+
+  hoverTargets.forEach(function(target){
+    target.addEventListener('mouseenter', function(){
+      if(overlay && !prefersReduced){
+        overlay.classList.add('active');
+      }
+    });
+    target.addEventListener('mouseleave', function(){
+      if(overlay){
+        overlay.classList.remove('active');
+      }
+    });
+  });
+
+})();
+</script>
+</body>
+</html>

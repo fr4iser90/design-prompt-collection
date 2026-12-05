@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Obsidian Shear & Chill</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Fira+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#050505}
+canvas{display:block;width:100vw;height:100vh}
+#ui{position:fixed;bottom:28px;left:28px;z-index:10;text-shadow:0 0 10px rgba(0,0,0,.9),0 0 20px rgba(0,0,0,.7);user-select:none}
+#label{font-family:'Oswald',sans-serif;font-weight:700;font-size:13px;color:#ccc;letter-spacing:4px;margin-bottom:8px;text-transform:uppercase}
+.row{display:flex;align-items:center;gap:14px}
+#val{font-family:'Fira Mono',monospace;font-size:15px;color:#ff4500;min-width:80px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:200px;height:3px;background:#2b2b2b;border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;border-radius:50%;background:#ff4500;cursor:pointer;box-shadow:0 0 8px #ff4500,0 0 20px rgba(255,69,0,.4)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#ff4500;border:none;cursor:pointer;box-shadow:0 0 8px #ff4500}
+@media(max-width:600px){#ui{bottom:16px;left:16px}input[type=range]{width:140px}#label{font-size:11px;letter-spacing:3px}}
+@media(prefers-reduced-motion){#ui{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div id="label">TENSILE STRESS</div>
+  <div class="row">
+    <input type="range" id="slider" min="0" max="100" value="10" step="1">
+    <span id="val">010 MPa</span>
+  </div>
+</div>
+<script>
+const VERT=`#version 300 es
+in vec2 aP;
+void main(){gl_Position=vec4(aP,0,1);}`;
+
+const FRAG=`#version 300 es
+precision highp float;
+uniform vec2 uR;
+uniform float uSt,uM,t;
+out vec4 O;
+
+#define MAX_S 80
+#define MAX_D 40.0
+#define PI 3.14159265
+
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+
+float h31(vec3 p){
+  p=fract(p*.1031);
+  p+=dot(p,p.zyx+31.32);
+  return fract((p.x+p.y)*p.z);
+}
+
+vec3 h33(vec3 p){
+  vec3 q=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));
+  return fract(sin(q)*43758.5453);
+}
+
+vec2 voro(vec3 p){
+  vec3 ip=floor(p),fp=fract(p);
+  float d1=8.0,d2=8.0;
+  for(int x=-1;x<=1;x++)
+  for(int y=-1;y<=1;y++)
+  for(int z=-1;z<=1;z++){
+    vec3 g=float(vec3(x,y,z));
+    vec3 o=h33(ip+g);
+    vec3 r=g+o-fp;
+    float d=dot(r,r);
+    if(d<d1){d2=d1;d1=d;}
+    else if(d<d2)d2=d;
+  }
+  return vec2(sqrt(d1),sqrt(d2)-sqrt(d1));
+}
+
+float sdBox(vec3 p,vec3 b){
+  vec3 q=abs(p)-b;
+  return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);
+}
+
+float shardSDF(vec3 p){
+  vec3 q=p;
+  q.xy*=rot(.3);q.xz*=rot(.2);q.yz*=rot(-.15);
+  float d=sdBox(q,vec3(.55,1.4,.45));
+  q=p;q.xy*=rot(-.5);q.yz*=rot(.7);
+  d=max(d,sdBox(q,vec3(.9,.35,.6)));
+  q=p;q.xy*=rot(1.1);q.xz*=rot(-.4);q.yz*=rot(.3);
+  d=max(d,sdBox(q,vec3(.35,.7,1.0)));
+  q=p;q.xy*=rot(.8);q.xz*=rot(.6);
+  d=max(d,sdBox(q,vec3(.7,.5,.3)));
+  q=p;q.xy*=rot(-.3);q.xz*=rot(1.2);q.yz*=rot(-.6);
+  d=max(d,sdBox(q,vec3(.4,.9,.55)));
+  q=p;q.xy*=rot(2.0);q.yz*=rot(1.5);
+  d=max(d,sdBox(q,vec3(.6,.4,.7)));
+  float n=noise(p*3.5)*.06+noise(p*7.0)*.03+noise(p*14.0)*.015;
+  d+=n;
+  return d;
+}
+
+float noise(vec3 p){
+  vec3 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  float a=h31(i),b=h31(i+vec3(1,0,0)),c=h31(i+vec3(0,1,0)),d=h31(i+vec3(1,1,0));
+  float e=h31(i+vec3(0,0,1)),g=h31(i+vec3(1,0,1)),hh=h31(i+vec3(0,1,1)),k=h31(i+vec3(1,1,1));
+  return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y),mix(mix(e,g,f.x),mix(hh,k,f.x),f.y),f.z);
+}
+
+float fbm(vec3 p){
+  float v=0.,a=.5;
+  for(int i=0;i<4;i++){v+=a*noise(p);p*=2.;a*=.5;}
+  return v;
+}
+
+vec3 getNormal(vec3 p){
+  vec2 e=vec2(.001,0);
+  return normalize(vec3(shardSDF(p+e.xyy)-shardSDF(p-e.xyy),
+                        shardSDF(p+e.yxy)-shardSDF(p-e.yxy),
+                        shardSDF(p+e.yyx)-shardSDF(p-e.yyx)));
+}
+
+float ambientOcc(vec3 p,vec3 n){
+  float occ=0.,sc=1.;
+  for(float i=1.;i<=5.;i++){
+    float dd=i*.08;
+    float sd=shardSDF(p+n*dd);
+    occ+=(dd-sd)*sc;
+    sc*=.7;
+  }
+  return clamp(1.-occ*1.5,0.,1.);
+}
+
+float crackPattern(vec3 p,float stress){
+  vec2 v=voro(p*2.5+vec3(.5));
+  float edgeDist=v.y;
+  float thresh=mix(.35,.04,stress);
+  float width=mix(.005,.12,stress);
+  float crack=smoothstep(thresh+width,thresh,edgeDist);
+  return crack;
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*uR)/uR.y;
+
+  // camera zoom with stress
+  float camZ=mix(5.0,3.5,uSt);
+  vec3 ro=vec3(0,0,camZ);
+  vec3 rd=normalize(vec3(uv,-1.5));
+
+  // bounding sphere check
+  float bR=2.2;
+  float a=dot(rd,rd);
+  float bb=2.*dot(ro,rd);
+  float cc=dot(ro,ro)-bR*bR;
+  float disc=bb*bb-4.*a*cc;
+
+  vec3 col=vec3(.02,.02,.02);
+
+  // background heat haze
+  float haze=fbm(vec3(uv*2.,t*.08))*.015;
+  col+=vec3(haze*.4,haze*.15,0.);
+
+  if(disc>0.){
+    float tNear=(-bb-sqrt(disc))/(2.*a);
+    float tFar=(-bb+sqrt(disc))/(2.*a);
+    tNear=max(tNear,0.);
+
+    float tt=tNear;
+    bool hit=false;
+    float glowAccum=0.;
+
+    for(int i=0;i<MAX_S;i++){
+      vec3 pos=ro+rd*tt;
+      float d=shardSDF(pos);
+
+      // accumulate glow near surface during cracks
+      if(uSt>.05&&d<.3){
+        float cg=crackPattern(pos,uSt);
+        float pulse=.7+.3*sin(t*PI);
+        glowAccum+=cg*pulse*.008/(1.+d*d*8.);
+      }
+
+      if(d<.001){hit=true;break;}
+      if(tt>tFar)break;
+      tt+=d*.85;
+    }
+
+    if(hit){
+      vec3 pos=ro+rd*tt;
+      vec3 n=getNormal(pos);
+      vec3 lightDir=normalize(vec3(-1,1,.5));
+
+      // Fresnel (Schlick)
+      float fresnel=pow(1.-max(dot(n,-rd),0.),5.);
+      fresnel=mix(.04,1.,fresnel);
+
+      // specular highlight
+      vec3 h=normalize(lightDir-rd);
+      float spec=pow(max(dot(n,h),0.),256.)*2.;
+
+      // diffuse
+      float diff=max(dot(n,lightDir),0.)*.08;
+
+      // AO
+      float ao=ambientOcc(pos,n);
+
+      // base obsidian color
+      col=vec3(.02,.02,.02)*(diff+spec)+vec3(fresnel*.15)*ao;
+      col*=ao;
+
+      // environment reflection hint
+      vec3 ref=reflect(rd,n);
+      float envRef=pow(max(ref.y*.5+.5,0.),8.)*.06;
+      col+=vec3(envRef)*ao;
+
+      // cracks
+      if(uSt>.02){
+        float crack=crackPattern(pos,uSt);
+        if(crack>.01){
+          float depth=smoothstep(.0,.15,crack);
+          float pulse=.7+.3*sin(t*PI);
+
+          // cooling gradient: edges dark grey, center molten orange
+          vec3 coolEdge=vec3(.169);
+          vec3 molten=vec3(1.,.271,0.);
+          vec3 crackCol=mix(coolEdge,molten,depth);
+          crackCol*=pulse;
+
+          col=mix(col,crackCol,crack);
+          glowAccum+=crack*pulse*.15;
+        }
+      }
+
+      // melt effect
+      if(uM>.01){
+        float meltNoise=fbm(pos*4.+t*.5);
+        vec3 meltCol=mix(vec3(.02),moltenColor(),uM*meltNoise);
+        col=mix(col,meltCol,uM*.8);
+        glowAccum+=uM*meltNoise*.1;
+      }
+
+      // glow accumulation
+      col+=vec3(1.,.271,0.)*glowAccum;
+    }
+  }
+
+  // tone mapping
+  col=col/(1.+col);
+  col=pow(col,vec3(.9));
+
+  O=vec4(col,1);
+}
+
+vec3 moltenColor(){return vec3(1.,.271,0.);}
+`;
+
+// Fix: need to declare moltenColor before use or inline it
+// Let me rewrite the fragment shader properly
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+uniform vec2 uR;
+uniform float uSt, uM, t;
+out vec4 O;
+
+#define MAX_S 80
+#define PI 3.14159265
+
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+
+float hash31(vec3 p){
+  p=fract(p*.1031);
+  p+=dot(p,p.zyx+31.32);
+  return fract((p.x+p.y)*p.z);
+}
+
+vec3 hash33(vec3 p){
+  vec3 q=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));
+  return fract(sin(q)*43758.5453);
+}
+
+vec2 voronoi(vec3 p){
+  vec3 ip=floor(p), fp=fract(p);
+  float d1=8.0, d2=8.0;
+  for(int x=-1;x<=1;x++)
+  for(int y=-1;y<=1;y++)
+  for(int z=-1;z<=1;z++){
+    vec3 g=float(vec3(x,y,z));
+    vec3 o=hash33(ip+g);
+    vec3 r=g+o-fp;
+    float d=dot(r,r);
+    if(d<d1){d2=d1;d1=d;}
+    else if(d<d2)d2=d;
+  }
+  return vec2(sqrt(d1),sqrt(d2)-sqrt(d1));
+}
+
+float sdBox(vec3 p, vec3 b){
+  vec3 q=abs(p)-b;
+  return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);
+}
+
+float noiseFn(vec3 p){
+  vec3 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  float a=hash31(i), b=hash31(i+vec3(1,0,0)),
+        c=hash31(i+vec3(0,1,0)), d=hash31(i+vec3(1,1,0)),
+        e=hash31(i+vec3(0,0,1)), g=hash31(i+vec3(1,0,1)),
+        hh=hash31(i+vec3(0,1,1)), k=hash31(i+vec3(1,1,1));
+  return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y),
+             mix(mix(e,g,f.x),mix(hh,k,f.x),f.y),f.z);
+}
+
+float fbm(vec3 p){
+  float v=0., a=.5;
+  for(int i=0;i<4;i++){v+=a*noiseFn(p);p*=2.;a*=.5;}
+  return v;
+}
+
+float shardSDF(vec3 p){
+  vec3 q;
+  float d;
+
+  q=p; q.xy*=rot(.3); q.xz*=rot(.2); q.yz*=rot(-.15);
+  d=sdBox(q,vec3(.55,1.4,.45));
+
+  q=p; q.xy*=rot(-.5); q.yz*=rot(.7);
+  d=max(d,sdBox(q,vec3(.9,.35,.6)));
+
+  q=p; q.xy*=rot(1.1); q.xz*=rot(-.4); q.yz*=rot(.3);
+  d=max(d,sdBox(q,vec3(.35,.7,1.0)));
+
+  q=p; q.xy*=rot(.8); q.xz*=rot(.6);
+  d=max(d,sdBox(q,vec3(.7,.5,.3)));
+
+  q=p; q.xy*=rot(-.3); q.xz*=rot(1.2); q.yz*=rot(-.6);
+  d=max(d,sdBox(q,vec3(.4,.9,.55)));
+
+  q=p; q.xy*=rot(2.0); q.yz*=rot(1.5);
+  d=max(d,sdBox(q,vec3(.6,.4,.7)));
+
+  // Add noise displacement for jaggedness
+  float n = noiseFn(p*3.5)*.07 + noiseFn(p*7.0)*.035 + noiseFn(p*14.0)*.018;
+  d += n;
+
+  return d;
+}
+
+vec3 calcNormal(vec3 p){
+  vec2 e=vec2(.001,0);
+  return normalize(vec3(
+    shardSDF(p+e.xyy)-shardSDF(p-e.xyy),
+    shardSDF(p+e.yxy)-shardSDF(p-e.yxy),
+    shardSDF(p+e.yyx)-shardSDF(p-e.yyx)
+  ));
+}
+
+float ambientOcc(vec3 p, vec3 n){
+  float occ=0., sc=1.;
+  for(float i=1.;i<=5.;i++){
+    float dd=i*.1;
+    float sd=shardSDF(p+n*dd);
+    occ+=(dd-sd)*sc;
+    sc*=.65;
+  }
+  return clamp(1.-occ*1.8,0.,1.);
+}
+
+float crackPattern(vec3 p, float stress){
+  vec2 v = voronoi(p*2.5+vec3(.5));
+  float edgeDist = v.y;
+  float thresh = mix(.4, .04, stress);
+  float width = mix(.005, .15, stress);
+  return smoothstep(thresh+width, thresh, edgeDist);
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - .5*uR) / uR.y;
+
+  // Camera zoom with stress
+  float camZ = mix(5.0, 3.5, uSt);
+  vec3 ro = vec3(0., 0., camZ);
+  vec3 rd = normalize(vec3(uv, -1.5));
+
+  vec3 col = vec3(.02, .02, .02);
+
+  // Background heat haze
+  float haze = fbm(vec3(uv*2., t*.08))*.012;
+  col += vec3(haze*.5, haze*.15, 0.);
+
+  // Bounding sphere
+  float bR = 2.5;
+  float b = dot(ro, rd);
+  float c = dot(ro, ro) - bR*bR;
+  float disc = b*b - c;
+
+  if(disc > 0.){
+    float sqD = sqrt(disc);
+    float tN = -b - sqD;
+    float tF = -b + sqD;
+    tN = max(tN, 0.);
+
+    float tt = tN;
+    bool hit = false;
+    float glowAccum = 0.;
+
+    for(int i=0; i<MAX_S; i++){
+      vec3 pos = ro + rd*tt;
+      float d = shardSDF(pos);
+
+      // Accumulate glow near surface
+      if(uSt > .05 && d < .35){
+        float cg = crackPattern(pos, uSt);
+        float pulse = .7 + .3*sin(t*PI);
+        glowAccum += cg * pulse * .006 / (1. + d*d*10.);
+      }
+
+      if(d < .001){ hit = true; break; }
+      if(tt > tF) break;
+      tt += d * .8;
+    }
+
+    if(hit){
+      vec3 pos = ro + rd*tt;
+      vec3 n = calcNormal(pos);
+      vec3 lightDir = normalize(vec3(-1., 1., .5));
+
+      // Fresnel
+      float fresnel = pow(1. - max(dot(n, -rd), 0.), 5.);
+      fresnel = mix(.04, 1., fresnel);
+
+      // Specular
+      vec3 halfV = normalize(lightDir - rd);
+      float spec = pow(max(dot(n, halfV), 0.), 256.) * 2.5;
+
+      // Diffuse
+      float diff = max(dot(n, lightDir), 0.) * .08;
+
+      // AO
+      float ao = ambientOcc(pos, n);
+
+      // Base obsidian
+      col = vec3(.02, .02, .02) * (diff + spec) + vec3(fresnel * .12) * ao;
+      col *= ao;
+
+      // Environment reflection
+      vec3 ref = reflect(rd, n);
+      float envRef = pow(max(ref.y*.5+.5, 0.), 10.) * .05;
+      col += vec3(envRef) * ao;
+
+      // Crack rendering
+      if(uSt > .02){
+        float crack = crackPattern(pos, uSt);
+        if(crack > .005){
+          float depth = smoothstep(.0, .15, crack);
+          float pulse = .7 + .3*sin(t*PI);
+
+          vec3 coolEdge = vec3(.169, .169, .169);
+          vec3 molten = vec3(1., .271, 0.);
+          vec3 crackCol = mix(coolEdge, molten, depth) * pulse;
+
+          col = mix(col, crackCol, crack);
+          glowAccum += crack * pulse * .2;
+        }
+      }
+
+      // Melt effect
+      if(uM > .005){
+        float mNoise = fbm(pos*4. + t*.5);
+        vec3 moltenC = vec3(1., .271, 0.);
+        vec3 meltCol = mix(vec3(.02), moltenC, uM * mNoise);
+        col = mix(col, meltCol, uM * .85);
+        glowAccum += uM * mNoise * .12;
+      }
+
+      // Final glow
+      col += vec3(1., .271, 0.) * glowAccum;
+    }
+  }
+
+  // Tone mapping
+  col = col / (1. + col);
+  col = pow(col, vec3(.9));
+
+  O = vec4(col, 1.);
+}`;
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;padding:2em">WebGL2 not supported</p>'; throw 'no webgl2'; }
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+resize();
+window.addEventListener('resize', resize);
+
+function createShader(src, type) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s));
+    gl.deleteShader(s);
+    return null;
+  }
+  return s;
+}
+
+const vs = createShader(VERT, gl.VERTEX_SHADER);
+const fs = createShader(FRAG_SRC, gl.FRAGMENT_SHADER);
+const prog = gl.createProgram();
+gl.attachShader(prog, vs);
+gl.attachShader(prog, fs);
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+  console.error(gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+const verts = new Float32Array([-1,-1, 1,-1, -1,1, 1,1]);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+const aP = gl.getAttribLocation(prog, 'aP');
+gl.enableVertexAttribArray(aP);
+gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+
+const uR = gl.getUniformLocation(prog, 'uR');
+const uSt = gl.getUniformLocation(prog, 'uSt');
+const uM = gl.getUniformLocation(prog, 'uM');
+const uTime = gl.getUniformLocation(prog, 't');
+
+const slider = document.getElementById('slider');
+const valEl = document.getElementById('val');
+
+let userStress = 0.1;
+let currentStress = 0.0;
+let currentMelt = 1.0;
+let startTime = performance.now();
+const entranceDur = 1500;
+
+slider.addEventListener('input', () => {
+  const v = parseInt(slider.value);
+  userStress = v / 100;
+  valEl.textContent = String(v).padStart(3, '0') + ' MPa';
+});
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function render(now) {
+  const elapsed = now - startTime;
+
+  if (!reducedMotion && elapsed < entranceDur) {
+    const p = elapsed / entranceDur;
+    const ease = 1 - Math.pow(1 - p, 3); // ease out cubic
+    currentMelt = 1.0 - ease;
+    currentStress = 0.1 * ease;
+    slider.value = Math.round(currentStress * 100);
+    valEl.textContent = String(Math.round(currentStress * 100)).padStart(3, '0') + ' MPa';
+  } else if (!reducedMotion && elapsed >= entranceDur && !slider._userMoved) {
+    currentMelt = 0;
+    currentStress = 0.1;
+  }
+
+  if (slider._userMoved !== undefined || slider.matches(':active')) {
+    slider._userMoved = true;
+    currentStress = userStress;
+    currentMelt = 0;
+  }
+
+  // Smooth interpolation toward target
+  if (slider._userMoved) {
+    currentStress += (userStress - currentStress) * 0.12;
+    currentMelt += (0 - currentMelt) * 0.1;
+  }
+
+  gl.uniform2f(uR, canvas.width, canvas.height);
+  gl.uniform1f(uSt, currentStress);
+  gl.uniform1f(uM, currentMelt);
+  gl.uniform1f(uTime, now * 0.001);
+
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  requestAnimationFrame(render);
+}
+
+slider.addEventListener('pointerdown', () => { slider._userMoved = true; });
+slider.addEventListener('touchstart', () => { slider._userMoved = true; }, {passive:true});
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

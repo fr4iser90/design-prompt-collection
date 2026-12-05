@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aeris – Air Pressure Task Queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#1a1a1a; --ink:#f0f0f0; --cyan:#00e5ff; --red:#ff4d4d;
+    --panel:#222222; --hair:#333333;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Barlow',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- CHROME ---------- */
+  #chrome{
+    height:60px; display:flex; align-items:center; gap:16px;
+    padding:0 16px; border-bottom:1px solid var(--hair);
+    background:var(--bg); position:relative; z-index:5;
+  }
+  .wordmark{
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:26px;
+    letter-spacing:.14em; text-transform:uppercase; line-height:1;
+    user-select:none; cursor:pointer;
+  }
+  .wordmark span{color:var(--cyan);}
+  .sub{
+    font-family:'Oswald',sans-serif; font-weight:500; font-size:10px;
+    letter-spacing:.22em; text-transform:uppercase; color:#777;
+    border-left:1px solid var(--hair); padding-left:16px; line-height:1.5;
+  }
+  .spacer{flex:1;}
+  .gauge{display:flex; align-items:center; gap:10px;}
+  .gauge label{
+    font-family:'Oswald',sans-serif; font-weight:500; font-size:10px;
+    letter-spacing:.2em; text-transform:uppercase; color:#999; white-space:nowrap;
+  }
+  .gauge-bar{
+    width:110px; height:8px; border:1px solid var(--hair);
+    background:var(--bg); position:relative; overflow:hidden;
+  }
+  .gauge-fill{
+    position:absolute; inset:0; width:0%;
+    background:var(--cyan); transition:width .25s ease;
+  }
+  .gauge-fill.crit{background:var(--red);}
+  .psi{
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:14px;
+    letter-spacing:.08em; min-width:64px; text-align:right;
+  }
+  .btn{
+    font-family:'Oswald',sans-serif; font-weight:500; font-size:12px;
+    letter-spacing:.16em; text-transform:uppercase;
+    background:transparent; color:var(--ink);
+    border:1px solid var(--hair); padding:9px 16px; cursor:pointer;
+    transition:border-color .15s, color .15s;
+  }
+  .btn:hover{border-color:var(--cyan); color:var(--cyan);}
+  .btn:focus-visible{outline:1px solid var(--cyan); outline-offset:2px;}
+  .btn.danger:hover{border-color:var(--red); color:var(--red);}
+  .btn.solid{background:var(--ink); color:var(--bg); border-color:var(--ink);}
+  .btn.solid:hover{background:var(--cyan); border-color:var(--cyan); color:var(--bg);}
+
+  /* ---------- LAYOUT ---------- */
+  #app{
+    display:flex; height:calc(100% - 60px);
+  }
+  #stage{flex:1; position:relative; min-width:0;}
+  canvas#sim{display:block; width:100%; height:100%; touch-action:none; cursor:default;}
+
+  /* ---------- PANEL ---------- */
+  #panel{
+    width:240px; flex-shrink:0; background:var(--panel);
+    border-left:1px solid var(--hair);
+    display:flex; flex-direction:column; overflow-y:auto;
+  }
+  .p-head{
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:12px;
+    letter-spacing:.24em; text-transform:uppercase;
+    padding:14px 16px 10px; color:#aaa;
+    border-bottom:1px solid var(--hair);
+  }
+  .p-sec{padding:16px; border-bottom:1px solid var(--hair);}
+  .p-sec:last-child{border-bottom:none;}
+  .field-label{
+    display:block; font-family:'Oswald',sans-serif; font-weight:500;
+    font-size:10px; letter-spacing:.2em; text-transform:uppercase;
+    color:#888; margin-bottom:6px;
+  }
+  input[type=text], textarea{
+    width:100%; background:var(--bg); border:1px solid var(--hair);
+    color:var(--ink); font-family:'Barlow',sans-serif; font-size:14px;
+    padding:8px 10px; resize:none;
+  }
+  input[type=text]:focus, textarea:focus{outline:1px solid var(--cyan); border-color:var(--cyan);}
+  textarea{height:72px;}
+  .row{margin-bottom:14px;}
+  .row:last-child{margin-bottom:0;}
+
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:22px;
+    background:transparent; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px; background:var(--hair);
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:14px; height:14px; margin-top:-5px;
+    background:var(--cyan); border:none; border-radius:50%;
+  }
+  input[type=range]::-moz-range-track{height:4px; background:var(--hair);}
+  input[type=range]::-moz-range-thumb{
+    width:14px; height:14px; background:var(--cyan); border:none; border-radius:50%;
+  }
+  .psi-readout{
+    font-family:'Oswald',sans-serif; font-weight:700; font-size:22px;
+    letter-spacing:.06em; color:var(--cyan);
+  }
+  .psi-readout.crit{color:var(--red);}
+  .psi-unit{font-size:11px; color:#777; font-weight:500; letter-spacing:.15em;}
+
+  #emptyMsg{
+    padding:32px 16px; text-align:center; color:#666;
+    font-size:13px; line-height:1.6;
+  }
+  #emptyMsg .big{
+    font-family:'Oswald',sans-serif; font-weight:500; font-size:13px;
+    letter-spacing:.2em; text-transform:uppercase; color:#555;
+    display:block; margin-bottom:10px;
+  }
+  #errMsg{
+    display:none; color:var(--red); font-size:12px; letter-spacing:.05em;
+    margin-top:8px; text-transform:uppercase; font-family:'Oswald',sans-serif;
+    font-weight:500;
+  }
+  .hidden{display:none !important;}
+  .kbd-hint{
+    font-size:11px; color:#555; line-height:1.7;
+  }
+  .kbd-hint b{color:#888; font-weight:500;}
+
+  /* ---------- MOBILE ---------- */
+  @media (max-width:680px){
+    #app{flex-direction:column;}
+    #panel{
+      width:100%; height:200px; border-left:none;
+      border-top:1px solid var(--hair); flex-direction:row; overflow-x:auto;
+    }
+    .p-head{display:none;}
+    .p-sec{min-width:220px; border-bottom:none; border-right:1px solid var(--hair);}
+    .sub{display:none;}
+    .gauge label{display:none;}
+    .gauge-bar{width:60px;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .gauge-fill{transition:none;}
+    .btn{transition:none;}
+  }
+</style>
+</head>
+<body>
+
+<header id="chrome">
+  <div class="wordmark" id="wordmark" title="AERIS">AER<span>I</span>S</div>
+  <div class="sub">Air&nbsp;Pressure<br>Task&nbsp;Queue</div>
+  <div class="spacer"></div>
+  <div class="gauge" aria-label="System pressure gauge">
+    <label>Pressure</label>
+    <div class="gauge-bar"><div class="gauge-fill" id="gaugeFill"></div></div>
+    <div class="psi" id="psiRead">0 PSI</div>
+  </div>
+  <button class="btn solid" id="addBtn">+ Inflate Task</button>
+</header>
+
+<div id="app">
+  <div id="stage">
+    <canvas id="sim"></canvas>
+  </div>
+
+  <aside id="panel">
+    <div class="p-head">Task Details</div>
+
+    <div id="noSel">
+      <div id="emptyMsg">
+        <span class="big">No Task Selected</span>
+        Click a bubble on the canvas to inspect and edit its pressure profile.
+      </div>
+    </div>
+
+    <div id="selBox" class="hidden">
+      <div class="p-sec">
+        <div class="row">
+          <label class="field-label" for="tTitle">Title</label>
+          <input type="text" id="tTitle" maxlength="60" autocomplete="off">
+          <div id="errMsg">⚠ Title Required</div>
+        </div>
+        <div class="row">
+          <label class="field-label" for="tDesc">Notes</label>
+          <textarea id="tDesc" maxlength="200"></textarea>
+        </div>
+      </div>
+      <div class="p-sec">
+        <label class="field-label" for="tPrio">Pressure / Priority</label>
+        <div style="margin-bottom:6px;">
+          <span class="psi-readout" id="prioVal">50</span>
+          <span class="psi-unit">PSI</span>
+        </div>
+        <input type="range" id="tPrio" min="0" max="100" value="50">
+      </div>
+      <div class="p-sec">
+        <button class="btn danger" id="delBtn" style="width:100%;">Vent &amp; Delete</button>
+      </div>
+      <div class="p-sec">
+        <div class="kbd-hint">
+          <b>Drag ↑/↓</b> inflate / deflate<br>
+          <b>Tab</b> cycle bubbles · <b>Enter</b> select<br>
+          <b>←/→</b> adjust pressure · <b>Del</b> vent
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============ CONSTANTS ============ */
+  const CYAN='#00e5ff', RED='#ff4d4d', INK='#f0f0f0', HAIR='#333333', BG='#1a1a1a';
+  const BASE_R=16, PRIO_SCALE=0.42;           // radius = BASE_R + prio*PRIO_SCALE
+  const MIN_R=6, MAX_R=64;
+  const FLOAT_T=52;                            // pressure above which bubble rises
+  const SINK_T=20;                             // below which it sinks
+  const GRAV=0.045, BUOY=0.055;
+  const DAMP=0.90, WALL_PAD=4;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const canvas=document.getElementById('sim');
+  const ctx=canvas.getContext('2d');
+  let W=0,H=0,DPR=1;
+
+  function resize(){
+    const r=canvas.parentElement.getBoundingClientRect();
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=r.width; H=r.height;
+    canvas.width=Math.round(W*DPR);
+    canvas.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize',()=>{resize();});
+  resize();
+
+  /* ============ BUBBLE MODEL ============ */
+  let uid=0;
+  const bubbles=[];
+
+  function targetRadius(p){ return Math.max(MIN_R, Math.min(MAX_R, BASE_R + p*PRIO_SCALE)); }
+
+  function makeBubble(name,prio,x,y){
+    return {
+      id:++uid,
+      name:name, desc:'',
+      prio:prio,
+      x:(x!==undefined?x:W*(0.25+Math.random()*0.5)),
+      y:(y!==undefined?y:H*(0.3+Math.random()*0.4)),
+      vx:0, vy:0,
+      r:2,                       // entrance animation start
+      tr:targetRadius(prio),
+      spawnT:performance.now(),
+      selected:false,
+      shakeT:0,                  // error shake timer
+      flashT:0,
+      phase:Math.random()*Math.PI*2
+    };
+  }
+
+  function elasticOut(t){ // overshoot easing 0..1
+    if(t>=1)return 1;
+    return Math.pow(2,-10*t)*Math.sin((t*10-0.75)*(2*Math.PI/3))+1;
+  }
+
+  /* ============ SEED DATA ============ */
+  const seeds=[
+    ['Release v2.4 build',95,'Ship blocker — staging frozen until fix lands.'],
+    ['Client contract review',82,'Legal flagged clause 7.2.'],
+    ['Fix leak in valve API',74,'Intermittent 500s under load.'],
+    ['Update pressure docs',55,'Add diagram for relief valves.'],
+    ['Refactor gauge module',40,'No rush. Next sprint candidate.'],
+    ['Coffee inventory audit',12,'Low priority but pleasant.'],
+    ['Archive old tickets',8,'Backlog hygiene.'],
+    ['Emergency: pump offline',98,'Production down. All hands.']
+  ];
+  seeds.forEach(s=>{
+    const b=makeBubble(s[0],s[1]);
+    b.desc=s[2];
+    b.r=b.tr; // seed bubbles skip entrance
+    bubbles.push(b);
+  });
+
+  /* ============ PHYSICS ============ */
+  function physics(dt){
+    const t=performance.now()/1000;
+
+    for(let i=0;i<bubbles.length;i++){
+      const b=bubbles[i];
+
+      // entrance animation
+      const age=(performance.now()-b.spawnT)/300;
+      if(age<1 && !reducedMotion){
+        b.r=2+(b.tr-2)*elasticOut(Math.max(0,age));
+      } else {
+        b.r += (b.tr-b.r)*0.25; // settle toward target (handles compression release)
+      }
+
+      if(b===drag.bubble) continue; // dragged bubble is kinematic
+
+      // vertical force by pressure
+      if(b.prio>FLOAT_T)      b.vy -= BUOY*((b.prio-FLOAT_T)/FLOAT_T)*0.9;
+      else if(b.prio<SINK_T)  b.vy += GRAV*((SINK_T-b.prio)/SINK_T)*1.4;
+      else                    b.vy *= 0.96; // neutral buoyancy drift-stop
+
+      // ambient vibration for high pressure
+      if(!reducedMotion && b.prio>70 && !b.selected){
+        b.vx += (Math.random()-0.5)*0.35*(b.prio/100);
+        b.vy += (Math.random()-0.5)*0.35*(b.prio/100);
+      }
+
+      // slow lateral wander
+      b.vx += Math.sin(t*0.6+b.phase)*0.004;
+
+      b.x+=b.vx*dt; b.y+=b.vy*dt;
+      b.vx*=DAMP;   b.vy*=DAMP;
+
+      // walls
+      if(b.x<b.r+WALL_PAD){b.x=b.r+WALL_PAD; b.vx*=-0.5;}
+      if(b.x>W-b.r-WALL_PAD){b.x=W-b.r-WALL_PAD; b.vx*=-0.5;}
+      if(b.y<b.r+WALL_PAD){b.y=b.r+WALL_PAD; b.vy*=-0.5;}
+      if(b.y>H-b.r-WALL_PAD){b.y=H-b.r-WALL_PAD; b.vy*=-0.5;}
+    }
+
+    // collisions: repulsion proportional to combined pressure
+    for(let i=0;i<bubbles.length;i++){
+      for(let j=i+1;j<bubbles.length;j++){
+        const a=bubbles[i], c=bubbles[j];
+        let dx=c.x-a.x, dy=c.y-a.y;
+        let d2=dx*dx+dy*dy;
+        const minD=a.r+c.r+2;
+        if(d2<0.0001){dx=0.01;dy=0;d2=0.0001;}
+        const d=Math.sqrt(d2);
+        if(d<minD){
+          const nx=dx/d, ny=dy/d;
+          const overlap=(minD-d);
+          // pressure ratio decides who yields
+          const pa=a===drag.bubble?1:a.prio, pc=c===drag.bubble?1:c.prio;
+          const total=pa+pc;
+          const wa=pc/total, wc=pa/total; // heavier pressure pushes lighter more
+          if(a!==drag.bubble){ a.x-=nx*overlap*wa; a.y-=ny*overlap*wa; a.vx-=nx*overlap*0.06*wa; a.vy-=ny*overlap*0.06*wa; }
+          if(c!==drag.bubble){ c.x+=nx*overlap*wc; c.y+=ny*overlap*wc; c.vx+=nx*overlap*0.06*wc; c.vy+=ny*overlap*0.06*wc; }
+
+          // compress neighbor radii slightly while overlapped (visual squeeze)
+          const sq=Math.min(overlap*0.15,3);
+          if(a!==drag.bubble && a.r>a.tr-sq) a.tr=Math.max(targetRadius(a.prio)-sq,MIN_R);
+          if(c!==drag.bubble && c.r>c.tr-sq) c.tr=Math.max(targetRadius(c.prio)-sq,MIN_R);
+        } else {
+          // relax compressed targets back
+          a.tr += (targetRadius(a.prio)-a.tr)*0.08;
+          c.tr += (targetRadius(c.prio)-c.tr)*0.08;
+        }
+      }
+    }
+  }
+
+  /* ============ RENDER ============ */
+  function drawCrosshair(b,t){
+    const pulse=reducedMotion?0:Math.sin(t*4)*2;
+    ctx.strokeStyle=CYAN; ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(b.x-b.r-10-pulse,b.y); ctx.lineTo(b.x-b.r+2,b.y);
+    ctx.moveTo(b.x+b.r-2,b.y);         ctx.lineTo(b.x+b.r+10+pulse,b.y);
+    ctx.moveTo(b.x,b.y-b.r-10-pulse);  ctx.lineTo(b.x,b.y-b.r+2);
+    ctx.moveTo(b.x,b.y+b.r-2);         ctx.lineTo(b.x,b.y+b.r+10+pulse);
+    ctx.stroke();
+  }
+
+  function render(){
+    const now=performance.now(), t=now/1000;
+    ctx.clearRect(0,0,W,H);
+
+    // empty state
+    if(bubbles.length===0){
+      ctx.save();
+      ctx.translate(W/2,H/2);
+      ctx.strokeStyle='rgba(240,240,240,0.18)';
+      ctx.lineWidth=1.5;
+      ctx.setLineDash([6,6]);
+      ctx.beginPath(); ctx.arc(0,0,52,0,Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='rgba(240,240,240,0.35)';
+      ctx.font='500 15px Oswald';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      try{ctx.letterSpacing='4px';}catch(e){}
+      ctx.fillText('INFLATE TO START',0,80);
+      try{ctx.letterSpacing='0px';}catch(e){}
+      ctx.restore();
+      return;
+    }
+
+    for(const b of bubbles){
+      let ox=0,oy=0;
+      // error shake
+      if(now-b.shakeT<450 && !reducedMotion){
+        const k=(1-(now-b.shakeT)/450);
+        ox=(Math.random()-0.5)*6*k; oy=(Math.random()-0.5)*6*k;
+      }
+      const x=b.x+ox, y=b.y+oy;
+      const crit=b.prio>90, high=b.prio>70;
+
+      // fill
+      ctx.beginPath();
+      ctx.arc(x,y,b.r,0,Math.PI*2);
+
+      const grad=ctx.createRadialGradient(x-b.r*0.3,y-b.r*0.35,b.r*0.1,x,y,b.r);
+      if(crit){
+        const pl=reducedMotion?0.5:(0.5+0.5*Math.sin(t*6+b.phase));
+        grad.addColorStop(0,'rgba(255,77,77,'+(0.28+0.14*pl)+')');
+        grad.addColorStop(1,'rgba(255,77,77,0.06)');
+      } else if(high){
+        grad.addColorStop(0,'rgba(0,229,255,0.20)');
+        grad.addColorStop(1,'rgba(0,229,255,0.03)');
+      } else {
+        grad.addColorStop(0,'rgba(240,240,240,0.08)');
+        grad.addColorStop(1,'rgba(240,240,240,0.02)');
+      }
+      ctx.fillStyle=grad;
+      ctx.fill();
+
+      // inner glow ring for high pressure
+      if(high){
+        ctx.beginPath();
+        ctx.arc(x,y,Math.max(2,b.r-5),0,Math.PI*2);
+        ctx.strokeStyle=crit?'rgba(255,77,77,0.25)':'rgba(0,229,255,0.18)';
+        ctx.lineWidth=1;
+        ctx.stroke();
+      }
+
+      // stroke
+      const flashing = now-b.flashT<600;
+      ctx.beginPath();
+      ctx.arc(x,y,b.r,0,Math.PI*2);
+      if(flashing || crit){
+        ctx.strokeStyle = flashing ? RED : (reducedMotion?RED:`rgba(255,77,77,${0.75+0.25*Math.sin(t*6+b.phase)})`);
+      } else if(high){
+        ctx.strokeStyle=CYAN;
+      } else {
+        ctx.strokeStyle='rgba(240,240,240,0.35)';
+      }
+      ctx.lineWidth=b.selected?3:(high?1.6:1.2);
+      ctx.stroke();
+
+      if(b.selected) drawCrosshair(b,t);
+
+      // label inside if room
+      if(b.r>=18){
+        ctx.fillStyle=INK;
+        ctx.font='500 '+Math.min(12,Math.max(9,b.r*0.32))+'px Barlow';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        const words=b.name.split(' ');
+        let line='',lines=[];
+        const maxW=b.r*1.7;
+        for(const w of words){
+          const test=line?line+' '+w:w;
+          if(ctx.measureText(test).width>maxW && line){lines.push(line);line=w;}
+          else line=test;
+        }
+        if(line)lines.push(line);
+        lines=lines.slice(0,3);
+        const lh=Math.min(14,b.r*0.42);
+        const y0=y-(lines.length-1)*lh/2;
+        lines.forEach((ln,idx)=>ctx.fillText(ln,x,y0+idx*lh));
+        // psi badge
+        ctx.fillStyle=crit?RED:(high?CYAN:'#888');
+        ctx.font='700 9px Oswald';
+        ctx.fillText(b.prio,x,y+b.r-9);
+      }
+    }
+  }
+
+  /* ============ MAIN LOOP ============ */
+  let lastT=performance.now();
+  function loop(now){
+    let dt=(now-lastT)/16.667; lastT=now;
+    dt=Math.min(dt,3);
+    physics(dt);
+    render();
+    updateGauge();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ============ GAUGE ============ */
+  const gaugeFill=document.getElementById('gaugeFill');
+  const psiRead=document.getElementById('psiRead');
+  let gaugeCache=-1;
+  function updateGauge(){
+    if(!bubbles.length){ if(gaugeCache!==0){gaugeCache=0;gaugeFill.style.width='0%';psiRead.textContent='0 PSI';gaugeFill.classList.remove('crit');} return; }
+    const avg=Math.round(bubbles.reduce((s,b)=>s+b.prio,0)/bubbles.length);
+    if(avg!==gaugeCache){
+      gaugeCache=avg;
+      gaugeFill.style.width=avg+'%';
+      psiRead.textContent=avg+' PSI';
+      gaugeFill.classList.toggle('crit',avg>90);
+    }
+  }
+
+  /* ============ INTERACTION ============ */
+  const drag={bubble:null,startY:0,startPrio:0,moved:false,id:null};
+  let selected=null;
+
+  function pick(mx,my){
+    for(let i=bubbles.length-1;i>=0;i--){
+      const b=bubbles[i];
+      const dx=mx-b.x,dy=my-b.y;
+      if(dx*dx+dy*dy<=(b.r+4)*(b.r+4)) return b;
+    }
+    return null;
+  }
+  function pos(e){
+    const r=canvas.getBoundingClientRect();
+    return {x:e.clientX-r.left, y:e.clientY-r.top};
+  }
+
+  canvas.addEventListener('pointerdown',e=>{
+    const p=pos(e);
+    const b=pick(p.x,p.y);
+    if(b){
+      canvas.setPointerCapture(e.pointerId);
+      drag.bubble=b; drag.id=e.pointerId;
+      drag.startY=p.y; drag.startPrio=b.prio; drag.moved=false;
+      select(b);
+    } else {
+      select(null);
+    }
+  });
+
+  canvas.addEventListener('pointermove',e=>{
+    const p=pos(e);
+    if(drag.bubble && e.pointerId===drag.id){
+      const b=drag.bubble;
+      const dy=drag.startY-p.y; // up = positive
+      if(Math.abs(dy)>3) drag.moved=true;
+      b.prio=Math.max(0,Math.min(100,Math.round(drag.startPrio+dy*0.4)));
+      b.tr=targetRadius(b.prio);
+      b.y=p.y; b.x=p.x; b.vx=0; b.vy=0;
+      if(selected===b) syncPanel(b);
+    } else {
+      canvas.style.cursor = pick(p.x,p.y)?'grab':'default';
+    }
+  });
+
+  function endDrag(e){
+    if(drag.bubble && e.pointerId===drag.id){
+      // spring-back: give slight impulse so neighbors react
+      drag.bubble.vy=-0.5;
+      drag.bubble=null; drag.id=null;
+      canvas.style.cursor='grab';
+    }
+  }
+  canvas.addEventListener('pointerup',endDrag);
+  canvas.addEventListener('pointercancel',endDrag);
+
+  /* ============ PANEL LOGIC ============ */
+  const noSel=document.getElementById('noSel');
+  const selBox=document.getElementById('selBox');
+  const tTitle=document.getElementById('tTitle');
+  const tDesc=document.getElementById('tDesc');
+  const tPrio=document.getElementById('tPrio');
+  const prioVal=document.getElementById('prioVal');
+  const errMsg=document.getElementById('errMsg');
+  const delBtn=document.getElementById('delBtn');
+
+  function syncPanel(b){
+    if(!b)return;
+    tPrio.value=b.prio;
+    prioVal.textContent=b.prio;
+    prioVal.classList.toggle('crit',b.prio>90);
+  }
+
+  function select(b){
+    if(selected)selected.selected=false;
+    selected=b;
+    if(b){
+      b.selected=true;
+      noSel.classList.add('hidden');
+      selBox.classList.remove('hidden');
+      tTitle.value=b.name;
+      tDesc.value=b.desc;
+      syncPanel(b);
+      errMsg.style.display='none';
+    } else {
+      noSel.classList.remove('hidden');
+      selBox.classList.add('hidden');
+    }
+  }
+
+  tTitle.addEventListener('input',()=>{
+    if(!selected)return;
+    selected.name=tTitle.value;
+    errMsg.style.display = tTitle.value.trim()?'none':'block';
+  });
+  tTitle.addEventListener('change',()=>{
+    if(!selected)return;
+    if(!tTitle.value.trim()){
+      selected.flashT=performance.now();
+      selected.shakeT=performance.now();
+      errMsg.style.display='block';
+    }
+  });
+  tDesc.addEventListener('input',()=>{ if(selected) selected.desc=tDesc.value; });
+  tPrio.addEventListener('input',()=>{
+    if(!selected)return;
+    selected.prio=parseInt(tPrio.value,10);
+    selected.tr=targetRadius(selected.prio);
+    syncPanel(selected);
+  });
+  delBtn.addEventListener('click',()=>{
+    if(!selected)return;
+    const i=bubbles.indexOf(selected);
+    if(i>-1)bubbles.splice(i,1);
+    select(null);
+  });
+
+  /* ============ ADD TASK ============ */
+  const addBtn=document.getElementById('addBtn');
+  let addCount=0;
+  addBtn.addEventListener('click',()=>{
+    addCount++;
+    const names=['New task','Calibrate sensor','Inspect manifold','Test relief valve','Log pressure drop'];
+    const b=makeBubble(names[(addCount-1)%names.length], 30+Math.floor(Math.random()*40),
+                      W*0.3+Math.random()*W*0.4, H*0.25);
+    b.spawnT=performance.now();
+    bubbles.push(b);
+    select(b);
+    tTitle.focus(); tTitle.select();
+  });
+
+  /* ============ KEYBOARD ============ */
+  document.addEventListener('keydown',e=>{
+    if(document.activeElement===tTitle||document.activeElement===tDesc)return;
+    if(e.key==='Tab'){
+      e.preventDefault();
+      if(!bubbles.length)return;
+      let idx=selected?bubbles.indexOf(selected):-1;
+      const next=bubbles[(idx+(e.shiftKey?-1:1)+bubbles.length*2)%bubbles.length];
+      select(next);
+      canvas.focus();
+    }
+    else if(e.key==='Enter'&&selected){ tTitle.focus(); tTitle.select(); }
+    else if(selected&&(e.key==='ArrowUp'||e.key==='ArrowRight')){
+      e.preventDefault();
+      selected.prio=Math.min(100,selected.prio+2);
+      selected.tr=targetRadius(selected.prio); syncPanel(selected);
+    }
+    else if(selected&&(e.key==='ArrowDown'||e.key==='ArrowLeft')){
+      e.preventDefault();
+      selected.prio=Math.max(0,selected.prio-2);
+      selected.tr=targetRadius(selected.prio); syncPanel(selected);
+    }
+    else if(selected&&(e.key==='Delete'||e.key==='Backspace')){
+      e.preventDefault();
+      const i=bubbles.indexOf(selected);
+      if(i>-1)bubbles.splice(i,1);
+      select(null);
+    }
+    else if(e.key==='Escape'){ select(null); }
+  });
+
+  /* wordmark Easter egg: tap AERIS to vent all low-pressure bubbles */
+  document.getElementById('wordmark').addEventListener('dblclick',()=>{
+    for(let i=bubbles.length-1;i>=0;i--){ if(bubbles[i].prio<10)bubbles.splice(i,1); }
+  });
+
+})();
+</script>
+</body>
+</html>

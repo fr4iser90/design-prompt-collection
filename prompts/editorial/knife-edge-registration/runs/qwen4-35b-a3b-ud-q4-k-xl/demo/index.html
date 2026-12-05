@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Edge — A Manual for Steel &amp; Stone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--void:#0A0A0A;--ink:#E6E6E6;--steel:#8D99AE;--spine-w:2px;--col-gap:5%}
+html{scroll-behavior:auto}
+body{background:var(--void);color:var(--ink);font-family:'Space Mono',monospace;font-size:1rem;line-height:1.6;overflow-x:hidden}
+h1,h2,h3,.display{font-family:'Helvetica Neue','Arial Black',Helvetica,Arial,sans-serif;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;color:var(--ink)}
+h1{font-size:clamp(3rem,8vw,6rem);line-height:.9}
+h2{font-size:clamp(1.8rem,4vw,3rem);line-height:1.05;margin-bottom:1.5rem}
+p{margin-bottom:1rem;font-size:clamp(.85rem,1.2vw,1.05rem)}
+.annotation{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--steel);margin-top:1.5rem;display:block}
+
+/* ── Spine ── */
+#spine{position:fixed;top:0;left:50%;width:var(--spine-w);height:100vh;background:var(--steel);z-index:100;transform:translateX(-50%);opacity:0;transition:opacity .8s ease}
+#spine.visible{opacity:1}
+#spine::after{content:'';position:absolute;top:-120px;left:-4px;width:10px;height:120px;background:linear-gradient(to bottom,transparent,rgba(141,153,174,.15) 30%,rgba(230,230,230,.35) 50%,rgba(141,153,174,.15) 70%,transparent);pointer-events:none;opacity:0}
+#spine.light::after{animation:specular 2s linear forwards}
+@keyframes specular{0%{top:-120px;opacity:1}100%{top:calc(100vh + 120px);opacity:1}}
+
+/* ── Canvas ── */
+#sparkCanvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:99;pointer-events:none}
+
+/* ── Scroll Container ── */
+#scrollContainer{height:100vh;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:thin;scrollbar-color:var(--steel) var(--void)}
+#scrollContainer::-webkit-scrollbar{width:4px}
+#scrollContainer::-webkit-scrollbar-track{background:var(--void)}
+#scrollContainer::-webkit-scrollbar-thumb{background:var(--steel)}
+
+/* ── Sections ── */
+.spread{min-height:100vh;scroll-snap-align:start;display:flex;align-items:center;justify-content:center;position:relative;padding:4rem 0}
+.content-wrapper{display:flex;width:100%;max-width:1400px;margin:0 auto;padding:0 2rem;gap:0;position:relative}
+.col-left,.col-right{flex:1;padding:0 3rem;will-change:transform,filter;transition:transform .45s cubic-bezier(.25,.46,.45,.94),filter .45s ease}
+.col-left{text-align:right}
+.col-right{text-align:left}
+.dull .col-left{transform:translateX(-30px);filter:blur(1.2px)}
+.dull .col-right{transform:translateX(30px);filter:blur(1.2px)}
+
+/* Entrance animation */
+.col-left.enter{animation:slideFromLeft 1.2s cubic-bezier(.19,1,.22,1) forwards}
+.col-right.enter{animation:slideFromRight 1.2s cubic-bezier(.19,1,.22,1) forwards}
+@keyframes slideFromLeft{0%{transform:translateX(-120%);opacity:0}70%{opacity:1}100%{transform:translateX(-30px);opacity:1}}
+@keyframes slideFromRight{0%{transform:translateX(120%);opacity:0}70%{opacity:1}100%{transform:translateX(30px);opacity:1}}
+.col-left.settled,.col-right.settled{transform:translateX(0);filter:none;opacity:1}
+
+/* ── Hero ── */
+.hero-section{flex-direction:column;text-align:center}
+.hero-section h1{font-size:clamp(3.5rem,12vw,9rem);line-height:.85;margin-bottom:.5rem;letter-spacing:-.04em}
+.hero-section .subtitle{font-size:clamp(.7rem,1.2vw,.95rem);text-transform:uppercase;letter-spacing:.25em;color:var(--steel);margin-top:1rem}
+.hero-section .brand{font-size:clamp(.6rem,1vw,.8rem);text-transform:uppercase;letter-spacing:.4em;color:var(--steel);margin-top:2.5rem;opacity:.6}
+.hero-inner{will-change:transform,opacity}
+
+/* ── Pull Quote ── */
+.pull-quote{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80%;max-width:900px;text-align:center;z-index:50;pointer-events:none}
+.pull-quote blockquote{font-family:'Helvetica Neue','Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:clamp(1.2rem,3vw,2.2rem);line-height:1.15;text-transform:uppercase;letter-spacing:-.01em;color:var(--ink);border:none;padding:0}
+.pull-quote cite{display:block;font-family:'Space Mono',monospace;font-style:normal;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--steel);margin-top:1rem}
+
+/* ── Status Bar ── */
+#statusBar{position:fixed;bottom:0;left:0;width:100%;padding:.6rem 1.5rem;display:flex;justify-content:space-between;align-items:center;z-index:200;font-size:.65rem;text-transform:uppercase;letter-spacing:.1em;color:var(--steel);background:linear-gradient(to top,rgba(10,10,10,.9),transparent);pointer-events:none}
+#velocityDisplay span{color:var(--ink)}
+#stateLabel{transition:color .3s ease}
+#stateLabel.sharp{color:var(--ink)}
+#stateLabel.dull-state{color:var(--steel)}
+
+/* ── Reduced Motion ── */
+@media(prefers-reduced-motion:reduce){
+  .col-left,.col-right{transform:translateX(0)!important;filter:none!important;transition:none!important;animation:none!important;opacity:1!important}
+  #spine::after{display:none}
+  .hero-inner{animation:none!important;opacity:1!important}
+  #scrollContainer{scroll-behavior:auto}
+}
+
+/* ── Mobile ── */
+@media(max-width:768px){
+  .content-wrapper{flex-direction:column;gap:2rem;padding:0 1.5rem}
+  .col-left,.col-right{text-align:left;padding:0 1rem}
+  .dull .col-left{transform:translateX(-15px);filter:blur(1px)}
+  .dull .col-right{transform:translateX(15px);filter:blur(1px)}
+  @keyframes slideFromLeft{0%{transform:translateX(-100%);opacity:0}70%{opacity:1}100%{transform:translateX(-15px);opacity:1}}
+  @keyframes slideFromRight{0%{transform:translateX(100%);opacity:0}70%{opacity:1}100%{transform:translateX(15px);opacity:1}}
+  .pull-quote{width:90%}
+  .spread{padding:3rem 0}
+  #spine{opacity:0.5}
+}
+</style>
+</head>
+<body>
+
+<div id="spine"></div>
+<canvas id="sparkCanvas"></canvas>
+
+<nav id="statusBar" aria-label="Interface status">
+  <div id="velocityDisplay">VEL: <span id="velVal">0</span> px/f</div>
+  <div id="stateLabel" class="sharp">● SHARP</div>
+</nav>
+
+<main id="scrollContainer">
+
+  <!-- HERO -->
+  <section class="spread hero-section" aria-label="Title">
+    <div class="hero-inner col-left enter" style="text-align:right;flex:1">
+      <span class="annotation" style="text-align:right;display:block">Est. MMXXIV</span>
+    </div>
+    <div style="flex:0;width:0"></div>
+    <div class="hero-inner col-right enter" style="text-align:left;flex:1">
+      <span class="annotation" style="text-align:left;display:block">Vol. I</span>
+    </div>
+    <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;z-index:50;width:90%">
+      <h1 class="display">THE<br>EDGE</h1>
+      <p class="subtitle">A Manual for Steel &amp; Stone</p>
+      <p class="brand">Steel &amp; Stone</p>
+    </div>
+  </section>
+
+  <!-- CHAPTER 01 -->
+  <section class="spread" aria-label="Chapter 01: The Angle">
+    <div class="content-wrapper">
+      <div class="col-left enter">
+        <h2>01 / THE ANGLE</h2>
+        <p>Every blade begins as geometry. The bevel angle—measured in degrees from the spine to the cutting edge—determines everything that follows. Japanese knives demand 15°. Western chefs settle at 20°. Each degree is a commitment.</p>
+      </div>
+      <div class="col-right enter">
+        <p>A shallower angle produces surgical precision but sacrifices durability at the apex. A steeper angle resists chipping under lateral stress but dulls faster under abrasive contact. There is no universal answer—only informed trade-offs.</p>
+        <span class="annotation">Ref: HRC 60–64 · VG-10 Core · 0.5mm Apex</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- PULL QUOTE 01 -->
+  <section class="spread" aria-label="Pull quote">
+    <div class="content-wrapper">
+      <div class="col-left enter"><p style="visibility:hidden">.</p></div>
+      <div class="col-right enter"><p style="visibility:hidden">.</p></div>
+    </div>
+    <div class="pull-quote">
+      <blockquote>"Sharpness is not a property of steel alone—it is the absence of compromise between geometry and intent."</blockquote>
+      <cite>— Steel &amp; Stone, Chapter I</cite>
+    </div>
+  </section>
+
+  <!-- CHAPTER 02 -->
+  <section class="spread" aria-label="Chapter 02: The Steel">
+    <div class="content-wrapper">
+      <div class="col-left enter">
+        <h2>02 / THE STEEL</h2>
+        <p>Carbon takes an edge like nothing else. At HRC 64+, it refines to a scalpel-thin apex that sings through tomato skin and paper. But carbon is alive—it oxidizes, reacts, demands maintenance as a condition of existence.</p>
+      </div>
+      <div class="col-right enter">
+        <p>Stainless offers resistance without ritual. Powder metallurgy steels like S35VN and M390 deliver edge retention measured in hours of continuous use, not minutes. The trade-off: stainless refuses to yield. It must be coaxed, not cut.</p>
+        <span class="annotation">SGPS · ZDP-189 · CPM-M4 · AXIOMATIC®</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 03 -->
+  <section class="spread" aria-label="Chapter 03: The Honing">
+    <div class="content-wrapper">
+      <div class="col-left enter">
+        <h2>03 / THE HONING</h2>
+        <p>A honing rod does not remove metal. It realigns the apex—the microscopic teeth folded during use back into a single, continuous line. Every five to ten uses, before the blade feels dull, you restore alignment.</p>
+      </div>
+      <div class="col-right enter">
+        <p>Angle the rod at the same degree as your factory bevel. Draw the blade downward across the rod in sweeping arcs, alternating sides. Count ten strokes per side. Feel the change in resistance—that friction differential is the sound of precision returning.</p>
+        <span class="annotation">Ceramic · Diamond · Steel Rod · 10 Strokes/Side</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- PULL QUOTE 02 -->
+  <section class="spread" aria-label="Pull quote">
+    <div class="content-wrapper">
+      <div class="col-left enter"><p style="visibility:hidden">.</p></div>
+      <div class="col-right enter"><p style="visibility:hidden">.</p></div>
+    </div>
+    <div class="pull-quote">
+      <blockquote>"The whetstone does not create sharpness. It reveals what was always latent in the geometry."</blockquote>
+      <cite>— Steel &amp; Stone, Chapter III</cite>
+    </div>
+  </section>
+
+  <!-- CHAPTER 04 -->
+  <section class="spread" aria-label="Chapter 04: The Stone">
+    <div class="content-wrapper">
+      <div class="col-left enter">
+        <h2>04 / THE STONE</h2>
+        <p>Water stones at 1000 grit establish the bevel. Move to 3000 for refinement. Finish at 8000 for polish. Each stone removes the scratches left by its predecessor, narrowing the apex with mechanical patience.</p>
+      </div>
+      <div class="col-right enter">
+        <p>Diamond plates cut aggressively—they are for repair, not maintenance. Save them for chips and deep damage. For routine edge work, natural or synthetic water stones remain superior because they yield feedback: slurry, sound, and drag tell you the angle is true.</p>
+        <span class="annotation">#1000 → #3000 → #8000 · Slurry Method · 15° Hold</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 05 -->
+  <section class="spread" aria-label="Chapter 05: The Test">
+    <div class="content-wrapper">
+      <div class="col-left enter">
+        <h2>05 / THE TEST</h2>
+        <p>A sharp knife falls through gravity's first millimeter. It does not press; it enters. Paper is the simplest test—hold a sheet vertically and slice without tearing. If the blade catches, the edge has rolled.</p>
+      </div>
+      <div class="col-right enter">
+        <p>The definitive test is a tomato. Not because tomatoes are difficult, but because their skin is unforgiving of any inconsistency along the apex. A truly sharp edge pierces the skin at zero pressure, then exits the flesh without crushing a single cell wall.</p>
+        <span class="annotation">Paper Test · Tomato Test · Arm Hair Test</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLOPHON -->
+  <section class="spread hero-section" aria-label="Colophon" style="min-height:60vh">
+    <div style="text-align:center;z-index:50;position:relative">
+      <p class="subtitle" style="margin-top:0">End of Manual</p>
+      <h2 style="font-size:clamp(1rem,2vw,1.5rem);margin-top:1rem;letter-spacing:.15em">STEEL &amp; STONE</h2>
+      <span class="annotation" style="margin-top:2rem">Precision is not optional · It is the only option</span>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  'use strict';
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const container = document.getElementById('scrollContainer');
+  const spine = document.getElementById('spine');
+  const canvas = document.getElementById('sparkCanvas');
+  const ctx = canvas.getContext('2d');
+  const velVal = document.getElementById('velVal');
+  const stateLabel = document.getElementById('stateLabel');
+  const spreads = document.querySelectorAll('.spread');
+
+  // ── Canvas sizing ──
+  function resizeCanvas(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  // ── Particle System ──
+  const particles = [];
+  const MAX_PARTICLES = 120;
+
+  function spawnSparks(cx, cy, count){
+    if(reducedMotion) return;
+    for(let i = 0; i < count && particles.length < MAX_PARTICLES; i++){
+      const angle = (Math.random() - 0.5) * Math.PI;
+      const speed = 1.5 + Math.random() * 4;
+      particles.push({
+        x: cx + (Math.random() - 0.5) * 6,
+        y: cy + (Math.random() - 0.5) * 20,
+        vx: Math.cos(angle) * speed * (Math.random() > 0.5 ? 1 : -1),
+        vy: -Math.abs(Math.sin(angle)) * speed * 0.8 - Math.random() * 2,
+        life: 1,
+        decay: 0.015 + Math.random() * 0.025,
+        size: 1.5 + Math.random() * 2.5,
+        color: Math.random() > 0.5 ? '#E6E6E6' : '#8D99AE'
+      });
+    }
+  }
+
+  function updateParticles(){
+    for(let i = particles.length - 1; i >= 0; i--){
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.12; // gravity
+      p.life -= p.decay;
+      if(p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawParticles(){
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for(const p of particles){
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ── Scroll Velocity Tracking ──
+  let lastScrollY = 0;
+  let velocity = 0;
+  let isDull = false;
+  const VELOCITY_THRESHOLD = reducedMotion ? 99999 : 15;
+  const DULL_OFFSET = 30;
+
+  function checkState(){
+    const currentScrollY = container.scrollTop;
+    velocity = Math.abs(currentScrollY - lastScrollY);
+    lastScrollY = currentScrollY;
+
+    velVal.textContent = Math.round(velocity);
+
+    const nowDull = velocity > VELOCITY_THRESHOLD;
+
+    if(nowDull !== isDull){
+      isDull = nowDull;
+      spreads.forEach(s => {
+        if(nowDull) s.classList.add('dull');
+        else s.classList.remove('dull');
+      });
+      if(isDull){
+        stateLabel.textContent = '● DULL';
+        stateLabel.className = 'dull-state';
+      } else {
+        stateLabel.textContent = '● SHARP';
+        stateLabel.className = 'sharp';
+      }
+    }
+
+    // Spawn sparks when dull
+    if(isDull && !reducedMotion){
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      spawnSparks(cx, cy, Math.min(Math.floor(velocity / 8), 6));
+    }
+  }
+
+  // ── Ambient Specular Light ──
+  function triggerSpecular(){
+    if(reducedMotion) return;
+    spine.classList.remove('light');
+    void spine.offsetWidth; // force reflow
+    spine.classList.add('light');
+    setTimeout(() => spine.classList.remove('light'), 2200);
+  }
+
+  // ── Entrance Animation ──
+  function runEntrance(){
+    spine.classList.add('visible');
+    if(reducedMotion){
+      document.querySelectorAll('.col-left, .col-right').forEach(el => {
+        el.classList.remove('enter');
+        el.classList.add('settled');
+      });
+      return;
+    }
+    // After entrance animation completes, keep in "dull" state
+    setTimeout(() => {
+      // Don't add settled yet — leave in dull state until user scrolls slowly
+    }, 1300);
+  }
+
+  // ── Scroll Handler ──
+  let scrollTimeout;
+  function onScroll(){
+    checkState();
+    clearTimeout(scrollTimeout);
+    scrollTimeout = setTimeout(() => {
+      // When scrolling stops, transition to sharp
+      if(!reducedMotion){
+        spreads.forEach(s => s.classList.remove('dull'));
+        isDull = false;
+        stateLabel.textContent = '● SHARP';
+        stateLabel.className = 'sharp';
+      }
+    }, 200);
+  }
+
+  container.addEventListener('scroll', onScroll, {passive: true});
+
+  // ── Animation Loop ──
+  function loop(){
+    updateParticles();
+    drawParticles();
+    requestAnimationFrame(loop);
+  }
+
+  // ── Init ──
+  window.addEventListener('load', () => {
+    runEntrance();
+    requestAnimationFrame(loop);
+    setInterval(triggerSpecular, 10000);
+    // First specular after 3 seconds
+    setTimeout(triggerSpecular, 3000);
+  });
+
+})();
+</script>
+</body>
+</html>

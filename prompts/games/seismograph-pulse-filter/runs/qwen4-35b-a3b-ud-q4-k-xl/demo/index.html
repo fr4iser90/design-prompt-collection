@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Seismograph Pulse Filter</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { 
+  width: 100%; 
+  height: 100%; 
+  overflow: hidden; 
+  background: #0A0A0A;
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+#gameContainer {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+canvas {
+  display: block;
+  cursor: crosshair;
+}
+#startScreen {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 26, 26, 0.95);
+  z-index: 10;
+}
+#startScreen h1 {
+  color: #FFFF00;
+  font-size: clamp(24px, 5vw, 48px);
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  margin-bottom: 20px;
+  text-shadow: 0 0 20px rgba(255, 255, 0, 0.5);
+}
+#startScreen p {
+  color: #CCCCCC;
+  font-size: clamp(12px, 2.5vw, 18px);
+  margin-bottom: 30px;
+  text-align: center;
+  max-width: 80%;
+  line-height: 1.6;
+}
+#startBtn {
+  background: transparent;
+  border: 2px solid #FFFF00;
+  color: #FFFF00;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: clamp(14px, 3vw, 20px);
+  padding: 15px 40px;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  transition: all 0.2s ease;
+}
+#startBtn:hover, #startBtn:active {
+  background: #FFFF00;
+  color: #1A1A1A;
+  box-shadow: 0 0 30px rgba(255, 255, 0, 0.6);
+}
+.hidden { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+  <div id="startScreen">
+    <h1>Seismograph Pulse Filter</h1>
+    <p>Click when pulses reach the center filter line.<br>Extract 3 clean signals to advance.</p>
+    <button id="startBtn">Initialize</button>
+  </div>
+</div>
+<script>
+(function() {
+  'use strict';
+  
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const startScreen = document.getElementById('startScreen');
+  const startBtn = document.getElementById('startBtn');
+  
+  // Colors
+  const COLORS = {
+    bg: '#1A1A1A',
+    signal: '#FFFF00',
+    error: '#FF4500',
+    success: '#00FF00',
+    ui: '#CCCCCC',
+    filterLine: '#FFFFFF'
+  };
+  
+  // Game state
+  let game = {
+    running: false,
+    level: 1,
+    score: 0,
+    staticMeter: 0,
+    maxStatic: 10,
+    pulsesExtracted: 0,
+    targetPulses: 3,
+    scrollSpeed: 120,
+    lastTime: 0,
+    deltaTime: 0,
+    shakeTimer: 0,
+    shakeIntensity: 0,
+    vignetteAlpha: 0,
+    inputDebounce: 0
+  };
+  
+  // Waveform data
+  let waveform = [];
+  let pulseQueue = [];
+  let extractedSignals = [];
+  let animatingSignals = [];
+  
+  // Audio context
+  let audioCtx = null;
+  let ambientOsc = null;
+  let ambientGain = null;
+  
+  // Canvas sizing
+  function resizeCanvas() {
+    const container = document.getElementById('gameContainer');
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    const aspect = 16 / 9;
+    
+    if (w / h > aspect) {
+      canvas.height = h;
+      canvas.width = h * aspect;
+    } else {
+      canvas.width = w;
+      canvas.height = w / aspect;
+    }
+    
+    canvas.style.margin = 'auto';
+  }
+  
+  // Initialize audio
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    // Ambient rumble
+    ambientGain = audioCtx.createGain();
+    ambientGain.gain.value = 0.03;
+    ambientGain.connect(audioCtx.destination);
+    
+    const bufferSize = 2 * audioCtx.sampleRate;
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      output[i] = Math.random() * 2 - 1;
+    }
+    
+    ambientOsc = audioCtx.createBufferSource();
+    ambientOsc.buffer = noiseBuffer;
+    ambientOsc.loop = true;
+    ambientOsc.playbackRate.value = 0.3;
+    
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 200;
+    
+    ambientOsc.connect(filter);
+    filter.connect(ambientGain);
+    ambientOsc.start();
+  }
+  
+  // Play sounds
+  function playTick() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = 2000;
+    osc.type = 'square';
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.05);
+  }
+  
+  function playBuzz() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = 80;
+    osc.type = 'sawtooth';
+    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.15);
+  }
+  
+  function playSuccess() {
+    if (!audioCtx) return;
+    const notes = [800, 1200, 1600];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      const startTime = audioCtx.currentTime + i * 0.08;
+      gain.gain.setValueAtTime(0.2, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.15);
+      osc.start(startTime);
+      osc.stop(startTime + 0.15);
+    });
+  }
+  
+  // Perlin-like noise
+  function noise(x) {
+    const xi = Math.floor(x);
+    const xf = x - xi;
+    const u = xf * xf * (3 - 2 * xf);
+    const a = Math.sin(xi * 127.1 + xi * 311.7) * 43758.5453;
+    const b = Math.sin((xi + 1) * 127.1 + (xi + 1) * 311.7) * 43758.5453;
+    const va = a - Math.floor(a);
+    const vb = b - Math.floor(b);
+    return va * (1 - u) + vb * u;
+  }
+  
+  // Generate waveform point
+  function generateWavePoint(x, time) {
+    let y = 0;
+    // Base noise
+    y += (noise(x * 0.02 + time * 0.5) - 0.5) * 30;
+    y += (noise(x * 0.05 + time * 0.3) - 0.5) * 15;
+    y += (noise(x * 0.1 + time * 0.7) - 0.5) * 8;
+    
+    // Check for pulses at this position
+    for (const pulse of pulseQueue) {
+      const dist = Math.abs(x - pulse.x);
+      if (dist < 40) {
+        const intensity = Math.cos((dist / 40) * Math.PI * 0.5);
+        y -= pulse.amplitude * intensity * intensity;
+      }
+    }
+    
+    return y;
+  }
+  
+  // Spawn pulse
+  function spawnPulse() {
+    const pulse = {
+      x: canvas.width + 50,
+      amplitude: 80 + Math.random() * 40,
+      hit: false,
+      missed: false
+    };
+    pulseQueue.push(pulse);
+  }
+  
+  // Update game logic
+  function update(timestamp) {
+    if (!game.running) return;
+    
+    game.deltaTime = Math.min((timestamp - game.lastTime) / 1000, 0.05);
+    game.lastTime = timestamp;
+    
+    // Input debounce
+    if (game.inputDebounce > 0) game.inputDebounce -= game.deltaTime;
+    
+    // Shake decay
+    if (game.shakeTimer > 0) {
+      game.shakeTimer -= game.deltaTime;
+      game.vignetteAlpha = Math.max(0, game.vignetteAlpha - game.deltaTime * 3);
+    }
+    
+    // Scroll speed with level
+    const speed = game.scrollSpeed + (game.level - 1) * 25;
+    
+    // Move pulses
+    for (let i = pulseQueue.length - 1; i >= 0; i--) {
+      pulseQueue[i].x -= speed * game.deltaTime;
+      
+      // Check if pulse passed without being hit
+      if (pulseQueue[i].x < -50 && !pulseQueue[i].hit && !pulseQueue[i].missed) {
+        pulseQueue[i].missed = true;
+        addStatic(2);
+        triggerShake();
+      }
+      
+      // Remove off-screen pulses
+      if (pulseQueue[i].x < -100) {
+        pulseQueue.splice(i, 1);
+      }
+    }
+    
+    // Spawn new pulses
+    const spawnChance = 0.008 + game.level * 0.002;
+    if (Math.random() < spawnChance && pulseQueue.length < 3) {
+      spawnPulse();
+    }
+    
+    // Animate extracted signals
+    for (let i = animatingSignals.length - 1; i >= 0; i--) {
+      const sig = animatingSignals[i];
+      sig.progress += game.deltaTime * 3;
+      if (sig.progress >= 1) {
+        extractedSignals.push({
+          targetY: sig.targetY,
+          points: sig.points,
+          flash: 1
+        });
+        animatingSignals.splice(i, 1);
+      }
+    }
+    
+    // Flash decay for extracted signals
+    for (const sig of extractedSignals) {
+      if (sig.flash > 0) sig.flash -= game.deltaTime * 4;
+    }
+  }
+  
+  // Add static
+  function addStatic(amount) {
+    game.staticMeter = Math.min(game.maxStatic, game.staticMeter + amount);
+    if (game.staticMeter >= game.maxStatic) {
+      gameOver();
+    }
+  }
+  
+  // Trigger shake
+  function triggerShake() {
+    game.shakeTimer = 0.2;
+    game.vignetteAlpha = 0.5;
+    playBuzz();
+  }
+  
+  // Handle input
+  function handleInput(e) {
+    e.preventDefault();
+    if (!game.running || game.inputDebounce > 0) return;
+    
+    game.inputDebounce = 0.15;
+    
+    const centerX = canvas.width / 2;
+    let hitPulse = false;
+    
+    // Check for nearby pulses
+    for (const pulse of pulseQueue) {
+      const dist = Math.abs(pulse.x - centerX);
+      if (dist < 50 && !pulse.hit && !pulse.missed) {
+        // Hit!
+        pulse.hit = true;
+        hitPulse = true;
+        
+        // Extract signal
+        const points = [];
+        for (let i = -30; i <= 30; i++) {
+          points.push(generateWavePoint(pulse.x + i, performance.now() / 1000));
+        }
+        
+        animatingSignals.push({
+          startX: centerX,
+          startY: canvas.height / 2,
+          targetY: 80 + extractedSignals.length * 60 + animatingSignals.length * 60,
+          points: points,
+          progress: 0
+        });
+        
+        game.pulsesExtracted++;
+        game.score += Math.floor((50 - dist) * 20);
+        
+        playSuccess();
+        
+        // Check win condition
+        if (game.pulsesExtracted >= game.targetPulses) {
+          nextLevel();
+        }
+        break;
+      }
+    }
+    
+    if (!hitPulse) {
+      // Clicked on noise or missed timing
+      addStatic(1);
+      triggerShake();
+    }
+  }
+  
+  // Next level
+  function nextLevel() {
+    game.level++;
+    game.pulsesExtracted = 0;
+    game.staticMeter = Math.max(0, game.staticMeter - 3);
+    pulseQueue = [];
+    extractedSignals = [];
+    animatingSignals = [];
+  }
+  
+  // Game over
+  function gameOver() {
+    game.running = false;
+    setTimeout(() => {
+      startScreen.classList.remove('hidden');
+      startScreen.querySelector('h1').textContent = 'SIGNAL LOST';
+      startScreen.querySelector('p').innerHTML = `Final Score: ${game.score}<br>Level Reached: ${game.level}`;
+      startBtn.textContent = 'Reinitialize';
+    }, 500);
+  }
+  
+  // Render
+  function render() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const centerY = h / 2;
+    const centerX = w / 2;
+    
+    // Shake offset
+    let shakeX = 0, shakeY = 0;
+    if (game.shakeTimer > 0) {
+      shakeX = (Math.random() - 0.5) * 10;
+      shakeY = (Math.random() - 0.5) * 10;
+    }
+    
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    
+    // Background
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(-10, -10, w + 20, h + 20);
+    
+    // Grid lines (subtle)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < h; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    for (let x = 0; x < w; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    
+    // Draw waveform
+    const time = performance.now() / 1000;
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS.signal;
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = COLORS.signal;
+    
+    for (let x = 0; x < w; x += 2) {
+      const y = centerY + generateWavePoint(x + time * game.scrollSpeed, time);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    
+    // Draw pulse highlights
+    for (const pulse of pulseQueue) {
+      if (pulse.hit) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = pulse.missed ? COLORS.error : COLORS.signal;
+      ctx.lineWidth = 3;
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = pulse.missed ? COLORS.error : COLORS.success;
+      
+      for (let dx = -20; dx <= 20; dx += 2) {
+        const px = pulse.x + dx;
+        const py = centerY + generateWavePoint(px + time * game.scrollSpeed, time);
+        if (dx === -20) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    
+    // Filter line
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS.filterLine;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 5]);
+    ctx.moveTo(centerX, 0);
+    ctx.lineTo(centerX, h);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // Filter line glow
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 8;
+    ctx.moveTo(centerX, 0);
+    ctx.lineTo(centerX, h);
+    ctx.stroke();
+    
+    // Draw animating signals
+    for (const sig of animatingSignals) {
+      const t = sig.progress;
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const currentX = sig.startX + (w - 80 - sig.startX) * ease;
+      const currentY = sig.startY + (sig.targetY - sig.startY) * ease;
+      
+      ctx.beginPath();
+      ctx.strokeStyle = COLORS.success;
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = COLORS.success;
+      
+      for (let i = 0; i < sig.points.length; i++) {
+        const px = currentX + (i - 30) * 2;
+        const py = currentY + sig.points[i] * 0.5;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    
+    // Draw extracted signals
+    for (const sig of extractedSignals) {
+      ctx.beginPath();
+      const alpha = sig.flash > 0 ? 1 : 0.7;
+      ctx.strokeStyle = sig.flash > 0 ? COLORS.success : COLORS.signal;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2;
+      
+      for (let i = 0; i < sig.points.length; i++) {
+        const px = w - 60 + (i - 30);
+        const py = sig.targetY + sig.points[i] * 0.3;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    
+    // HUD - Score and Level
+    const fontSize = Math.min(w, h) * 0.035;
+    ctx.font = `${fontSize}px Consolas, monospace`;
+    ctx.fillStyle = COLORS.ui;
+    ctx.textAlign = 'left';
+    ctx.fillText(`LEVEL ${game.level}`, 20, fontSize + 10);
+    ctx.fillText(`SCORE ${game.score}`, 20, fontSize * 2 + 20);
+    ctx.fillText(`PULSES ${game.pulsesExtracted}/${game.targetPulses}`, 20, fontSize * 3 + 30);
+    
+    // Static meter
+    const meterWidth = w * 0.6;
+    const meterHeight = 20;
+    const meterX = (w - meterWidth) / 2;
+    const meterY = h - 40;
+    
+    // Meter background
+    ctx.fillStyle = 'rgba(255, 69, 0, 0.2)';
+    ctx.fillRect(meterX, meterY, meterWidth, meterHeight);
+    
+    // Meter fill (jagged)
+    const fillWidth = (game.staticMeter / game.maxStatic) * meterWidth;
+    ctx.fillStyle = COLORS.error;
+    ctx.beginPath();
+    ctx.moveTo(meterX, meterY + meterHeight);
+    for (let x = 0; x <= fillWidth; x += 4) {
+      const jag = (Math.random() - 0.5) * 6;
+      ctx.lineTo(meterX + x, meterY + jag);
+    }
+    ctx.lineTo(meterX + fillWidth, meterY + meterHeight);
+    ctx.closePath();
+    ctx.fill();
+    
+    // Meter border
+    ctx.strokeStyle = COLORS.error;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(meterX, meterY, meterWidth, meterHeight);
+    
+    // Static label
+    ctx.fillStyle = COLORS.ui;
+    ctx.textAlign = 'center';
+    ctx.fillText('STATIC INTERFERENCE', w / 2, meterY - 8);
+    
+    // Vignette on fail
+    if (game.vignetteAlpha > 0) {
+      const gradient = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h) * 0.7);
+      gradient.addColorStop(0, 'rgba(255, 69, 0, 0)');
+      gradient.addColorStop(1, `rgba(255, 69, 0, ${game.vignetteAlpha})`);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, w, h);
+    }
+    
+    ctx.restore();
+  }
+  
+  // Game loop
+  function gameLoop(timestamp) {
+    if (!game.running) return;
+    update(timestamp);
+    render();
+    requestAnimationFrame(gameLoop);
+  }
+  
+  // Start game
+  function startGame() {
+    game.running = true;
+    game.level = 1;
+    game.score = 0;
+    game.staticMeter = 0;
+    game.pulsesExtracted = 0;
+    game.lastTime = performance.now();
+    game.shakeTimer = 0;
+    game.vignetteAlpha = 0;
+    pulseQueue = [];
+    extractedSignals = [];
+    animatingSignals = [];
+    
+    startScreen.classList.add('hidden');
+    initAudio();
+    requestAnimationFrame(gameLoop);
+  }
+  
+  // Event listeners
+  startBtn.addEventListener('click', startGame);
+  canvas.addEventListener('mousedown', handleInput);
+  canvas.addEventListener('touchstart', handleInput, { passive: false });
+  
+  window.addEventListener('resize', resizeCanvas);
+  
+  // Visibility change handler
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.running) {
+      game.running = false;
+    } else if (!document.hidden && game.staticMeter < game.maxStatic) {
+      // Resume handled by re-clicking start
+    }
+  });
+  
+  // Initial setup
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>

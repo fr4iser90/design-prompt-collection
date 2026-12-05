@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plate &amp; Press — Ink Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;border-radius:0!important}
+html,body{height:100%;overflow:hidden;background:#f5f5f5;color:#1a1a1a;font-family:'Source Sans 3','Source Sans Pro',sans-serif;font-size:14px;line-height:1.4}
+
+/* ── HEADER ── */
+.header{display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 24px;border-bottom:1px solid #1a1a1a;background:#f5f5f5}
+.brand{font-family:'Bebas Neue',sans-serif;font-size:48px;letter-spacing:.1em;text-transform:uppercase;line-height:1}
+.status-text{font-family:'Source Sans 3','Source Sans Pro',sans-serif;font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;opacity:.6}
+
+/* ── MAIN SPLIT ── */
+.main{display:flex;height:calc(100vh - 100px);overflow:hidden}
+.canvas-col{width:60%;display:flex;flex-direction:column;border-right:1px solid #1a1a1a;position:relative}
+.controls-col{width:40%;overflow-y:auto;transform:translateX(100%);animation:slideIn .4s cubic-bezier(.2,.8,.2,1) forwards}
+
+@keyframes slideIn{to{transform:translateX(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ── WARNING BANNER ── */
+.warning-banner{background:#ff0000;color:#fff;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.1em;text-transform:uppercase;text-align:center;padding:8px 16px;max-height:0;overflow:hidden;transition:max-height .3s ease,padding .3s ease;will-change:max-height}
+.warning-banner.visible{max-height:48px;padding:8px 16px}
+
+/* ── CANVAS AREA ── */
+.canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;animation:fadeIn .6s ease-in-out .1s forwards;position:relative;overflow:hidden}
+#paperCanvas{border:1px solid #1a1a1a;display:block;image-rendering:pixelated;max-width:100%;max-height:100%}
+
+/* ── CONTROLS PANEL ── */
+.panel-inner{padding:24px}
+.panel-title{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:20px;border-bottom:1px solid #1a1a1a;padding-bottom:8px}
+
+/* ── SLIDER GROUPS ── */
+.slider-group{display:flex;align-items:center;gap:16px;margin-bottom:20px;padding:12px 0;border-bottom:1px solid rgba(26,26,26,.15)}
+.slider-label{font-family:'Bebas Neue',sans-serif;font-size:32px;width:36px;text-align:center;flex-shrink:0;letter-spacing:.05em}
+.slider-value{font-family:'Bebas Neue',sans-serif;font-size:24px;width:52px;text-align:right;flex-shrink:0;letter-spacing:.05em}
+.slider-track{flex:1;position:relative;height:44px;display:flex;align-items:center}
+
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;background:#ddd;outline:none;cursor:pointer;border:1px solid #1a1a1a}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:36px;background:#1a1a1a;cursor:pointer;border:none}
+input[type=range]::-moz-range-thumb{width:20px;height:36px;background:#1a1a1a;cursor:pointer;border:none}
+input[type=range]:focus{outline:2px solid #1a1a1a;outline-offset:2px}
+
+.slider-group.error-state{border-color:#ff0000;box-shadow:inset 0 0 0 1px #ff0000}
+
+/* ── SWATCH ROW ── */
+.swatch-row{display:flex;gap:0;margin:20px 0;border:1px solid #1a1a1a;height:32px}
+.swatch{flex:1;transition:background-color .15s}
+
+/* ── METRICS ── */
+.metrics{margin-top:24px}
+.metric-block{padding:16px 0;border-top:1px solid #1a1a1a}
+.metric-label{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-bottom:4px}
+.metric-value{font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:.05em}
+.metric-sub{font-family:'Source Sans 3','Source Sans Pro',sans-serif;font-size:13px;opacity:.5;margin-top:2px}
+
+.quality-bar{height:8px;background:#ddd;margin-top:8px;border:1px solid #1a1a1a}
+.quality-fill{height:100%;background:#1a1a1a;transition:width .3s ease}
+
+/* ── RESET BUTTON ── */
+.btn-reset{display:block;width:100%;margin-top:24px;padding:14px;background:#1a1a1a;color:#f5f5f5;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.15em;text-transform:uppercase;border:none;cursor:pointer;text-align:center}
+.btn-reset:hover{background:#333}
+.btn-reset:active{background:#000}
+
+/* ── FOOTER ── */
+.footer{height:40px;display:flex;align-items:center;justify-content:center;border-top:1px solid #1a1a1a;font-size:13px;opacity:.5;letter-spacing:.05em}
+
+/* ── MOBILE ── */
+@media(max-width:767px){
+  html,body{overflow:auto}
+  .header{padding:0 16px}
+  .brand{font-size:32px}
+  .status-text{font-size:12px}
+  .main{flex-direction:column;height:auto}
+  .canvas-col{width:100%;height:50vh;border-right:none;border-bottom:1px solid #1a1a1a}
+  .controls-col{width:100%;transform:translateY(0)!important;animation:none}
+  .canvas-wrap{padding:12px}
+  .panel-inner{padding:16px}
+  .slider-label{font-size:24px;width:28px}
+  .slider-value{font-size:20px;width:44px}
+  input[type=range]{height:8px}
+  input[type=range]::-webkit-slider-thumb{width:28px;height:44px}
+  input[type=range]::-moz-range-thumb{width:28px;height:44px}
+  .metric-value{font-size:28px}
+  .footer{height:auto;padding:8px;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="brand">Plate &amp; Press</div>
+  <div class="status-text" id="statusText">Ready</div>
+</header>
+
+<main class="main">
+  <section class="canvas-col">
+    <div class="warning-banner" id="warningBanner">⚠ RISK OF SET-OFF — INK COVERAGE EXCEEDS 300%</div>
+    <div class="canvas-wrap">
+      <canvas id="paperCanvas" role="img" aria-label="CMYK ink coverage simulation on paper"></canvas>
+    </div>
+  </section>
+
+  <aside class="controls-col">
+    <div class="panel-inner">
+      <div class="panel-title">Ink Density Control</div>
+
+      <div class="slider-group" id="groupC">
+        <span class="slider-label">C</span>
+        <div class="slider-track">
+          <input type="range" min="0" max="100" value="0" id="sliderC" aria-label="Cyan ink density percentage">
+        </div>
+        <span class="slider-value" id="valC">0%</span>
+      </div>
+
+      <div class="slider-group" id="groupM">
+        <span class="slider-label">M</span>
+        <div class="slider-track">
+          <input type="range" min="0" max="100" value="0" id="sliderM" aria-label="Magenta ink density percentage">
+        </div>
+        <span class="slider-value" id="valM">0%</span>
+      </div>
+
+      <div class="slider-group" id="groupY">
+        <span class="slider-label">Y</span>
+        <div class="slider-track">
+          <input type="range" min="0" max="100" value="0" id="sliderY" aria-label="Yellow ink density percentage">
+        </div>
+        <span class="slider-value" id="valY">0%</span>
+      </div>
+
+      <div class="slider-group" id="groupK">
+        <span class="slider-label">K</span>
+        <div class="slider-track">
+          <input type="range" min="0" max="100" value="0" id="sliderK" aria-label="Black ink density percentage">
+        </div>
+        <span class="slider-value" id="valK">0%</span>
+      </div>
+
+      <div class="swatch-row">
+        <div class="swatch" id="swatchC" style="background:#ffffff"></div>
+        <div class="swatch" id="swatchM" style="background:#ffffff"></div>
+        <div class="swatch" id="swatchY" style="background:#ffffff"></div>
+        <div class="swatch" id="swatchK" style="background:#ffffff"></div>
+        <div class="swatch" id="swatchMix" style="background:#ffffff;border-left:1px solid #1a1a1a"></div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric-block">
+          <div class="metric-label">Total Coverage</div>
+          <div class="metric-value" id="coverageVal">0%</div>
+          <div class="metric-sub">Maximum recommended: 300%</div>
+        </div>
+        <div class="metric-block">
+          <div class="metric-label">Cost Estimate</div>
+          <div class="metric-value" id="costVal">$0.00</div>
+          <div class="metric-sub">Based on 1,000 impressions</div>
+        </div>
+        <div class="metric-block">
+          <div class="metric-label">Quality Score</div>
+          <div class="metric-value" id="qualityVal">—</div>
+          <div class="quality-bar"><div class="quality-fill" id="qualityFill" style="width:0%"></div></div>
+          <div class="metric-sub" id="qualitySub">Adjust sliders to evaluate</div>
+        </div>
+      </div>
+
+      <button class="btn-reset" id="btnReset" aria-label="Reset all ink values to zero">Reset All</button>
+    </div>
+  </aside>
+</main>
+
+<footer class="footer">Estimates only. Not a proof.</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  // ── CONSTANTS ──
+  const GRID = 100;
+  const CELL_PX = 5;
+  const CANVAS_PX = GRID * CELL_PX;
+  const BLEED_FACTOR = 0.05;
+  const INK_COST_PER_PCT = 0.0012;
+  const BASE_PRESS_COST = 0.50;
+
+  // ── STATE ──
+  let cmyk = { c: 0, m: 0, y: 0, k: 0 };
+  let needsRedraw = true;
+  let isDragging = false;
+  let blurRadius = 0;
+  let blurDecayTimer = null;
+  let lastInputTime = 0;
+  let rapidMoveCount = 0;
+
+  // ── DOM REFS ──
+  const canvas = document.getElementById('paperCanvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: false });
+  canvas.width = CANVAS_PX;
+  canvas.height = CANVAS_PX;
+
+  const sliders = {
+    c: document.getElementById('sliderC'),
+    m: document.getElementById('sliderM'),
+    y: document.getElementById('sliderY'),
+    k: document.getElementById('sliderK')
+  };
+  const valEls = {
+    c: document.getElementById('valC'),
+    m: document.getElementById('valM'),
+    y: document.getElementById('valY'),
+    k: document.getElementById('valK')
+  };
+  const groupEls = {
+    c: document.getElementById('groupC'),
+    m: document.getElementById('groupM'),
+    y: document.getElementById('groupY'),
+    k: document.getElementById('groupK')
+  };
+  const swatchEls = {
+    c: document.getElementById('swatchC'),
+    m: document.getElementById('swatchM'),
+    y: document.getElementById('swatchY'),
+    k: document.getElementById('swatchK'),
+    mix: document.getElementById('swatchMix')
+  };
+
+  const warningBanner = document.getElementById('warningBanner');
+  const coverageVal = document.getElementById('coverageVal');
+  const costVal = document.getElementById('costVal');
+  const qualityVal = document.getElementById('qualityVal');
+  const qualityFill = document.getElementById('qualityFill');
+  const qualitySub = document.getElementById('qualitySub');
+  const statusText = document.getElementById('statusText');
+  const btnReset = document.getElementById('btnReset');
+
+  // ── NOISE TEXTURE (generated once) ──
+  const noiseCanvas = document.createElement('canvas');
+  noiseCanvas.width = CANVAS_PX;
+  noiseCanvas.height = CANVAS_PX;
+  const noiseCtx = noiseCanvas.getContext('2d');
+
+  function generateNoise() {
+    const imageData = noiseCtx.createImageData(CANVAS_PX, CANVAS_PX);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const v = 235 + Math.random() * 20 | 0;
+      data[i] = v;
+      data[i+1] = v;
+      data[i+2] = v;
+      data[i+3] = 255;
+    }
+    noiseCtx.putImageData(imageData, 0, 0);
+  }
+  generateNoise();
+
+  // ── CMYK → RGB ──
+  function cmykToRGB(c, m, y, k) {
+    const cc = c / 100, mm = m / 100, yy = y / 100, kk = k / 100;
+    const r = Math.round(255 * (1 - cc) * (1 - kk));
+    const g = Math.round(255 * (1 - mm) * (1 - kk));
+    const b = Math.round(255 * (1 - yy) * (1 - kk));
+    return [r, g, b];
+  }
+
+  // ── APPLY BLEED ──
+  function applyBleed(base) {
+    const result = { ...base };
+    const channels = ['c','m','y','k'];
+    const bleedMap = {
+      c: { targets: ['m','y'], factor: BLEED_FACTOR },
+      m: { targets: ['c','y'], factor: BLEED_FACTOR * 0.8 },
+      y: { targets: ['c','m'], factor: BLEED_FACTOR * 0.6 },
+      k: { targets: ['c','m','y'], factor: BLEED_FACTOR * 1.2 }
+    };
+    for (const ch of channels) {
+      if (base[ch] > 0 && bleedMap[ch]) {
+        const info = bleedMap[ch];
+        const bleedAmount = base[ch] * info.factor;
+        for (const t of info.targets) {
+          result[t] = Math.min(100, result[t] + bleedAmount);
+        }
+      }
+    }
+    return result;
+  }
+
+  // ── RENDER CANVAS ──
+  function renderCanvas() {
+    const effective = applyBleed(cmyk);
+    const totalCoverage = cmyk.c + cmyk.m + cmyk.y + cmyk.k;
+
+    // Clear with white
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, CANVAS_PX, CANVAS_PX);
+
+    if (totalCoverage === 0) {
+      // Just draw noise overlay
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(noiseCanvas, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      updateMetrics(effective);
+      return;
+    }
+
+    // Draw pixel grid
+    const cellData = new Uint8ClampedArray(CANVAS_PX * CANVAS_PX * 4);
+
+    for (let gy = 0; gy < GRID; gy++) {
+      for (let gx = 0; gx < GRID; gx++) {
+        // Add slight per-cell variation for realism
+        const jitter = (Math.random() - 0.5) * 2;
+        const ec = Math.max(0, Math.min(100, effective.c + jitter));
+        const em = Math.max(0, Math.min(100, effective.m + jitter));
+        const ey = Math.max(0, Math.min(100, effective.y + jitter));
+        const ek = Math.max(0, Math.min(100, effective.k + jitter));
+        const [r, g, b] = cmykToRGB(ec, em, ey, ek);
+
+        for (let py = 0; py < CELL_PX; py++) {
+          for (let px = 0; px < CELL_PX; px++) {
+            const idx = ((gy * CELL_PX + py) * CANVAS_PX + (gx * CELL_PX + px)) * 4;
+            cellData[idx]     = r;
+            cellData[idx + 1] = g;
+            cellData[idx + 2] = b;
+            cellData[idx + 3] = 255;
+          }
+        }
+      }
+    }
+
+    const imgData = new ImageData(cellData, CANVAS_PX, CANVAS_PX);
+    ctx.putImageData(imgData, 0, 0);
+
+    // Apply wet blur during drag
+    if (blurRadius > 0.1) {
+      ctx.filter = `blur(${blurRadius}px)`;
+      ctx.drawImage(canvas, 0, 0);
+      ctx.filter = 'none';
+    }
+
+    // Noise overlay
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(noiseCanvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+
+    updateMetrics(effective);
+  }
+
+  // ── UPDATE UI METRICS ──
+  function updateMetrics(effective) {
+    const totalCoverage = cmyk.c + cmyk.m + cmyk.y + cmyk.k;
+    const displayCoverage = Math.round(totalCoverage);
+
+    // Slider values
+    valEls.c.textContent = cmyk.c + '%';
+    valEls.m.textContent = cmyk.m + '%';
+    valEls.y.textContent = cmyk.y + '%';
+    valEls.k.textContent = cmyk.k + '%';
+
+    // Swatches
+    const [cr, cg, cb] = cmykToRGB(cmyk.c, 0, 0, 0);
+    const [mr, mg, mb] = cmykToRGB(0, cmyk.m, 0, 0);
+    const [yr, yg, yb] = cmykToRGB(0, 0, cmyk.y, 0);
+    const [kr, kg, kb] = cmykToRGB(0, 0, 0, cmyk.k);
+    const [xr, xg, xb] = cmykToRGB(effective.c, effective.m, effective.y, effective.k);
+
+    swatchEls.c.style.background = `rgb(${cr},${cg},${cb})`;
+    swatchEls.m.style.background = `rgb(${mr},${mg},${mb})`;
+    swatchEls.y.style.background = `rgb(${yr},${yg},${yb})`;
+    swatchEls.k.style.background = `rgb(${kr},${kg},${kb})`;
+    swatchEls.mix.style.background = `rgb(${xr},${xg},${xb})`;
+
+    // Coverage
+    coverageVal.textContent = displayCoverage + '%';
+
+    // Cost
+    const inkCost = (totalCoverage / 100) * INK_COST_PER_PCT * 1000;
+    const totalCost = BASE_PRESS_COST + inkCost;
+    costVal.textContent = '$' + totalCost.toFixed(2);
+
+    // Quality
+    let qualityScore, qualityLabel, qualityDesc;
+    if (totalCoverage === 0) {
+      qualityScore = 0;
+      qualityLabel = '—';
+      qualityDesc = 'Adjust sliders to evaluate';
+    } else if (totalCoverage > 300) {
+      qualityScore = 15;
+      qualityLabel = 'POOR';
+      qualityDesc = 'Excessive ink — set-off risk';
+    } else if (totalCoverage > 240) {
+      qualityScore = 45;
+      qualityLabel = 'FAIR';
+      qualityDesc = 'Heavy coverage — monitor drying';
+    } else if (totalCoverage > 120) {
+      qualityScore = 75;
+      qualityLabel = 'GOOD';
+      qualityDesc = 'Acceptable range for most stocks';
+    } else {
+      qualityScore = 90;
+      qualityLabel = 'EXCELLENT';
+      qualityDesc = 'Light coverage — optimal output';
+    }
+
+    qualityVal.textContent = qualityLabel;
+    qualityFill.style.width = qualityScore + '%';
+    qualitySub.textContent = qualityDesc;
+
+    // Warning banner
+    if (totalCoverage > 300) {
+      warningBanner.classList.add('visible');
+      statusText.textContent = 'WARNING';
+      statusText.style.color = '#ff0000';
+    } else {
+      warningBanner.classList.remove('visible');
+      statusText.textContent = 'Ready';
+      statusText.style.color = '';
+    }
+
+    // Canvas aria
+    canvas.setAttribute('aria-label',
+      `Paper simulation: C${cmyk.c}% M${cmyk.m}% Y${cmyk.y}% K${cmyk.k}%. Total coverage ${displayCoverage}%.`
+    );
+  }
+
+  // ── BLUR DECAY LOGIC ──
+  function startBlurDecay() {
+    if (blurDecayTimer) clearTimeout(blurDecayTimer);
+    blurDecayTimer = setTimeout(() => {
+      const decay = () => {
+        blurRadius *= 0.85;
+        if (blurRadius < 0.05) {
+          blurRadius = 0;
+          needsRedraw = true;
+          return;
+        }
+        needsRedraw = true;
+        requestAnimationFrame(decay);
+      };
+      decay();
+    }, 200);
+  }
+
+  function onSliderInput(channel) {
+    const now = performance.now();
+    const val = parseInt(sliders[channel].value, 10);
+
+    // Clamp and validate
+    if (isNaN(val) || val < 0 || val > 100) {
+      groupEls[channel].classList.add('error-state');
+      setTimeout(() => groupEls[channel].classList.remove('error-state'), 600);
+      return;
+    }
+    groupEls[channel].classList.remove('error-state');
+
+    cmyk[channel] = val;
+
+    // Track rapid movement for increased blur
+    if (now - lastInputTime < 100) {
+      rapidMoveCount++;
+    } else {
+      rapidMoveCount = 0;
+    }
+    lastInputTime = now;
+
+    if (isDragging) {
+      blurRadius = Math.min(2, 0.5 + rapidMoveCount * 0.15);
+      startBlurDecay();
+    }
+
+    needsRedraw = true;
+    statusText.textContent = 'ADJUSTING';
+    statusText.style.color = '';
+  }
+
+  // ── EVENT LISTENERS ──
+  Object.keys(sliders).forEach(ch => {
+    sliders[ch].addEventListener('input', () => onSliderInput(ch));
+    sliders[ch].addEventListener('mousedown', () => { isDragging = true; });
+    sliders[ch].addEventListener('touchstart', () => { isDragging = true; }, { passive: true });
+  });
+
+  function endDrag() {
+    isDragging = false;
+    startBlurDecay();
+    setTimeout(() => {
+      if (!isDragging) statusText.textContent = 'Ready';
+    }, 500);
+  }
+
+  document.addEventListener('mouseup', endDrag);
+  document.addEventListener('touchend', endDrag);
+
+  btnReset.addEventListener('click', () => {
+    Object.keys(sliders).forEach(ch => {
+      sliders[ch].value = 0;
+      cmyk[ch] = 0;
+    });
+    needsRedraw = true;
+  });
+
+  // ── RESPONSIVE CANVAS SIZE ──
+  function resizeCanvas() {
+    const wrap = canvas.parentElement;
+    const maxW = wrap.clientWidth - 48;
+    const maxH = wrap.clientHeight - 48;
+    const size = Math.min(maxW, maxH, CANVAS_PX);
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+  }
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    needsRedraw = true;
+  });
+
+  // ── RENDER LOOP ──
+  function loop() {
+    if (needsRedraw) {
+      renderCanvas();
+      needsRedraw = false;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ── INIT ──
+  resizeCanvas();
+  needsRedraw = true;
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

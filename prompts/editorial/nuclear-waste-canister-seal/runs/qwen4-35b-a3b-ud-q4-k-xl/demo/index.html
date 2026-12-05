@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Containment Protocol — DeepVault Reports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:#0A0F14;
+  color:#E6F7FF;
+  font-family:'JetBrains Mono',monospace;
+  font-size:1rem;
+  line-height:1.6;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* ── Noise Overlay ── */
+#noise-overlay{
+  position:fixed;inset:0;z-index:9998;pointer-events:none;
+  opacity:.04;transition:opacity .6s ease;
+}
+/* ── Vignette ── */
+#vignette{
+  position:fixed;inset:0;z-index:9997;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 50%,rgba(255,69,0,.15) 100%);
+  opacity:0;transition:opacity .8s ease;
+}
+/* ── Particle Canvas ── */
+#particle-canvas{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+}
+/* ── Masthead ── */
+.masthead{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  height:60px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 2rem;
+  background:rgba(10,15,20,.92);
+  border-bottom:1px solid rgba(136,146,155,.15);
+  transition:border-color .3s ease;
+}
+.masthead.alert{border-bottom-color:#FF4500}
+.masthead.critical{animation:pulse-border 1.5s ease-in-out infinite}
+@keyframes pulse-border{
+  0%,100%{border-bottom-color:rgba(255,69,0,.6)}
+  50%{border-bottom-color:rgba(255,69,0,1)}
+}
+.masthead-brand{
+  font-family:'Oswald',sans-serif;font-weight:600;font-size:1.1rem;
+  text-transform:uppercase;letter-spacing:.04em;color:#E6F7FF;
+}
+.masthead-integrity{
+  font-family:'JetBrains Mono',monospace;font-size:.85rem;font-weight:400;
+  color:#E6F7FF;transition:color .3s ease;
+}
+.masthead-integrity.warn{color:#FF4500}
+.scroll-line{
+  position:absolute;bottom:0;left:0;height:2px;
+  background:#FF4500;width:0%;transition:width 50ms linear;
+}
+/* ── Hero ── */
+.hero{
+  position:relative;z-index:1;
+  height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:2rem;
+  text-align:center;padding:2rem;
+}
+.canister-wrap{
+  width:220px;height:220px;position:relative;
+  animation:canister-enter .8s cubic-bezier(.34,1.56,.64,1) both;
+}
+@keyframes canister-enter{
+  from{transform:scale(1.3);opacity:0}
+  to{transform:scale(1);opacity:1}
+}
+.canister-svg{width:100%;height:100%}
+.hero-title{
+  font-family:'Oswald',sans-serif;font-weight:700;
+  font-size:clamp(2.2rem,6vw,4.5rem);
+  text-transform:uppercase;letter-spacing:-.02em;line-height:1.05;
+  animation:title-enter .8s ease .3s both;
+}
+@keyframes title-enter{
+  from{opacity:0;transform:translateY(20px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.hero-sub{
+  font-family:'JetBrains Mono',monospace;font-size:.9rem;font-weight:300;
+  color:#88929B;text-transform:uppercase;letter-spacing:.08em;
+  animation:title-enter .8s ease .5s both;
+}
+.hero-intro{
+  font-family:'Oswald',sans-serif;font-weight:500;
+  font-size:clamp(1.1rem,2.5vw,1.6rem);
+  color:#E6F7FF;max-width:600px;
+  animation:title-enter .8s ease .7s both;
+}
+/* ── Chapter Rail ── */
+.chapter-rail{
+  position:fixed;left:0;top:50%;transform:translateY(-50%);
+  z-index:50;width:80px;
+  display:flex;flex-direction:column;align-items:center;gap:1.5rem;
+  padding:1rem 0;
+}
+.chapter-marker{
+  font-family:'Oswald',sans-serif;font-weight:500;font-size:1.1rem;
+  color:#88929B;text-decoration:none;cursor:pointer;
+  transition:color .3s ease,transform .3s ease;
+  position:relative;
+}
+.chapter-marker::before{
+  content:'';position:absolute;left:-12px;top:50%;transform:translateY(-50%);
+  width:4px;height:4px;background:#88929B;border-radius:0;
+  transition:background .3s ease,height .3s ease;
+}
+.chapter-marker.active{color:#FF4500;transform:scale(1.15)}
+.chapter-marker.active::before{background:#FF4500;height:16px}
+/* ── Article Container ── */
+.article-wrapper{
+  position:relative;z-index:1;
+  max-width:720px;margin:0 auto;
+  padding:2rem 2rem 6rem;
+  transform-origin:top center;
+  transition:transform .4s ease,filter .4s ease;
+}
+/* ── Typography ── */
+.section-num{
+  font-family:'Oswald',sans-serif;font-weight:700;
+  font-size:5rem;color:rgba(255,69,0,.12);
+  line-height:1;margin-bottom:-.5rem;
+  letter-spacing:-.03em;
+}
+h2{
+  font-family:'Oswald',sans-serif;font-weight:600;
+  font-size:clamp(1.4rem,3vw,2rem);
+  text-transform:uppercase;letter-spacing:-.01em;
+  margin-bottom:1.5rem;padding-bottom:.75rem;
+  border-bottom:2px solid #FF4500;
+  display:inline-block;
+}
+p{margin-bottom:1.25rem;font-weight:400}
+.caption{font-size:.8rem;color:#88929B;font-style:normal;margin-bottom:1rem}
+section{margin-bottom:5rem;scroll-margin-top:80px}
+/* ── Pull Quote ── */
+.pull-quote{
+  font-family:'Oswald',sans-serif;font-weight:500;
+  font-size:clamp(1.3rem,2.5vw,1.8rem);
+  line-height:1.35;
+  border-left:4px solid #FF4500;
+  padding:1.5rem 0 1.5rem 1.5rem;
+  margin:2.5rem 0;
+  color:#E6F7FF;
+}
+/* ── Hazard Block ── */
+.hazard-block{
+  background:#1A232E;
+  border-left:4px solid #FF4500;
+  padding:1.5rem;margin:2.5rem 0;
+  font-size:.85rem;text-transform:uppercase;
+  letter-spacing:.06em;line-height:1.7;
+  font-weight:400;
+}
+.hazard-label{
+  font-family:'Oswald',sans-serif;font-weight:700;
+  font-size:1rem;color:#FF4500;
+  margin-bottom:.5rem;display:block;
+}
+/* ── Data Log ── */
+.data-log{
+  background:#1A232E;padding:1.25rem 1.5rem;margin:2rem 0;
+  font-size:.8rem;line-height:1.8;
+  border:1px solid rgba(136,146,155,.15);
+}
+.data-log-title{
+  font-family:'Oswald',sans-serif;font-weight:600;
+  font-size:.85rem;text-transform:uppercase;
+  letter-spacing:.1em;color:#FF4500;margin-bottom:.75rem;
+}
+.data-row{display:flex;justify-content:space-between;border-bottom:1px solid rgba(136,146,155,.08);padding:2px 0}
+.data-key{color:#88929B}.data-val{color:#E6F7FF;font-weight:500}
+/* ── Canister Diagram (CSS) ── */
+.canister-diagram{
+  display:flex;flex-direction:column;align-items:center;
+  margin:2.5rem auto;gap:0;position:relative;
+}
+.canister-layer{
+  border:2px solid #B87333;display:flex;align-items:center;
+  justify-content:center;font-size:.7rem;color:#88929B;
+  text-transform:uppercase;letter-spacing:.08em;
+  font-family:'JetBrains Mono',monospace;
+}
+.layer-1{width:120px;height:40px;border-color:#B87333;background:rgba(184,115,51,.08)}
+.layer-2{width:160px;height:40px;border-color:rgba(184,115,51,.7);background:rgba(184,115,51,.04);margin-top:-1px}
+.layer-3{width:200px;height:40px;border-color:rgba(184,115,51,.4);background:transparent;margin-top:-1px}
+.layer-4{width:240px;height:40px;border-color:rgba(184,115,51,.2);background:transparent;margin-top:-1px}
+.diagram-caption{
+  font-size:.75rem;color:#88929B;margin-top:1rem;
+  text-align:center;text-transform:uppercase;letter-spacing:.06em;
+}
+/* ── Footer ── */
+.report-footer{
+  position:relative;z-index:1;
+  text-align:center;padding:6rem 2rem 8rem;
+}
+.footer-text{
+  font-family:'Oswald',sans-serif;font-weight:700;
+  font-size:clamp(1.5rem,4vw,2.5rem);
+  color:#FF4500;text-transform:uppercase;
+  letter-spacing:.05em;
+}
+.footer-sub{
+  font-family:'JetBrains Mono',monospace;font-size:.75rem;
+  color:#88929B;margin-top:1rem;text-transform:uppercase;
+  letter-spacing:.1em;
+}
+/* ── Responsive ── */
+@media(max-width:768px){
+  .chapter-rail{display:none}
+  .masthead{padding:0 1rem}
+  .article-wrapper{padding:1.5rem 1.25rem 4rem}
+  .hero{padding:1.5rem}
+  .canister-wrap{width:160px;height:160px}
+  .layer-4{width:180px}.layer-3{width:150px}.layer-2{width:120px}.layer-1{width:90px}
+}
+/* ── Reduced Motion ── */
+@media(prefers-reduced-motion:reduce){
+  .canister-wrap{animation:none}
+  .hero-title,.hero-sub,.hero-intro{animation:none}
+  .article-wrapper{transform:none!important;filter:none!important}
+  #vignette{opacity:0!important}
+  .masthead.critical{animation:none}
+}
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:#0A0F14}
+::-webkit-scrollbar-thumb{background:#88929B}
+::-webkit-scrollbar-thumb:hover{background:#FF4500}
+</style>
+</head>
+<body>
+
+<!-- Noise Overlay -->
+<svg id="noise-overlay" width="100%" height="100%">
+  <filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" stitchTiles="stitch"/></filter>
+  <rect width="100%" height="100%" filter="url(#noiseFilter)"/>
+</svg>
+
+<!-- Vignette -->
+<div id="vignette"></div>
+
+<!-- Particle Canvas -->
+<canvas id="particle-canvas"></canvas>
+
+<!-- Masthead -->
+<header class="masthead" id="masthead">
+  <div class="masthead-brand">DeepVault Reports</div>
+  <div class="masthead-integrity" id="integrity-display">SEAL INTEGRITY: 100%</div>
+  <div class="scroll-line" id="scroll-line"></div>
+</header>
+
+<!-- Chapter Rail -->
+<nav class="chapter-rail" id="chapter-rail">
+  <a class="chapter-marker active" href="#section-01" data-chapter="01">01</a>
+  <a class="chapter-marker" href="#section-02" data-chapter="02">02</a>
+  <a class="chapter-marker" href="#section-03" data-chapter="03">03</a>
+</nav>
+
+<!-- Hero -->
+<section class="hero" id="hero">
+  <div class="canister-wrap" id="canister-wrap">
+    <svg class="canister-svg" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+      <!-- Outer ring -->
+      <circle cx="110" cy="110" r="105" fill="none" stroke="#B87333" stroke-width="2" opacity=".25"/>
+      <!-- Ring 2 -->
+      <circle cx="110" cy="110" r="88" fill="none" stroke="#B87333" stroke-width="3" opacity=".45"/>
+      <!-- Ring 3 -->
+      <circle cx="110" cy="110" r="70" fill="none" stroke="#B87333" stroke-width="4" opacity=".7"/>
+      <!-- Inner seal ring -->
+      <circle cx="110" cy="110" r="52" fill="none" stroke="#B87333" stroke-width="5" opacity="1"/>
+      <!-- Core -->
+      <circle cx="110" cy="110" r="30" fill="rgba(184,115,51,.1)" stroke="#B87333" stroke-width="2"/>
+      <!-- Bolt holes on outer ring -->
+      <g id="bolts" style="transform-origin:110px 110px">
+        <circle cx="110" cy="18" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="182" cy="38" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="202" cy="110" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="182" cy="182" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="110" cy="202" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="38" cy="182" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="18" cy="110" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+        <circle cx="38" cy="38" r="4" fill="#0A0F14" stroke="#B87333" stroke-width="1.5"/>
+      </g>
+      <!-- Cross hair -->
+      <line x1="110" y1="85" x2="110" y2="135" stroke="#B87333" stroke-width="1" opacity=".5"/>
+      <line x1="85" y1="110" x2="135" y2="110" stroke="#B87333" stroke-width="1" opacity=".5"/>
+      <!-- Notch marks on ring 3 -->
+      <g style="transform-origin:110px 110px" id="notches">
+        <line x1="110" y1="40" x2="110" y2="46" stroke="#E6F7FF" stroke-width="1" opacity=".3"/>
+        <line x1="180" y1="110" x2="174" y2="110" stroke="#E6F7FF" stroke-width="1" opacity=".3"/>
+        <line x1="110" y1="180" x2="110" y2="174" stroke="#E6F7FF" stroke-width="1" opacity=".3"/>
+        <line x1="40" y1="110" x2="46" y2="110" stroke="#E6F7FF" stroke-width="1" opacity=".3"/>
+      </g>
+    </svg>
+  </div>
+  <h1 class="hero-title">The Containment<br>Protocol</h1>
+  <p class="hero-sub">Repository Safety Analysis // Vol. IV</p>
+  <p class="hero-intro">The repository is sealed. The clock is ticking.</p>
+</section>
+
+<!-- Article -->
+<main class="article-wrapper" id="article-wrapper">
+
+  <!-- HAZARD NOTICE -->
+  <div class="hazard-block">
+    <span class="hazard-label">Hazard Notice</span>
+    This document contains classified safety analysis regarding deep geological repository containment integrity. Distribution restricted to authorized personnel only. Unauthorized reproduction constitutes a violation of Protocol 7-C.
+  </div>
+
+  <!-- Section 01 -->
+  <section id="section-01">
+    <div class="section-num">01</div>
+    <h2>The Copper Barrier</h2>
+    <p class="caption">Material Science Division — Report Reference DV-MS-2041</p>
+    <p>At five metres below the surface of the bedrock, a copper canister sits in perpetual darkness. Its walls are fifteen centimetres thick — not because thickness alone provides protection, but because copper's crystalline lattice absorbs radiation damage through a mechanism called self-annealing. Every collision that displaces an atom in the copper matrix is met with thermal recovery. The metal heals itself, continuously, for ten thousand years.</p>
+    <p>This is not metaphorical language. It is metallurgy. Copper's face-centred cubic structure allows vacancies and interstitial defects to recombine at temperatures as low as 150°C — well within the operational range of a spent fuel repository. The barrier does not degrade in the way steel degrades, the way concrete fractures. It persists.</p>
+    <p>The engineering specification calls for oxygen-free copper, cast in a single pour to eliminate grain boundaries where corrosion might initiate. Each canister weighs twenty-five tonnes when loaded. The casting process takes seventy-two hours. Quality inspection takes another twelve. The tolerance on wall thickness is ±0.1 millimetres across a surface area of fourteen square metres.</p>
+
+    <div class="canister-diagram">
+      <div class="canister-layer layer-1">Fuel Matrix</div>
+      <div class="canister-layer layer-2">Cast Iron Insert</div>
+      <div class="canister-layer layer-3">Copper Shell — 50mm</div>
+      <div class="canister-layer layer-4">Bentonite Buffer</div>
+      <p class="diagram-caption">Fig 1.1 — Canister Cross-Section Layers</p>
+    </div>
+
+    <p>The inner insert — ductile cast iron — provides structural load-bearing capacity. Copper handles containment. The division of labour is precise: iron resists the mechanical pressure of the surrounding clay; copper resists the chemical aggression of groundwater. Neither material could perform the other's function alone.</p>
+    <p>Bentonite clay surrounds the entire assembly. When saturated with groundwater, it swells to fill every fracture in the host rock, creating a secondary seal of extraordinary plasticity. The clay does not crack. It flows. It adapts to seismic micro-movements over millennia without losing its seal.</p>
+  </section>
+
+  <!-- HAZARD NOTICE -->
+  <div class="hazard-block">
+    <span class="hazard-label">Hazard Notice</span>
+    Thermal output from spent fuel assemblies requires a minimum 100-year interim cooling period before emplacement. Premature deposition risks bentonite desiccation and loss of buffer function. Verify cooling schedule compliance before proceeding to Section 02.
+  </div>
+
+  <!-- Section 02 -->
+  <section id="section-02">
+    <div class="section-num">02</div>
+    <h2>Geological Stability</h2>
+    <p class="caption">Subsurface Characterization Unit — Borehole Series K-09 through K-24</p>
+    <p>Five hundred metres below ground, the granitic bedrock has not moved in 1.6 billion years. This is not an assertion of permanence — geology operates on timescales that mock human intuition — but a statement of measured stability. The Fennoscandian Shield has been tectonically quiescent since the Proterozoic eon. Seismic activity in the region produces events of magnitude 2.1 maximum over the instrumental record spanning 130 years.</p>
+    <p>The drill cores extracted from boreholes K-09 through K-24 reveal a fracture network of extreme sparsity. Water flowing through the rock moves at approximately one metre per year. At that velocity, a water molecule escaping the repository would require fifty thousand years to traverse the distance to the biosphere. By then, the copper will have corroded through less than one micron of its fifty-millimetre wall.</p>
+
+    <div class="data-log">
+      <div class="data-log-title">Data Log — Borehole K-14 Telemetry</div>
+      <div class="data-row"><span class="data-key">DEPTH</span><span class="data-val">512.4m</span></div>
+      <div class="data-row"><span class="data-key">ROCK TYPE</span><span class="data-val">Granodiorite</span></div>
+      <div class="data-row"><span class="data-key">DENSITY</span><span class="data-val">2.71 g/cm³</span></div>
+      <div class="data-row"><span class="data-key">POROSITY</span><span class="data-val">0.38%</span></div>
+      <div class="data-row"><span class="data-key">FLOW RATE</span><span class="data-val">1.02 m/yr</span></div>
+      <div class="data-row"><span class="data-key">TEMP GRADIENT</span><span class="data-val">16.3 °C/km</span></div>
+      <div class="data-row"><span class="data-key">STRESS FIELD</span><span class="data-val">14.2 MPa</span></div>
+      <div class="data-row"><span class="data-key">SEISMIC RISK</span><span class="data-val">NEGIGIBLE</span></div>
+      <div class="data-row"><span class="data-key">LAST READING</span><span class="data-val">2041-08-14 06:22Z</span></div>
+    </div>
+
+    <p>The stress field measurements tell a story of lithostatic equilibrium. Horizontal and vertical principal stresses converge within acceptable variance, indicating no anomalous tectonic loading. The rock mass behaves as a continuous medium at the scale relevant to repository design — not as a collection of discrete blocks that might shift or fall.</p>
+    <p>Isotopic analysis of ancient groundwater trapped in fluid inclusions within the granite confirms residence times exceeding one million years. The water chemistry is glacial-meteoric, recharged during periods when the continent was ice-covered. It has not interacted with the surface biosphere in any hydrologically meaningful sense for geological epochs.</p>
+
+    <div class="pull-quote">
+      "We are not asking the rock to last forever. We are asking it to last long enough for the science to be right about everything else."
+    </div>
+
+    <p>This framing matters. No engineered system can guarantee absolute containment across ten-thousand-year timescales. What we can demonstrate is that each individual barrier — the fuel matrix, the copper shell, the bentonite buffer, the geochemistry, the hydrology — fails on a timescale so much longer than the hazard persistence timescale that the probability of simultaneous failure approaches zero.</p>
+  </section>
+
+  <!-- HAZARD NOTICE -->
+  <div class="hazard-block">
+    <span class="hazard-label">Hazard Notice</span>
+    All personnel entering the underground facility must pass through the thermal screening checkpoint. Surface temperature above 38.6°C triggers automatic quarantine protocol. Do not attempt manual override without Level 5 authorization.
+  </div>
+
+  <!-- Section 03 -->
+  <section id="section-03">
+    <div class="section-num">03</div>
+    <h2>The Human Factor</h2>
+    <p class="caption">Oversight and Governance Division — Audit Cycle 2041-Q3</p>
+    <p>The most fragile component in a deep geological repository is not the copper, nor the clay, nor the bedrock. It is the institution responsible for maintaining oversight across generations. Governments change. Languages drift. Knowledge systems collapse. The challenge is not technical — it is civilizational.</p>
+    <p>The marking strategy for the repository addresses this directly. Rather than relying on linguistic warnings that may become unintelligible, the design employs multiple non-linguistic communication systems: landscape architecture intended to deter future intrusion, layered warning passages that escalate in perceived malevolence as depth increases, and physical gate configurations that exploit human psychological aversion to confined spaces.</p>
+
+    <div class="pull-quote">
+      "Safety is not a state, it is a practice."
+    </div>
+
+    <p>This principle governs every operational decision in the facility. Safety is not a certification stamped on a document. It is the daily act of measurement, verification, and course correction. The monitoring sensors do not report once per year. They report continuously, feeding data into automated systems that flag anomalies within milliseconds.</p>
+    <p>The regulatory framework requires three independent assessments of containment integrity before any sealing operation proceeds. These assessments are conducted by separate organizations with no overlapping funding sources. Their findings are published simultaneously. Disagreement between assessors triggers mandatory investigation.</p>
+    <p>Personnel rotation ensures that no individual accumulates enough institutional knowledge to compromise the system intentionally. Access codes rotate quarterly. Physical keycards are invalidated upon role change. The security model assumes insider threat as a baseline condition, not an exceptional one.</p>
+    <p>Every weld on every canister is photographed, logged, and traceable to a specific technician, a specific machine, and a specific set of parameters recorded at the moment of creation. If a defect is discovered in century three, the chain of custody extends unbroken back to the hour of fabrication.</p>
+    <p>This is what institutional memory looks like when designed deliberately: not as trust, but as verifiable, redundant, adversarial-proof documentation of every action taken in service of containment.</p>
+  </section>
+
+</main>
+
+<!-- Footer -->
+<footer class="report-footer" id="report-footer">
+  <p class="footer-text" id="footer-text">END OF REPORT. SEAL BROKEN.</p>
+  <p class="footer-sub">DeepVault Reports // Classification: Unrestricted // Ref DV-2041-CP-VOL4</p>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  // ── Reduced motion check ──
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isMobile = window.innerWidth < 768;
+
+  // ── DOM refs ──
+  const masthead = document.getElementById('masthead');
+  const integrityDisplay = document.getElementById('integrity-display');
+  const scrollLine = document.getElementById('scroll-line');
+  const canisterWrap = document.getElementById('canister-wrap');
+  const articleWrapper = document.getElementById('article-wrapper');
+  const noiseOverlay = document.getElementById('noise-overlay');
+  const vignette = document.getElementById('vignette');
+  const boltsGroup = document.getElementById('bolts');
+  const notchesGroup = document.getElementById('notches');
+  const chapterMarkers = document.querySelectorAll('.chapter-marker');
+  const sections = [
+    document.getElementById('section-01'),
+    document.getElementById('section-02'),
+    document.getElementById('section-03')
+  ];
+
+  // ── State ──
+  let scrollProgress = 0;
+  let integrity = 100;
+  let ticking = false;
+
+  // ── Scroll Handler ──
+  function updateScroll() {
+    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    scrollProgress = Math.min(Math.max(scrollTop / docHeight, 0), 1);
+    integrity = Math.round(100 - scrollProgress * 100);
+
+    // Masthead
+    integrityDisplay.textContent = 'SEAL INTEGRITY: ' + integrity + '%';
+    scrollLine.style.width = (scrollProgress * 100) + '%';
+
+    if (integrity < 80) {
+      integrityDisplay.classList.add('warn');
+      masthead.classList.add('alert');
+    } else {
+      integrityDisplay.classList.remove('warn');
+      masthead.classList.remove('alert');
+    }
+
+    if (integrity < 50) {
+      masthead.classList.add('critical');
+    } else {
+      masthead.classList.remove('critical');
+    }
+
+    // Canister rotation & scale
+    if (!prefersReduced) {
+      const deg = scrollProgress * 360;
+      const scale = 1 - scrollProgress * 0.08;
+      boltsGroup.style.transform = 'rotate(' + deg + 'deg)';
+      notchesGroup.style.transform = 'rotate(' + (-deg * 0.5) + 'deg)';
+      canisterWrap.querySelector('.canister-svg').style.transform = 
+        'rotate(' + deg + 'deg) scale(' + scale + ')';
+    }
+
+    // Text compression
+    if (!prefersReduced) {
+      if (integrity < 50) {
+        articleWrapper.style.transform = 'scaleY(0.90)';
+        articleWrapper.style.filter = 'blur(0.5px)';
+        noiseOverlay.style.opacity = '0.08';
+        vignette.style.opacity = String((50 - integrity) / 50 * 0.6);
+      } else if (integrity < 80) {
+        articleWrapper.style.transform = 'scaleY(0.95)';
+        articleWrapper.style.filter = 'none';
+        noiseOverlay.style.opacity = '0.05';
+        vignette.style.opacity = '0';
+      } else {
+        articleWrapper.style.transform = 'scaleY(1)';
+        articleWrapper.style.filter = 'none';
+        noiseOverlay.style.opacity = '0.04';
+        vignette.style.opacity = '0';
+      }
+      if (integrity < 20) {
+        articleWrapper.style.filter = 'blur(1px)';
+      }
+    }
+
+    // Chapter rail
+    updateChapterRail();
+
+    ticking = false;
+  }
+
+  function onScroll() {
+    if (!ticking) {
+      requestAnimationFrame(updateScroll);
+      ticking = true;
+    }
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  // ── Chapter Rail ──
+  function updateChapterRail() {
+    let activeIdx = -1;
+    const viewMid = window.innerHeight * 0.4;
+    sections.forEach(function(sec, i) {
+      if (!sec) return;
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= viewMid) activeIdx = i;
+    });
+    chapterMarkers.forEach(function(m, i) {
+      m.classList.toggle('active', i === activeIdx);
+    });
+  }
+
+  // ── Particle System ──
+  const canvas = document.getElementById('particle-canvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  let mouseX = -1000, mouseY = -1000;
+  let animId;
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  if (!isMobile) {
+    document.addEventListener('mousemove', function(e) {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    }, { passive: true });
+  }
+
+  const MAX_PARTICLES = isMobile ? 100 : 200;
+  const MIN_PARTICLES = 10;
+
+  class Particle {
+    constructor() { this.reset(true); }
+    reset(initial) {
+      this.x = Math.random() * canvas.width;
+      this.y = initial ? Math.random() * canvas.height : canvas.height + 10;
+      this.vx = (Math.random() - 0.5) * 0.5;
+      this.vy = -(Math.random() * 0.3 + 0.1);
+      this.size = Math.random() * 2 + 0.5;
+      this.opacity = Math.random() * 0.35 + 0.15;
+      this.life = 1;
+    }
+    update(speedMult) {
+      this.x += this.vx * speedMult;
+      this.y += this.vy * speedMult;
+
+      // Brownian jitter
+      this.vx += (Math.random() - 0.5) * 0.05;
+      this.vy += (Math.random() - 0.5) * 0.05;
+
+      // Mouse repulsion
+      const dx = this.x - mouseX;
+      const dy = this.y - mouseY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 100 && dist > 0) {
+        const force = (100 - dist) / 100 * 0.3;
+        this.vx += (dx / dist) * force;
+        this.vy += (dy / dist) * force;
+      }
+
+      // Damping
+      this.vx *= 0.99;
+      this.vy *= 0.99;
+
+      // Wrap
+      if (this.x < -10) this.x = canvas.width + 10;
+      if (this.x > canvas.width + 10) this.x = -10;
+      if (this.y < -10) this.reset(false);
+    }
+    draw(ctx) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(230,247,255,' + this.opacity + ')';
+      ctx.fill();
+    }
+  }
+
+  function getTargetCount() {
+    return Math.round(MIN_PARTICLES + (MAX_PARTICLES - MIN_PARTICLES) * scrollProgress);
+  }
+
+  function animateParticles() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const target = getTargetCount();
+    const speedMult = 1 + scrollProgress * 1.5;
+
+    // Add particles
+    while (particles.length < target) {
+      particles.push(new Particle());
+    }
+    // Remove excess
+    while (particles.length > target) {
+      particles.pop();
+    }
+
+    for (let i = 0; i < particles.length; i++) {
+      particles[i].update(speedMult);
+      particles[i].draw(ctx);
+    }
+
+    animId = requestAnimationFrame(animateParticles);
+  }
+
+  if (!prefersReduced) {
+    animateParticles();
+  } else {
+    // Draw static particles
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < 20; i++) {
+      const p = new Particle();
+      p.draw(ctx);
+    }
+  }
+
+  // ── Smooth scroll for chapter markers ──
+  chapterMarkers.forEach(function(marker) {
+    marker.addEventListener('click', function(e) {
+      e.preventDefault();
+      const target = document.querySelector(this.getAttribute('href'));
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+
+  // ── Initial call ──
+  updateScroll();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Argent & Oxo — Silver Tarnish</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100vw; height: 100vh; overflow: hidden; background: #0f0f0f; }
+  canvas { display: block; cursor: none; touch-action: none; }
+  #brand {
+    position: fixed; top: 24px; left: 28px;
+    font-family: 'Playfair Display', serif; font-weight: 400;
+    font-size: 24px; letter-spacing: 2px; color: #c0c0c0;
+    pointer-events: none; z-index: 10; user-select: none;
+  }
+  #instructions {
+    position: fixed; bottom: 24px; right: 28px;
+    font-family: 'Lato', sans-serif; font-weight: 300;
+    font-size: 14px; color: #8b5a2b; opacity: 0.8;
+    pointer-events: none; z-index: 10; user-select: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Motion handled in JS */
+  }
+</style>
+</head>
+<body>
+<div id="brand">Argent &amp; Oxo</div>
+<div id="instructions">Drag to polish</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ──────────── CONFIG ──────────── */
+const MASK_SIZE = 512;
+const BRUSH_RADIUS_TEXELS = 28;
+const PARTICLE_COUNT = 50;
+const BG_COLOR = 0x0f0f0f;
+const SILVER_COLOR = new THREE.Color(0xc0c0c0);
+const TARNISH_COLOR = new THREE.Color(0x1a1a1a);
+
+const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+if (isMobile) document.getElementById('instructions').textContent = 'Swipe to polish';
+
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ──────────── RENDERER ──────────── */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+/* ──────────── SCENE & CAMERA ──────────── */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG_COLOR);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2, 5);
+camera.lookAt(0, 0, 0);
+const camBaseZ = camera.position.z;
+
+/* ──────────── LIGHTING ──────────── */
+const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
+dirLight.position.set(5, 5, 5);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 20;
+dirLight.shadow.camera.left = -4;
+dirLight.shadow.camera.right = 4;
+dirLight.shadow.camera.top = 4;
+dirLight.shadow.camera.bottom = -4;
+scene.add(dirLight);
+
+const ambLight = new THREE.AmbientLight(0xffffff, 0.2);
+scene.add(ambLight);
+
+// Subtle rim light for edge definition
+const rimLight = new THREE.DirectionalLight(0xffeedd, 0.4);
+rimLight.position.set(-3, 1, -3);
+scene.add(rimLight);
+
+/* ──────────── SHADOW GROUND ──────────── */
+const groundGeo = new THREE.PlaneGeometry(20, 20);
+const groundMat = new THREE.ShadowMaterial({ opacity: 0.3 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ──────────── MASK DATA TEXTURE ──────────── */
+const maskData = new Uint8Array(MASK_SIZE * MASK_SIZE);
+// Initialize to 0 (fully tarnished)
+maskData.fill(0);
+
+const maskTexture = new THREE.DataTexture(maskData, MASK_SIZE, MASK_SIZE, THREE.RedFormat, THREE.UnsignedByteType);
+maskTexture.magFilter = THREE.LinearFilter;
+maskTexture.minFilter = THREE.LinearFilter;
+maskTexture.wrapS = THREE.ClampToEdgeWrapping;
+maskTexture.wrapT = THREE.ClampToEdgeWrapping;
+maskTexture.needsUpdate = true;
+
+let maskDirty = false;
+
+/* ──────────── COIN GEOMETRY ──────────── */
+function createCoinGeometry(radius, height, segments) {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, radius, 0, Math.PI * 2, false);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.04,
+    bevelSize: 0.04,
+    bevelSegments: 8,
+    curveSegments: segments
+  });
+
+  // Center the geometry and orient face-up
+  geo.computeBoundingBox();
+  const center = new THREE.Vector3();
+  geo.boundingBox.getCenter(center);
+  geo.translate(-center.x, -center.y, -center.z);
+
+  // Rotate so extrusion axis is Y (coin lies flat)
+  geo.rotateX(-Math.PI / 2);
+
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const coinGeo = createCoinGeometry(2, 0.2, 64);
+
+/* ──────────── CUSTOM SHADER MATERIAL ──────────── */
+const vertexShader = `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewPosition;
+  varying vec3 vWorldPosition;
+
+  void main() {
+    vUv = uv;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPosition = worldPos.xyz;
+    vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
+    vec4 mvPos = viewMatrix * worldPos;
+    vViewPosition = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const fragmentShader = `
+  uniform sampler2D uMask;
+  uniform vec3 uSilverColor;
+  uniform vec3 uTarnishColor;
+  uniform float uSilverRoughness;
+  uniform float uTarnishRoughness;
+  uniform float uMetalness;
+  uniform vec3 uLightDir;
+  uniform vec3 uLightColor;
+  uniform float uLightIntensity;
+  uniform vec3 uAmbientColor;
+  uniform float uAmbientIntensity;
+  uniform vec3 uCameraPos;
+
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vViewPosition;
+  varying vec3 vWorldPosition;
+
+  // GGX Distribution
+  float D_GGX(float NdotH, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    return a2 / (3.14159265 * d * d + 0.0001);
+  }
+
+  // Schlick Fresnel
+  vec3 F_Schlick(float cosTheta, vec3 F0) {
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+  }
+
+  // Smith visibility with Schlick-GGX
+  float V_Smith(float NdotV, float NdotL, float roughness) {
+    float a = roughness * roughness;
+    float gv = NdotV * sqrt(a * a + (1.0 - a * a) * NdotV * NdotV) + NdotV;
+    float gl = NdotL * sqrt(a * a + (1.0 - a * a) * NdotL * NdotL) + NdotL;
+    return 0.5 / (gv * gl + 0.0001);
+  }
+
+  // Simple hash for tarnish noise
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  void main() {
+    // Sample mask
+    float cleanMask = texture2D(uMask, vUv).r;
+
+    // Add subtle noise variation to tarnish
+    float n = noise(vUv * 40.0) * 0.15;
+    float effectiveClean = clamp(cleanMask + n * (1.0 - cleanMask), 0.0, 1.0);
+
+    // Blend material properties
+    vec3 albedo = mix(uTarnishColor, uSilverColor, effectiveClean);
+    float roughness = mix(uTarnishRoughness, uSilverRoughness, effectiveClean);
+    float metalness = mix(uMetalness * 0.3, uMetalness, effectiveClean);
+
+    // Add micro-surface detail for tarnish
+    float microNoise = noise(vUv * 80.0) * 0.08 * (1.0 - effectiveClean);
+    roughness = clamp(roughness + microNoise, 0.02, 1.0);
+
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(uCameraPos - vWorldPosition);
+    vec3 L = normalize(uLightDir);
+    vec3 H = normalize(V + L);
+
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 0.001);
+    float NdotH = max(dot(N, H), 0.0);
+    float VdotH = max(dot(V, H), 0.0);
+
+    // Fresnel F0 based on metalness
+    vec3 F0 = mix(vec3(0.04), albedo, metalness);
+
+    // PBR calculation
+    float D = D_GGX(NdotH, roughness);
+    float Vis = V_Smith(NdotV, NdotL, roughness);
+    vec3 F = F_Schlick(VdotH, F0);
+
+    vec3 specular = D * Vis * F;
+    vec3 diffuse = (albedo * (1.0 - metalness)) / 3.14159265;
+
+    vec3 directLight = (diffuse + specular) * uLightColor * uLightIntensity * NdotL;
+
+    // Ambient contribution
+    vec3 ambient = albedo * uAmbientColor * uAmbientIntensity * 0.5;
+
+    // Fake environment reflection for polished areas
+    vec3 R = reflect(-V, N);
+    float envFake = smoothstep(0.3, 1.0, dot(R, vec3(0.0, 1.0, 0.0))) * 0.15 * effectiveClean;
+    vec3 envContrib = vec3(envFake) * uSilverColor;
+
+    vec3 finalColor = directLight + ambient + envContrib;
+
+    // Tone mapping approximation
+    finalColor = finalColor / (finalColor + vec3(1.0));
+
+    gl_FragColor = vec4(finalColor, 1.0);
+  }
+`;
+
+const coinMaterial = new THREE.ShaderMaterial({
+  vertexShader,
+  fragmentShader,
+  uniforms: {
+    uMask: { value: maskTexture },
+    uSilverColor: { value: SILVER_COLOR.clone() },
+    uTarnishColor: { value: TARNISH_COLOR.clone() },
+    uSilverRoughness: { value: 0.1 },
+    uTarnishRoughness: { value: 0.8 },
+    uMetalness: { value: 1.0 },
+    uLightDir: { value: new THREE.Vector3(5, 5, 5).normalize() },
+    uLightColor: { value: new THREE.Color(0xffffff) },
+    uLightIntensity: { value: 2.0 },
+    uAmbientColor: { value: new THREE.Color(0xffffff) },
+    uAmbientIntensity: { value: 0.2 },
+    uCameraPos: { value: camera.position.clone() }
+  },
+  side: THREE.DoubleSide
+});
+
+const coin = new THREE.Mesh(coinGeo, coinMaterial);
+coin.castShadow = true;
+scene.add(coin);
+
+/* ──────────── SPARKLE PARTICLES ──────────── */
+const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
+const particleAlphas = new Float32Array(PARTICLE_COUNT);
+const particleVelocities = [];
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  particlePositions[i * 3] = 0;
+  particlePositions[i * 3 + 1] = -100; // off screen
+  particlePositions[i * 3 + 2] = 0;
+  particleAlphas[i] = 0;
+  particleVelocities.push(new THREE.Vector3());
+}
+
+const particleGeo = new THREE.BufferGeometry();
+particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+particleGeo.setAttribute('alpha', new THREE.BufferAttribute(particleAlphas, 1));
+
+const particleVertShader = `
+  attribute float alpha;
+  varying float vAlpha;
+  void main() {
+    vAlpha = alpha;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = 3.0 * (200.0 / -mvPos.z);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const particleFragShader = `
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float glow = exp(-d * d * 8.0);
+    gl_FragColor = vec4(1.0, 0.98, 0.92, vAlpha * glow);
+  }
+`;
+
+const particleMat = new THREE.ShaderMaterial({
+  vertexShader: particleVertShader,
+  fragmentShader: particleFragShader,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+let nextParticle = 0;
+
+function emitParticles(worldPos, count = 3) {
+  for (let i = 0; i < count; i++) {
+    const idx = nextParticle % PARTICLE_COUNT;
+    nextParticle++;
+    particlePositions[idx * 3] = worldPos.x + (Math.random() - 0.5) * 0.15;
+    particlePositions[idx * 3 + 1] = worldPos.y + 0.05 + Math.random() * 0.1;
+    particlePositions[idx * 3 + 2] = worldPos.z + (Math.random() - 0.5) * 0.15;
+    particleAlphas[idx] = 1.0;
+    particleVelocities[idx].set(
+      (Math.random() - 0.5) * 0.02,
+      Math.random() * 0.03 + 0.01,
+      (Math.random() - 0.5) * 0.02
+    );
+  }
+}
+
+function updateParticles(dt) {
+  let anyAlive = false;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    if (particleAlphas[i] > 0.01) {
+      anyAlive = true;
+      particleAlphas[i] *= 0.94; // fade over ~0.5s at 60fps
+      particlePositions[i * 3] += particleVelocities[i].x;
+      particlePositions[i * 3 + 1] += particleVelocities[i].y;
+      particlePositions[i * 3 + 2] += particleVelocities[i].z;
+      particleVelocities[i].y -= 0.001; // gravity
+    }
+  }
+  if (anyAlive) {
+    particleGeo.attributes.position.needsUpdate = true;
+    particleGeo.attributes.alpha.needsUpdate = true;
+  }
+}
+
+/* ──────────── RAYCASTING & INTERACTION ──────────── */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let isDragging = false;
+let lastUV = null;
+
+function getPointerPos(e) {
+  const x = e.touches ? e.touches[0].clientX : e.clientX;
+  const y = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (x / window.innerWidth) * 2 - 1,
+    y: -(y / window.innerHeight) * 2 + 1
+  };
+}
+
+function paintBrush(uv) {
+  const cx = Math.floor(uv.x * MASK_SIZE);
+  const cy = Math.floor(uv.y * MASK_SIZE);
+  const r = BRUSH_RADIUS_TEXELS;
+
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const px = cx + dx;
+      const py = cy + dy;
+      if (px < 0 || px >= MASK_SIZE || py < 0 || py >= MASK_SIZE) continue;
+
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > r) continue;
+
+      // Gaussian falloff
+      const sigma = r * 0.5;
+      const falloff = Math.exp(-(dist * dist) / (2 * sigma * sigma));
+      const idx = py * MASK_SIZE + px;
+      const newVal = Math.min(255, Math.max(maskData[idx], Math.floor(falloff * 255)));
+      maskData[idx] = newVal;
+    }
+  }
+  maskDirty = true;
+}
+
+function handleInteract(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+
+  const pos = getPointerPos(e);
+  mouse.x = pos.x;
+  mouse.y = pos.y;
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObject(coin);
+
+  if (intersects.length > 0) {
+    const hit = intersects[0];
+    if (hit.uv) {
+      paintBrush(hit.uv);
+      emitParticles(hit.point, 2);
+    }
+  }
+}
+
+// Mouse events
+renderer.domElement.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  handleInteract(e);
+});
+renderer.domElement.addEventListener('mousemove', handleInteract);
+window.addEventListener('mouseup', () => { isDragging = false; });
+
+// Touch events
+renderer.domElement.addEventListener('touchstart', (e) => {
+  isDragging = true;
+  handleInteract(e);
+}, { passive: false });
+renderer.domElement.addEventListener('touchmove', handleInteract, { passive: false });
+window.addEventListener('touchend', () => { isDragging = false; });
+
+/* ──────────── RESIZE ──────────── */
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+/* ──────────── ANIMATION LOOP ──────────── */
+const clock = new THREE.Clock();
+let rotSpeed = 0.005;
+let currentRotSpeed = rotSpeed;
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = clock.getDelta();
+  const elapsed = clock.getElapsedTime();
+
+  // Idle rotation
+  const targetSpeed = isDragging ? 0 : rotSpeed;
+  currentRotSpeed += (targetSpeed - currentRotSpeed) * 0.1;
+
+  if (!prefersReducedMotion) {
+    coin.rotation.y += currentRotSpeed;
+  }
+
+  // Camera breathing
+  if (!prefersReducedMotion) {
+    camera.position.z = camBaseZ + Math.sin(elapsed * Math.PI) * 0.1;
+    camera.lookAt(0, 0, 0);
+  }
+
+  // Update shader uniforms
+  coinMaterial.uniforms.uCameraPos.value.copy(camera.position);
+
+  // Update mask texture only when dirty
+  if (maskDirty) {
+    maskTexture.needsUpdate = true;
+    maskDirty = false;
+  }
+
+  // Particles
+  updateParticles(dt);
+
+  renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>

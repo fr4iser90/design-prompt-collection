@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ferro Fluid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Code+Pro:wght@300&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1A1A1A}
+canvas{display:block;width:100vw;height:100vh;position:fixed;top:0;left:0}
+#ui{position:fixed;bottom:20px;left:20px;z-index:10;pointer-events:none}
+#title{font-family:'Bebas Neue',sans-serif;font-size:12px;color:#E0E0E0;text-transform:uppercase;letter-spacing:.1em;line-height:1}
+#status{font-family:'Source Code Pro',monospace;font-size:10px;color:#BDBDBD;font-weight:300;margin-top:4px;line-height:1}
+@media(prefers-reduced-motion){#status::after{content:' (REDUCED)'}}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="title">FERRO</div>
+  <div id="status">MAGNETIC FIELD: ACTIVE</div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.158.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.158.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ── Renderer ──
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+// ── Scene & Camera ──
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1A1A1A);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 5);
+camera.lookAt(0, 0, 0);
+
+// ── Procedural Environment Map ──
+function generateEnvMap() {
+  const size = 512;
+  const canvases = [];
+  for (let i = 0; i < 6; i++) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(size * 0.45, size * 0.35, 0, size * 0.5, size * 0.5, size * 0.75);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.15, '#d0d0d0');
+    g.addColorStop(0.4, '#606060');
+    g.addColorStop(0.7, '#282828');
+    g.addColorStop(1, '#0a0a0a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    // subtle bright band for interesting reflections
+    if (i === 0 || i === 2) {
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(0, size * 0.3, size, size * 0.06);
+    }
+    if (i === 1) {
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(size * 0.2, 0, size * 0.04, size);
+    }
+    canvases.push(c);
+  }
+  const cubeTexture = THREE.CubeTexture.fromImages(canvases);
+  cubeTexture.needsUpdate = true;
+  return cubeTexture;
+}
+
+const envMap = generateEnvMap();
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileCubemapShader();
+const envRT = pmremGenerator.fromCubemap(envMap);
+const processedEnvMap = envRT.texture;
+pmremGenerator.dispose();
+
+// ── Noise GLSL (Simplex 3D) ──
+const noiseGLSL = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+10.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);
+  const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));
+  vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);
+  vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);
+  vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;
+  vec3 x2=x0-i2+C.yyy;
+  vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(
+    i.z+vec4(0.0,i1.z,i2.z,1.0))
+    +i.y+vec4(0.0,i1.y,i2.y,1.0))
+    +i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857;
+  vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);
+  vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;
+  vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);
+  vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;
+  vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;
+  vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);
+  vec3 p1=vec3(a0.zw,h.y);
+  vec3 p2=vec3(a1.xy,h.z);
+  vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.5-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);
+  m=m*m;
+  return 105.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+// ── Custom Shader Material ──
+const vertexShader = `
+uniform float uTime;
+uniform vec3 uMouse;
+uniform float uAmplitude;
+uniform float uBreath;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+
+${noiseGLSL}
+
+void main(){
+  vec3 norm = normalize(normal);
+  vec3 pos = position;
+
+  // Breathing idle
+  pos += norm * uBreath;
+
+  // Magnetic displacement
+  float dist = distance(pos, uMouse);
+  float radius = 2.5;
+  float exponent = 2.5;
+  float falloff = max(0.0, 1.0 - dist / radius);
+  float disp = uAmplitude * pow(falloff, exponent);
+
+  // Organic noise modulation
+  float n = snoise(pos * 3.0 + uTime * 0.4) * 0.35
+          + snoise(pos * 6.0 - uTime * 0.25) * 0.15;
+  disp *= (1.0 + n);
+
+  pos += norm * disp;
+
+  vNormal = normalize(normalMatrix * normal);
+  vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+  vWorldPos = worldPos.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+}`;
+
+const fragmentShader = `
+uniform samplerCube uEnvMap;
+uniform float uTime;
+varying vec3 vNormal;
+varying vec3 vWorldPos;
+
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  vec3 R = reflect(-V, N);
+
+  // Environment reflection
+  vec3 envColor = textureCube(uEnvMap, R).rgb;
+
+  // Fresnel
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+  // Key light specular
+  vec3 L1 = normalize(vec3(3.0, 4.0, 5.0));
+  vec3 H1 = normalize(L1 + V);
+  float spec1 = pow(max(dot(N, H1), 0.0), 256.0);
+
+  // Rim light specular
+  vec3 L2 = normalize(vec3(-3.0, -1.0, -2.0));
+  vec3 H2 = normalize(L2 + V);
+  float spec2 = pow(max(dot(N, H2), 0.0), 128.0);
+
+  // Compose chrome look
+  vec3 base = envColor * mix(vec3(0.85, 0.87, 0.9), vec3(1.0), fresnel);
+  vec3 color = base
+    + vec3(1.0, 0.98, 0.95) * spec1 * 2.0
+    + vec3(0.8, 0.85, 0.95) * spec2 * 0.8
+    + fresnel * vec3(0.15);
+
+  // Subtle tone mapping
+  color = color / (color + vec3(0.8));
+
+  gl_FragColor = vec4(color, 1.0);
+}`;
+
+const uniforms = {
+  uTime: { value: 0 },
+  uMouse: { value: new THREE.Vector3(10, 10, 10) },
+  uAmplitude: { value: 0 },
+  uBreath: { value: 0 },
+  uEnvMap: { value: processedEnvMap }
+};
+
+const material = new THREE.ShaderMaterial({
+  vertexShader,
+  fragmentShader,
+  uniforms
+});
+
+// ── Geometry ──
+const detailLevel = window.innerWidth < 768 ? 4 : 5;
+const geometry = new THREE.IcosahedronGeometry(1.5, detailLevel);
+const mesh = new THREE.Mesh(geometry, material);
+scene.add(mesh);
+
+// ── Mouse Tracking ──
+const mouseNDC = new THREE.Vector2(10, 10);
+const targetMouse3D = new THREE.Vector3(10, 10, 10);
+const currentMouse3D = new THREE.Vector3(10, 10, 10);
+let lastMouseMove = 0;
+let mouseActive = false;
+
+function onMouseMove(e) {
+  mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  lastMouseMove = performance.now();
+  mouseActive = true;
+}
+
+function onTouchMove(e) {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouseNDC.x = (t.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(t.clientY / window.innerHeight) * 2 + 1;
+  lastMouseMove = performance.now();
+  mouseActive = true;
+}
+
+window.addEventListener('mousemove', onMouseMove, { passive: true });
+window.addEventListener('touchmove', onTouchMove, { passive: false });
+
+// Project mouse to 3D sphere surface
+function updateTargetMouse() {
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(mouseNDC, camera);
+
+  // Intersect with an invisible sphere slightly larger than the visible one
+  const hitSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.6);
+  const target = new THREE.Vector3();
+  const ray = raycaster.ray;
+
+  if (ray.intersectSphere(hitSphere, target)) {
+    targetMouse3D.copy(target);
+  } else {
+    // Project onto closest point on sphere
+    const closest = new THREE.Vector3();
+    ray.closestPointToPoint(new THREE.Vector3(0, 0, 0), closest);
+    closest.normalize().multiplyScalar(1.6);
+    targetMouse3D.copy(closest);
+  }
+}
+
+// ── Entrance Animation ──
+const startTime = performance.now();
+const entranceDuration = 2000;
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+// ── Resize ──
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+// ── Animation Loop ──
+let prevTime = 0;
+
+function animate(time) {
+  requestAnimationFrame(animate);
+
+  const elapsed = (time - startTime) * 0.001;
+  uniforms.uTime.value = elapsed;
+
+  // Entrance amplitude
+  const entranceProgress = Math.min((time - startTime) / entranceDuration, 1.0);
+  let amp = easeOutCubic(entranceProgress) * 0.5;
+
+  // Increase amplitude when mouse is close to center
+  if (mouseActive) {
+    const mouseDistFromCenter = mouseNDC.length();
+    const proximityBoost = Math.max(0, 1.0 - mouseDistFromCenter) * 0.3;
+    amp += proximityBoost * easeOutCubic(entranceProgress);
+  }
+
+  if (reducedMotion) {
+    uniforms.uAmplitude.value = 0;
+    uniforms.uBreath.value = 0;
+  } else {
+    uniforms.uAmplitude.value = amp;
+
+    // Breathing when idle > 1 second
+    const idleTime = (performance.now() - lastMouseMove) * 0.001;
+    if (idleTime > 1.0 && !reducedMotion) {
+      const breathFade = Math.min((idleTime - 1.0) * 0.5, 1.0);
+      uniforms.uBreath.value = Math.sin(elapsed * Math.PI) * 0.02 * breathFade;
+    } else {
+      uniforms.uBreath.value *= 0.95;
+    }
+  }
+
+  // Update mouse uniform with lerp
+  if (mouseActive) {
+    updateTargetMouse();
+  }
+
+  const lerpFactor = 0.08;
+  currentMouse3D.lerp(targetMouse3D, lerpFactor);
+  uniforms.uMouse.value.copy(currentMouse3D);
+
+  // Slow rotation for visual interest
+  if (!reducedMotion) {
+    mesh.rotation.y = elapsed * 0.08;
+    mesh.rotation.x = Math.sin(elapsed * 0.05) * 0.1;
+  }
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

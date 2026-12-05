@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halite Protocol — Brine Crystal Growth Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --abyss:#050a0f;--white:#e0f0f5;--blue:#a0d8ef;
+  --red:#ff4444;--green:#44ff88;--panel:#0a141e;
+  --border:rgba(160,216,239,.18);--dim:rgba(224,240,245,.4)
+}
+html,body{height:100%;overflow:hidden;background:var(--abyss);color:var(--white)}
+body{font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+.mono{font-family:'IBM Plex Mono','Courier New',monospace}
+
+/* ── Header ── */
+header{height:56px;min-height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+.wordmark{font-weight:700;font-size:1.35rem;letter-spacing:.06em;color:var(--white);text-transform:uppercase}
+.status-pill{font-family:'IBM Plex Mono',monospace;font-size:.72rem;letter-spacing:.1em;padding:5px 14px;border:1px solid var(--border);color:var(--dim);transition:color .3s,border-color .3s;white-space:nowrap}
+.status-pill.error{color:var(--red);border-color:var(--red)}
+.status-pill.success{color:var(--green);border-color:var(--green)}
+.status-pill.active{color:var(--blue);border-color:var(--blue)}
+
+/* ── Main Layout ── */
+main{flex:1;display:flex;overflow:hidden;min-height:0}
+.tank-wrap{flex:1;position:relative;min-width:0}
+canvas#tank{display:block;width:100%;height:100%}
+
+.pause-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,10,15,.72);font-family:'IBM Plex Mono',monospace;font-size:1.1rem;letter-spacing:.25em;color:var(--white);opacity:0;pointer-events:none;transition:opacity .25s;z-index:2}
+.pause-overlay.visible{opacity:1;pointer-events:auto}
+
+/* ── Control Panel ── */
+.panel{width:280px;min-width:240px;background:var(--panel);border-left:1px solid var(--border);padding:24px 20px;display:flex;flex-direction:column;gap:22px;overflow-y:auto;flex-shrink:0}
+.section-label{font-size:.7rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.readout-value{font-family:'IBM Plex Mono',monospace;font-size:1.6rem;font-weight:400;color:var(--white);line-height:1.2}
+.readout-value.accent{color:var(--blue)}
+.readout-sub{font-family:'IBM Plex Mono',monospace;font-size:.65rem;color:var(--dim);margin-top:2px;letter-spacing:.04em}
+.divider{height:1px;background:var(--border)}
+
+/* Slider */
+.slider-block{display:flex;flex-direction:column;gap:8px}
+.slider-header{display:flex;justify-content:space-between;align-items:baseline}
+.slider-val{font-family:'IBM Plex Mono',monospace;font-size:1.3rem;color:var(--blue)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:var(--abyss);outline:none;cursor:pointer;border:1px solid rgba(160,216,239,.12)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:var(--blue);cursor:pointer;border:none;margin-top:-1px}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;background:var(--blue);cursor:pointer;border:none;border-radius:0}
+input[type=range]:focus-visible{outline:1px solid var(--blue);outline-offset:4px}
+
+/* Buttons */
+.btn-row{display:flex;gap:16px;margin-top:auto;padding-top:16px}
+.btn{background:none;border:none;color:var(--white);font-family:'Space Grotesk',sans-serif;font-size:.82rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;padding:6px 0;border-bottom:1px solid transparent;transition:border-color .2s,color .2s}
+.btn:hover{border-bottom-color:var(--blue);color:var(--blue)}
+.btn:focus-visible{outline:1px solid var(--blue);outline-offset:4px}
+
+/* ── Responsive ── */
+@media(max-width:780px){
+  main{flex-direction:column}
+  .tank-wrap{flex:1;min-height:0}
+  .panel{width:100%;min-width:0;flex-direction:row;flex-wrap:wrap;gap:12px 20px;padding:14px 16px;border-left:none;border-top:1px solid var(--border);max-height:220px;align-items:flex-start}
+  .panel>.divider{display:none}
+  .slider-block{flex:1 1 100%}
+  .readout-block{flex:1}
+  .btn-row{margin-top:0;padding-top:0;flex:1 1 100%;justify-content:flex-end}
+  .wordmark{font-size:1.05rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .pause-overlay{transition:none}
+  .status-pill{transition:none}
+  .btn{transition:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">Halite Protocol</div>
+  <div class="status-pill" id="status" role="status" aria-live="polite">SYSTEM IDLE</div>
+</header>
+
+<main>
+  <div class="tank-wrap">
+    <canvas id="tank" aria-label="Brine crystal growth simulation tank"></canvas>
+    <div class="pause-overlay" id="pauseOverlay">SIMULATION PAUSED</div>
+  </div>
+
+  <aside class="panel" aria-label="Simulation controls">
+    <div class="readout-block">
+      <div class="section-label">Target Purity</div>
+      <div class="readout-value accent mono" id="targetPurity">85%</div>
+      <div class="readout-sub">±5% tolerance</div>
+    </div>
+    <div class="divider"></div>
+    <div class="readout-block">
+      <div class="section-label">Current Purity</div>
+      <div class="readout-value mono" id="currentPurity">—</div>
+      <div class="readout-sub" id="purityHint">Adjust salinity to match target</div>
+    </div>
+    <div class="divider"></div>
+    <div class="slider-block">
+      <div class="slider-header">
+        <span class="section-label" style="margin-bottom:0">Salinity Concentration</span>
+        <span class="slider-val mono" id="salinityVal">50%</span>
+      </div>
+      <input type="range" id="salinitySlider" min="0" max="100" value="50" step="1"
+             aria-label="Salinity concentration percentage">
+    </div>
+    <div class="divider"></div>
+    <div class="btn-row">
+      <button class="btn" id="resetBtn" aria-label="Reset simulation">Reset</button>
+      <button class="btn" id="pauseBtn" aria-label="Pause or resume simulation">Pause</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+/* ════════ CONSTANTS ════════ */
+const C = {
+  abyss:'#050a0f', white:'#e0f0f5', blue:'#a0d8ef',
+  red:'#ff4444', green:'#44ff88'
+};
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ════════ DOM REFS ════════ */
+const canvas   = document.getElementById('tank');
+const ctx      = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const slider   = document.getElementById('salinitySlider');
+const salValEl = document.getElementById('salinityVal');
+const curPurEl = document.getElementById('currentPurity');
+const tgtPurEl = document.getElementById('targetPurity');
+const pauseOvl = document.getElementById('pauseOverlay');
+const resetBtn = document.getElementById('resetBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const purityHint = document.getElementById('purityHint');
+
+/* ════════ STATE ════════ */
+let W = 0, H = 0, dpr = 1;
+let salinity = 50;
+let prevSalinity = 50;
+let paused = false;
+let frameCount = 0;
+let fillProgress = 0;           // 0→1 entrance animation
+let seedVisible = false;
+let jitterFrames = 0;
+let overflowTimer = 0;          // frames at >95%
+let overflowActive = false;
+let successActive = false;
+let purity = null;              // null until growth starts
+let targetPurity = 85;
+
+/* ════════ CRYSTAL DATA ════════ */
+// Each node: {x,y,depth,parentIdx,children[],grown,growProgress}
+let nodes = [];
+let branches = [];              // active tips: {nodeIdx, dir:{x,y}, life}
+let seedX = 0, seedY = 0;
+
+/* ════════ BUBBLES ════════ */
+let bubbles = [];
+
+/* ════════ RESIZE ════════ */
+function resize(){
+  const rect = canvas.parentElement.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = rect.width;
+  H = rect.height;
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  seedX = W / 2;
+  seedY = H - 40;
+}
+window.addEventListener('resize', resize);
+
+/* ════════ INIT BUBBLES ════════ */
+function initBubbles(){
+  bubbles = [];
+  for(let i = 0; i < 25; i++){
+    bubbles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 0.8 + Math.random() * 1.2,
+      speed: 0.15 + Math.random() * 0.35,
+      wobblePhase: Math.random() * Math.PI * 2,
+      wobbleAmp: 0.15 + Math.random() * 0.25
+    });
+  }
+}
+
+/* ════════ CRYSTAL SYSTEM ════════ */
+function initCrystal(){
+  nodes = [{x: seedX, y: seedY, depth:0, parentIdx:-1, children:[], grown:true, growProgress:1}];
+  branches = [
+    {nodeIdx:0, dir:{x:-1,y:-1}, life: 80},
+    {nodeIdx:0, dir:{x: 0,y:-1}, life: 90},
+    {nodeIdx:0, dir:{x: 1,y:-1}, life: 80}
+  ];
+  purity = null;
+}
+
+function addNode(x, y, depth, parentIdx){
+  const idx = nodes.length;
+  nodes.push({x, y, depth, parentIdx, children:[], grown:false, growProgress:0});
+  if(parentIdx >= 0) nodes[parentIdx].children.push(idx);
+  return idx;
+}
+
+function growStep(){
+  if(overflowActive) return;
+  if(nodes.length > 1200) return;
+
+  const s = salinity / 100;
+  const growChance = 0.02 + s * 0.12;
+  const maxBranchLife = 40 + (1 - s) * 100;
+
+  const newBranches = [];
+
+  for(let i = branches.length - 1; i >= 0; i--){
+    const b = branches[i];
+    b.life--;
+    if(b.life <= 0){ branches.splice(i,1); continue; }
+
+    if(Math.random() < growChance){
+      const parentNode = nodes[b.nodeIdx];
+      let nx, ny, ndx, ndy;
+
+      if(s < 0.3){
+        // Low salinity: orthogonal cubic growth
+        const orthoDirs = [{x:0,y:-1},{x:-1,y:0},{x:1,y:0}];
+        const pick = orthoDirs[Math.floor(Math.random()*orthoDirs.length)];
+        ndx = pick.x; ndy = pick.y;
+      } else if(s < 0.7){
+        // Medium: mostly orthogonal with some deviation
+        if(Math.random() < 0.6){
+          const orthoDirs = [{x:0,y:-1},{x:-1,y:0},{x:1,y:0}];
+          const pick = orthoDirs[Math.floor(Math.random()*orthoDirs.length)];
+          ndx = pick.x; ndy = pick.y;
+        } else {
+          ndx = b.dir.x + (Math.random()-0.5)*1.2;
+          ndy = b.dir.y + (Math.random()-0.5)*0.4 - 0.3;
+        }
+      } else {
+        // High salinity: chaotic dendritic
+        ndx = b.dir.x + (Math.random()-0.5)*2.5;
+        ndy = b.dir.y + (Math.random()-0.5)*1.5 - 0.5;
+      }
+
+      const len = 6 + Math.random()*10 + s*8;
+      const mag = Math.sqrt(ndx*ndx + ndy*ndy) || 1;
+      nx = parentNode.x + (ndx/mag)*len;
+      ny = parentNode.y + (ndy/mag)*len;
+
+      // Bounds check
+      if(nx < 10 || nx > W-10 || ny < 10 || ny > H-10) continue;
+
+      const childIdx = addNode(nx, ny, parentNode.depth+1, b.nodeIdx);
+
+      // Branching probability increases with salinity
+      const branchProb = 0.1 + s * 0.55;
+      if(Math.random() < branchProb && nodes.length < 1100){
+        const angle = (Math.random()-0.5) * (1 + s*2.5);
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        newBranches.push({
+          nodeIdx: childIdx,
+          dir: {x: ndx/mag*cos - ndy/mag*sin, y: ndx/mag*sin + ndy/mag*cos},
+          life: maxBranchLife * (0.5 + Math.random()*0.5)
+        });
+      }
+      // Continue existing direction sometimes
+      if(Math.random() < 0.6){
+        newBranches.push({
+          nodeIdx: childIdx,
+          dir: {x: ndx/mag, y: ndy/mag},
+          life: maxBranchLife * (0.4 + Math.random()*0.6)
+        });
+      }
+    }
+  }
+
+  branches.push(...newBranches);
+  if(branches.length > 200) branches.splice(0, branches.length - 200);
+}
+
+function calcPurity(){
+  if(nodes.length < 3) return null;
+  const s = salinity / 100;
+  // Purity is highest at low-mid salinity with structured growth
+  // Peaks around 20-40% salinity
+  let base;
+  if(s <= 0.3){
+    base = 70 + (0.3 - s) / 0.3 * 28; // 70→98
+  } else if(s <= 0.5){
+    base = 98 - (s - 0.3) / 0.2 * 18; // 98→80
+  } else if(s <= 0.7){
+    base = 80 - (s - 0.5) / 0.2 * 25; // 80→55
+  } else {
+    base = 55 - (s - 0.7) / 0.3 * 45; // 55→10
+  }
+  // Add slight noise based on structure complexity
+  const avgDepth = nodes.reduce((a,n)=>a+n.depth,0)/nodes.length;
+  const complexityFactor = Math.min(avgDepth / 30, 1);
+  base += (complexityFactor - 0.5) * 8;
+  // Node count factor: more nodes at high salinity but less pure
+  if(s > 0.6) base -= Math.min(nodes.length/800, 1) * 10;
+  return Math.max(5, Math.min(99, Math.round(base)));
+}
+
+/* ════════ RENDERING ════════ */
+function drawBackground(){
+  ctx.fillStyle = C.abyss;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle depth gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(10,20,30,0)');
+  grad.addColorStop(1, 'rgba(10,20,30,0.5)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawBrineFill(){
+  if(fillProgress >= 1) return;
+  const fillH = H * fillProgress;
+  const grad = ctx.createLinearGradient(0, H - fillH, 0, H);
+  grad.addColorStop(0, 'rgba(8,18,30,0)');
+  grad.addColorStop(0.3, 'rgba(8,18,30,0.6)');
+  grad.addColorStop(1, 'rgba(5,10,15,1)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, H - fillH, W, fillH);
+
+  // Shimmer line at the top of fill
+  if(fillProgress < 0.98){
+    ctx.strokeStyle = 'rgba(160,216,239,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H - fillH);
+    ctx.lineTo(W, H - fillH);
+    ctx.stroke();
+  }
+}
+
+function drawSeed(){
+  if(!seedVisible) return;
+  ctx.save();
+  ctx.shadowColor = C.blue;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = C.blue;
+  // Small diamond shape
+  ctx.beginPath();
+  ctx.moveTo(seedX, seedY - 5);
+  ctx.lineTo(seedX + 4, seedY);
+  ctx.lineTo(seedX, seedY + 3);
+  ctx.lineTo(seedX - 4, seedY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCrystals(){
+  if(nodes.length < 2) return;
+
+  const s = salinity / 100;
+  const jx = jitterFrames > 0 ? (Math.random()-0.5)*2 : 0;
+  const jy = jitterFrames > 0 ? (Math.random()-0.5)*2 : 0;
+
+  // Color interpolation: faint translucent → bright opaque
+  const alpha = 0.25 + s * 0.55;
+  const r = Math.round(160 + s * 64);
+  const g = Math.round(216 + s * 24);
+  const b = 239;
+  const colorStr = `rgba(${r},${g},${b},${alpha})`;
+  const glowAlpha = 0.15 + s * 0.35;
+  const glowStr = `rgba(${r},${g},${b},${glowAlpha})`;
+
+  ctx.save();
+  ctx.translate(jx, jy);
+
+  // Draw edges
+  ctx.strokeStyle = colorStr;
+  ctx.lineWidth = 1 + s * 0.5;
+  ctx.shadowColor = C.blue;
+  ctx.shadowBlur = 4 + s * 8;
+
+  ctx.beginPath();
+  for(let i = 1; i < nodes.length; i++){
+    const n = nodes[i];
+    const p = nodes[n.parentIdx];
+    if(!p) continue;
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(n.x, n.y);
+  }
+  ctx.stroke();
+
+  // Draw cubic facets at low salinity
+  if(s < 0.4){
+    ctx.shadowBlur = 2;
+    ctx.strokeStyle = `rgba(${r},${g},${b},${alpha*0.4})`;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for(let i = 1; i < nodes.length; i++){
+      const n = nodes[i];
+      const sz = 3 + (1-s)*4;
+      ctx.rect(n.x - sz/2, n.y - sz/2, sz, sz);
+    }
+    ctx.stroke();
+  }
+
+  // Glow nodes
+  ctx.shadowBlur = 6 + s * 10;
+  ctx.shadowColor = glowStr;
+  ctx.fillStyle = colorStr;
+  for(let i = 1; i < nodes.length; i++){
+    const n = nodes[i];
+    const rad = 1 + (1 - n.depth/nodes.length) * 1.5;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, rad, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawBubbles(){
+  ctx.save();
+  for(const b of bubbles){
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = C.white;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function updateBubbles(){
+  const speedMult = successActive ? 0.4 : 1;
+  for(const b of bubbles){
+    b.y -= b.speed * speedMult;
+    b.wobblePhase += 0.02;
+    b.x += Math.sin(b.wobblePhase) * b.wobbleAmp;
+    if(b.y < -5){
+      b.y = H + 5;
+      b.x = Math.random() * W;
+    }
+    if(b.x < 0) b.x = W;
+    if(b.x > W) b.x = 0;
+  }
+}
+
+/* ════════ STATUS LOGIC ════════ */
+function updateStatus(){
+  statusEl.className = 'status-pill';
+
+  if(paused){
+    statusEl.textContent = 'PAUSED';
+    return;
+  }
+
+  if(fillProgress < 1){
+    statusEl.textContent = 'FILLING';
+    return;
+  }
+
+  // Overflow check
+  if(salinity > 95){
+    overflowTimer++;
+    if(overflowTimer > 300){ // ~5 seconds at 60fps
+      overflowActive = true;
+    }
+  } else {
+    overflowTimer = 0;
+    overflowActive = false;
+  }
+
+  if(overflowActive){
+    statusEl.textContent = 'PRECIPITATION OVERFLOW';
+    statusEl.classList.add('error');
+    return;
+  }
+
+  // Success check
+  if(purity !== null && Math.abs(purity - targetPurity) <= 5){
+    successActive = true;
+    statusEl.textContent = 'LATTICE STABLE';
+    statusEl.classList.add('success');
+    purityHint.textContent = 'Target matched';
+    return;
+  }
+
+  successActive = false;
+  purityHint.textContent = 'Adjust salinity to match target';
+
+  if(salinity > 70){
+    statusEl.textContent = 'SATURATION HIGH';
+    statusEl.classList.add('active');
+  } else if(salinity < 15){
+    statusEl.textContent = 'SATURATION LOW';
+    statusEl.classList.add('active');
+  } else {
+    statusEl.textContent = 'GROWTH ACTIVE';
+    statusEl.classList.add('active');
+  }
+}
+
+function updateReadouts(){
+  salValEl.textContent = salinity + '%';
+  if(purity !== null){
+    curPurEl.textContent = purity + '%';
+  } else {
+    curPurEl.textContent = '—';
+  }
+  tgtPurEl.textContent = targetPurity + '%';
+}
+
+/* ════════ MAIN LOOP ════════ */
+let lastTime = 0;
+
+function loop(timestamp){
+  requestAnimationFrame(loop);
+  if(!lastTime) lastTime = timestamp;
+  const dt = timestamp - lastTime;
+  lastTime = timestamp;
+
+  frameCount++;
+
+  // Entrance animation
+  if(fillProgress < 1){
+    fillProgress += (REDUCED_MOTION ? 1 : 1/90); // ~1.5s at 60fps
+    if(fillProgress > 1) fillProgress = 1;
+    if(fillProgress > 0.5 && !seedVisible){
+      seedVisible = true;
+      initCrystal();
+    }
+  }
+
+  // Simulation tick
+  if(!paused && fillProgress >= 1){
+    if(frameCount % 2 === 0){ // Grow every other frame for performance
+      growStep();
+    }
+    purity = calcPurity();
+    updateBubbles();
+    if(jitterFrames > 0) jitterFrames--;
+  }
+
+  // Status update every 10 frames
+  if(frameCount % 10 === 0){
+    updateStatus();
+    updateReadouts();
+  }
+
+  // ── Render ──
+  drawBackground();
+  drawBrineFill();
+  drawBubbles();
+  drawSeed();
+  drawCrystals();
+
+  // Tank border
+  ctx.strokeStyle = 'rgba(160,216,239,0.12)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, W-1, H-1);
+}
+
+/* ════════ EVENT HANDLERS ════════ */
+slider.addEventListener('input', function(){
+  salinity = parseInt(this.value);
+  if(salinity !== prevSalinity){
+    jitterFrames = REDUCED_MOTION ? 0 : 12;
+    prevSalinity = salinity;
+  }
+  updateReadouts();
+});
+
+resetBtn.addEventListener('click', function(){
+  initCrystal();
+  overflowTimer = 0;
+  overflowActive = false;
+  successActive = false;
+  purity = null;
+  updateReadouts();
+  updateStatus();
+});
+
+pauseBtn.addEventListener('click', function(){
+  paused = !paused;
+  this.textContent = paused ? 'Resume' : 'Pause';
+  pauseOvl.classList.toggle('visible', paused);
+  updateStatus();
+});
+
+/* ════════ BOOTSTRAP ════════ */
+resize();
+initBubbles();
+updateReadouts();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

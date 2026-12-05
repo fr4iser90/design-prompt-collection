@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SubZero — Cryo-Blast Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-deep: #0A1128;
+    --accent-cyan: #00F0FF;
+    --text-light: #E0E1DD;
+    --error-red: #FF3333;
+    --glass: rgba(224, 225, 221, 0.1);
+    --compression-level: 0;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg-deep);
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text-light);
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+  }
+
+  /* ── Entrance Animation ── */
+  .app-shell {
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    animation: suckIn 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  @keyframes suckIn {
+    from { transform: scale(1.2); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  /* ── Header ── */
+  .header {
+    position: absolute;
+    top: 2rem; left: 2rem; right: 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 500;
+    font-size: 1.1rem;
+    color: rgba(224, 225, 221, 0.5);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .status-indicator {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(224, 225, 221, 0.4);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent-cyan);
+    opacity: 0.4;
+    transition: opacity 0.3s;
+  }
+
+  .status-indicator.active .status-dot {
+    opacity: 1;
+    animation: dotPulse 1s ease-in-out infinite;
+  }
+
+  .status-indicator.complete .status-dot {
+    background: var(--accent-cyan);
+    opacity: 1;
+    box-shadow: 0 0 8px var(--accent-cyan);
+  }
+
+  @keyframes dotPulse {
+    0%, 100% { opacity: 0.5; }
+    50%      { opacity: 1; }
+  }
+
+  /* ── Gauge Container ── */
+  .gauge-wrapper {
+    position: relative;
+    width: 65vmin;
+    height: 65vmin;
+    flex-shrink: 0;
+  }
+
+  .gauge-container {
+    position: relative;
+    width: 100%; height: 100%;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(224, 225, 221, 0.15);
+    transition: border-color 0.3s;
+    will-change: border-color;
+  }
+
+  .gauge-container.error-flash {
+    border-color: var(--error-red);
+    animation: shakeGauge 0.3s ease-out;
+  }
+
+  .gauge-container.pulsing {
+    border-color: rgba(0, 240, 255, 0.3);
+  }
+
+  @keyframes shakeGauge {
+    0%, 100% { transform: translateX(0); }
+    20%      { transform: translateX(-5px); }
+    40%      { transform: translateX(5px); }
+    60%      { transform: translateX(-3px); }
+    80%      { transform: translateX(3px); }
+  }
+
+  /* Compression gradient layer */
+  .gauge-gradient {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at center,
+      #0A1128 calc(var(--compression-level) * 50%),
+      #111D3A calc(var(--compression-level) * 50% + 20%),
+      #1A2A4A 100%
+    );
+    transition: none;
+    z-index: 0;
+  }
+
+  .gauge-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+    border-radius: 50%;
+  }
+
+  /* ── Timer Overlay ── */
+  .timer-overlay {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .timer-display {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(3rem, 12vmin, 9rem);
+    color: var(--text-light);
+    letter-spacing: 0.04em;
+    line-height: 1;
+    transition: color 0.3s;
+  }
+
+  .timer-display.counting {
+    color: var(--accent-cyan);
+  }
+
+  .timer-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(224, 225, 221, 0.35);
+    margin-top: 0.5rem;
+  }
+
+  /* ── Controls ── */
+  .controls {
+    position: absolute;
+    bottom: 4vh;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 1.2rem;
+    align-items: flex-end;
+    z-index: 10;
+  }
+
+  .time-inputs {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-end;
+  }
+
+  .input-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .input-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(224, 225, 221, 0.4);
+  }
+
+  .stepper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .stepper-btn {
+    width: 44px; height: 28px;
+    background: var(--glass);
+    border: 1px solid rgba(224, 225, 221, 0.15);
+    border-radius: 4px;
+    color: var(--text-light);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, border-color 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .stepper-btn:hover { background: rgba(224, 225, 221, 0.15); }
+  .stepper-btn:active { background: rgba(0, 240, 255, 0.1); border-color: var(--accent-cyan); }
+  .stepper-btn:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+
+  .stepper-value {
+    width: 52px; height: 44px;
+    background: rgba(10, 17, 40, 0.8);
+    border: 1px solid rgba(224, 225, 221, 0.2);
+    border-radius: 4px;
+    color: var(--text-light);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-align: center;
+    line-height: 44px;
+    user-select: none;
+  }
+
+  .separator {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: rgba(224, 225, 221, 0.3);
+    align-self: center;
+    margin-bottom: 2px;
+  }
+
+  .action-btn {
+    min-width: 120px;
+    height: 48px;
+    padding: 0 1.5rem;
+    border: 2px solid var(--accent-cyan);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent-cyan);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+    will-change: transform;
+  }
+
+  .action-btn:hover {
+    background: rgba(0, 240, 255, 0.08);
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.15);
+  }
+
+  .action-btn:active {
+    transform: scale(0.96);
+  }
+
+  .action-btn:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 4px;
+  }
+
+  .action-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+    border-color: rgba(224, 225, 221, 0.2);
+    color: rgba(224, 225, 221, 0.3);
+  }
+
+  .action-btn.release-btn {
+    border-color: var(--text-light);
+    color: var(--text-light);
+    animation: fadeSlideIn 0.4s ease-out forwards;
+  }
+
+  .action-btn.release-btn:hover {
+    background: rgba(224, 225, 221, 0.08);
+    box-shadow: 0 0 20px rgba(224, 225, 221, 0.1);
+  }
+
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .error-msg {
+    position: absolute;
+    bottom: -1.8rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--error-red);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .error-msg.visible { opacity: 1; }
+
+  .controls-inner {
+    position: relative;
+    display: flex;
+    gap: 1.2rem;
+    align-items: flex-end;
+  }
+
+  /* ── Pressure Readout ── */
+  .pressure-readout {
+    position: absolute;
+    top: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+  }
+
+  .pressure-readout.visible { opacity: 1; }
+
+  .pressure-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(0, 240, 255, 0.5);
+  }
+
+  /* ── Mobile ── */
+  @media (max-width: 768px) {
+    .header {
+      top: 1rem; left: 1rem; right: 1rem;
+    }
+
+    .wordmark { font-size: 0.9rem; }
+
+    .status-indicator {
+      font-size: 0.6rem;
+    }
+
+    .gauge-wrapper {
+      width: 80vmin;
+      height: 80vmin;
+    }
+
+    .timer-display {
+      font-size: clamp(2.5rem, 14vmin, 5rem);
+    }
+
+    .controls {
+      flex-direction: column;
+      bottom: 2vh;
+      gap: 0.8rem;
+      width: 90%;
+    }
+
+    .controls-inner {
+      flex-direction: column;
+      width: 100%;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    .time-inputs {
+      justify-content: center;
+    }
+
+    .action-btn {
+      width: 100%;
+      max-width: 200px;
+    }
+
+    .error-msg {
+      position: relative;
+      bottom: auto;
+      left: auto;
+      transform: none;
+      text-align: center;
+      margin-top: 0.3rem;
+    }
+  }
+
+  /* ── Reduced Motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .app-shell { animation: none; opacity: 1; transform: none; }
+    .gauge-container.error-flash { animation: none; }
+    .status-indicator.active .status-dot { animation: none; opacity: 1; }
+    .action-btn.release-btn { animation: none; opacity: 1; }
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- Header -->
+  <div class="header">
+    <div class="wordmark">SubZero</div>
+    <div class="status-indicator" id="statusIndicator" aria-live="polite">
+      <span class="status-dot"></span>
+      <span id="statusText">Chamber Ready</span>
+    </div>
+  </div>
+
+  <!-- Pressure readout -->
+  <div class="pressure-readout" id="pressureReadout">
+    <span class="pressure-value" id="pressureValue">Pressure: 101.3 kPa</span>
+  </div>
+
+  <!-- Gauge -->
+  <div class="gauge-wrapper">
+    <div class="gauge-container" id="gaugeContainer">
+      <div class="gauge-gradient" id="gaugeGradient"></div>
+      <canvas class="gauge-canvas" id="gaugeCanvas"></canvas>
+      <div class="timer-overlay">
+        <div class="timer-display" id="timerDisplay" role="timer" aria-live="off">--:--</div>
+        <div class="timer-label" id="timerLabel">Set Duration</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls" id="controlsArea">
+    <div class="controls-inner">
+      <div class="time-inputs" id="timeInputs">
+        <div class="input-group">
+          <span class="input-label">Min</span>
+          <div class="stepper">
+            <button class="stepper-btn" id="minUp" aria-label="Increase minutes">▲</button>
+            <div class="stepper-value" id="minValue">0</div>
+            <button class="stepper-btn" id="minDown" aria-label="Decrease minutes">▼</button>
+          </div>
+        </div>
+        <span class="separator">:</span>
+        <div class="input-group">
+          <span class="input-label">Sec</span>
+          <div class="stepper">
+            <button class="stepper-btn" id="secUp" aria-label="Increase seconds">▲</button>
+            <div class="stepper-value" id="secValue">30</div>
+            <button class="stepper-btn" id="secDown" aria-label="Decrease seconds">▼</button>
+          </div>
+        </div>
+      </div>
+      <button class="action-btn" id="engageBtn">Engage</button>
+      <div class="error-msg" id="errorMsg">Set Duration</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ── State ──
+  const State = { IDLE: 'idle', ACTIVE: 'active', COMPLETE: 'complete' };
+  let currentState = State.IDLE;
+  let totalSeconds = 30;
+  let remainingMs = 0;
+  let timerStart = 0;
+  let timerRAF = null;
+  let particles = [];
+  let lastFrameTime = 0;
+  let canvasW, canvasH, gaugeRadius, centerX, centerY;
+
+  // ── DOM refs ──
+  const gaugeContainer = document.getElementById('gaugeContainer');
+  const gaugeGradient = document.getElementById('gaugeGradient');
+  const canvas = document.getElementById('gaugeCanvas');
+  const ctx = canvas.getContext('2d');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const timerLabel = document.getElementById('timerLabel');
+  const engageBtn = document.getElementById('engageBtn');
+  const errorMsg = document.getElementById('errorMsg');
+  const statusIndicator = document.getElementById('statusIndicator');
+  const statusText = document.getElementById('statusText');
+  const minValueEl = document.getElementById('minValue');
+  const secValueEl = document.getElementById('secValue');
+  const pressureReadout = document.getElementById('pressureReadout');
+  const pressureValue = document.getElementById('pressureValue');
+  const timeInputs = document.getElementById('timeInputs');
+
+  let minutes = 0;
+  let seconds = 30;
+
+  // ── Canvas sizing ──
+  function resizeCanvas() {
+    const rect = gaugeContainer.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    canvasW = rect.width;
+    canvasH = rect.height;
+    gaugeRadius = Math.min(canvasW, canvasH) / 2;
+    centerX = canvasW / 2;
+    centerY = canvasH / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  // ── Particle System ──
+  class Particle {
+    constructor(active) {
+      this.reset(active);
+    }
+    reset(active) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = Math.random() * gaugeRadius * 0.85;
+      this.x = centerX + Math.cos(angle) * r * (Math.random() * 0.3 + 0.7);
+      this.y = canvasH * 0.85 + Math.random() * canvasH * 0.15;
+      this.size = 1 + Math.random() * 2.5;
+      this.opacity = 0.15 + Math.random() * 0.35;
+      this.maxOpacity = this.opacity;
+      this.life = 0;
+      this.maxLife = 150 + Math.random() * 200;
+
+      if (active) {
+        this.vy = -(1.5 + Math.random() * 2.5);
+        this.vx = (Math.random() - 0.5) * 0.4;
+        this.isCyan = Math.random() > 0.5;
+      } else {
+        this.vy = -(0.3 + Math.random() * 0.6);
+        this.vx = (Math.random() - 0.5) * 0.2;
+        this.isCyan = false;
+      }
+      this.sineOffset = Math.random() * Math.PI * 2;
+      this.sineAmp = 0.2 + Math.random() * 0.5;
+      this.alive = true;
+    }
+    update(dt) {
+      this.life += dt;
+      this.y += this.vy * dt * 0.5;
+      this.x += this.vx * dt * 0.5 + Math.sin(this.life * 0.03 + this.sineOffset) * this.sineAmp * dt * 0.1;
+
+      // Fade near top and end of life
+      const topFade = Math.max(0, this.y / (canvasH * 0.3));
+      const lifeFade = Math.max(0, 1 - this.life / this.maxLife);
+      this.opacity = this.maxOpacity * Math.min(topFade, lifeFade);
+
+      // Check bounds
+      const dx = this.x - centerX;
+      const dy = this.y - centerY;
+      if (this.y < -10 || Math.sqrt(dx * dx + dy * dy) > gaugeRadius * 1.1 || this.life > this.maxLife) {
+        this.alive = false;
+      }
+    }
+    draw(ctx) {
+      if (!this.alive || this.opacity <= 0) return;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      if (this.isCyan && currentState === State.ACTIVE) {
+        ctx.fillStyle = `rgba(0, 240, 255, ${this.opacity * 0.6})`;
+      } else {
+        ctx.fillStyle = `rgba(224, 225, 221, ${this.opacity})`;
+      }
+      ctx.fill();
+    }
+  }
+
+  // ── Animation Loop ──
+  let animId = null;
+
+  function animate(timestamp) {
+    if (!lastFrameTime) lastFrameTime = timestamp;
+    const dt = Math.min((timestamp - lastFrameTime) / 16.667, 3); // normalize to ~60fps, cap
+    lastFrameTime = timestamp;
+
+    ctx.clearRect(0, 0, canvasW, canvasH);
+
+    // Spawn particles
+    if (currentState !== State.COMPLETE && particles.length < 50) {
+      const spawnRate = currentState === State.ACTIVE ? 0.4 : 0.15;
+      if (Math.random() < spawnRate * dt) {
+        particles.push(new Particle(currentState === State.ACTIVE));
+      }
+    }
+
+    // Update & draw particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].update(dt);
+      if (!particles[i].alive) {
+        particles.splice(i, 1);
+      } else {
+        particles[i].draw(ctx);
+      }
+    }
+
+    // Pulse effect during active state
+    if (currentState === State.ACTIVE) {
+      const pulsePhase = Math.sin(timestamp * 0.006) * 0.5 + 0.5;
+      const glowAlpha = 0.05 + pulsePhase * 0.1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const grad = ctx.createRadialGradient(centerX, centerY, gaugeRadius * 0.8, centerX, centerY, gaugeRadius);
+      grad.addColorStop(0, `rgba(0, 240, 255, 0)`);
+      grad.addColorStop(1, `rgba(0, 240, 255, ${glowAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, gaugeRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    animId = requestAnimationFrame(animate);
+  }
+
+  animId = requestAnimationFrame(animate);
+
+  // ── Timer Logic ──
+  function formatTime(totalSec) {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updateCompression(progress) {
+    document.documentElement.style.setProperty('--compression-level', progress);
+    // Update pressure readout
+    const pressure = (101.3 * (1 - progress * 0.99)).toFixed(1);
+    pressureValue.textContent = `Pressure: ${pressure} kPa`;
+  }
+
+  function startTimer() {
+    const setMinutes = parseInt(minValueEl.textContent) || 0;
+    const setSeconds = parseInt(secValueEl.textContent) || 0;
+    const total = setMinutes * 60 + setSeconds;
+
+    if (total <= 0) {
+      triggerError();
+      return;
+    }
+
+    totalSeconds = total;
+    remainingMs = total * 1000;
+    timerStart = performance.now();
+    currentState = State.ACTIVE;
+
+    // UI updates
+    timerDisplay.classList.add('counting');
+    timerLabel.textContent = 'Compressing';
+    statusText.textContent = 'Compressing';
+    statusIndicator.classList.add('active');
+    statusIndicator.classList.remove('complete');
+    gaugeContainer.classList.add('pulsing');
+    pressureReadout.classList.add('visible');
+    timeInputs.style.opacity = '0.3';
+    timeInputs.style.pointerEvents = 'none';
+    engageBtn.disabled = true;
+    engageBtn.textContent = 'Engaged';
+    hideError();
+
+    // Existing particles become active
+    particles.forEach(p => {
+      p.vy = -(1.5 + Math.random() * 2.5);
+      p.isCyan = Math.random() > 0.5;
+    });
+
+    tickTimer();
+  }
+
+  function tickTimer() {
+    const elapsed = performance.now() - timerStart;
+    remainingMs = Math.max(0, totalSeconds * 1000 - elapsed);
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    const progress = elapsed / (totalSeconds * 1000);
+
+    timerDisplay.textContent = formatTime(remainingSec);
+    updateCompression(Math.min(progress, 1));
+
+    if (remainingMs <= 0) {
+      completeTimer();
+      return;
+    }
+
+    timerRAF = requestAnimationFrame(tickTimer);
+  }
+
+  function completeTimer() {
+    cancelAnimationFrame(timerRAF);
+    timerRAF = null;
+    currentState = State.COMPLETE;
+    updateCompression(1);
+
+    timerDisplay.textContent = '00:00';
+    timerLabel.textContent = 'Chamber Sealed';
+    statusText.textContent = 'Chamber Sealed';
+    statusIndicator.classList.remove('active');
+    statusIndicator.classList.add('complete');
+    gaugeContainer.classList.remove('pulsing');
+
+    // Switch to Release button
+    engageBtn.textContent = 'Release';
+    engageBtn.disabled = false;
+    engageBtn.classList.add('release-btn');
+    engageBtn.onclick = releaseChamber;
+  }
+
+  function releaseChamber() {
+    currentState = State.IDLE;
+    if (timerRAF) { cancelAnimationFrame(timerRAF); timerRAF = null; }
+
+    updateCompression(0);
+    timerDisplay.textContent = '--:--';
+    timerDisplay.classList.remove('counting');
+    timerLabel.textContent = 'Set Duration';
+    statusText.textContent = 'Chamber Ready';
+    statusIndicator.classList.remove('active', 'complete');
+    gaugeContainer.classList.remove('pulsing');
+    pressureReadout.classList.remove('visible');
+    timeInputs.style.opacity = '1';
+    timeInputs.style.pointerEvents = 'auto';
+
+    engageBtn.textContent = 'Engage';
+    engageBtn.disabled = false;
+    engageBtn.classList.remove('release-btn');
+    engageBtn.onclick = startTimer;
+
+    // Reset compression with smooth transition
+    let startComp = 1;
+    const compStart = performance.now();
+    function animateRelease(ts) {
+      const p = Math.min((ts - compStart) / 600, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      updateCompression(startComp * (1 - eased));
+      if (p < 1) requestAnimationFrame(animateRelease);
+    }
+    requestAnimationFrame(animateRelease);
+  }
+
+  function triggerError() {
+    gaugeContainer.classList.add('error-flash');
+    errorMsg.classList.add('visible');
+    setTimeout(() => {
+      gaugeContainer.classList.remove('error-flash');
+    }, 300);
+    setTimeout(() => {
+      errorMsg.classList.remove('visible');
+    }, 2000);
+  }
+
+  function hideError() {
+    errorMsg.classList.remove('visible');
+    gaugeContainer.classList.remove('error-flash');
+  }
+
+  // ── Stepper Controls ──
+  function setupSteppers() {
+    const steps = [
+      { btn: 'minUp', val: 'minValue', min: 0, max: 99 },
+      { btn: 'minDown', val: 'minValue', min: 0, max: 99 },
+      { btn: 'secUp', val: 'secValue', min: 0, max: 59 },
+      { btn: 'secDown', val: 'secValue', min: 0, max: 59 },
+    ];
+
+    document.getElementById('minUp').addEventListener('click', () => {
+      let v = parseInt(minValueEl.textContent);
+      minValueEl.textContent = Math.min(v + 1, 99);
+    });
+    document.getElementById('minDown').addEventListener('click', () => {
+      let v = parseInt(minValueEl.textContent);
+      minValueEl.textContent = Math.max(v - 1, 0);
+    });
+    document.getElementById('secUp').addEventListener('click', () => {
+      let v = parseInt(secValueEl.textContent);
+      secValueEl.textContent = Math.min(v + 5, 59);
+      if (secValueEl.textContent == 59) secValueEl.textContent = '59';
+    });
+    document.getElementById('secDown').addEventListener('click', () => {
+      let v = parseInt(secValueEl.textContent);
+      secValueEl.textContent = Math.max(v - 5, 0);
+    });
+  }
+
+  // ── Init ──
+  engageBtn.addEventListener('click', startTimer);
+  setupSteppers();
+
+  // Initial display
+  timerDisplay.textContent = '--:--';
+
+})();
+</script>
+</body>
+</html>

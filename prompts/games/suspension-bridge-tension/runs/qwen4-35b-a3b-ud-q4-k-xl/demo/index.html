@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tensile Integrity</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1A1A1A;overflow:hidden;width:100vw;height:100vh;font-family:'IBM Plex Mono',monospace;color:#fff;user-select:none}
+canvas{display:block;position:absolute;top:0;left:0}
+#hud{position:absolute;top:0;left:0;width:100%;padding:16px 24px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:10}
+.hud-left,.hud-right{display:flex;flex-direction:column;gap:4px}
+.hud-right{text-align:right;align-items:flex-end}
+.mode-label{font-family:'Oswald',sans-serif;font-weight:700;font-size:28px;text-transform:uppercase;letter-spacing:3px;line-height:1}
+.mode-build{color:#4ECDC4}
+.mode-sim{color:#FFB347}
+.mode-fail{color:#FF6B6B}
+.mode-win{color:#4ECDC4}
+.brand{font-family:'Oswald',sans-serif;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:4px;color:rgba(255,255,255,.25);margin-top:2px}
+.stat{font-family:'IBM Plex Mono',monospace;font-size:13px;color:rgba(255,255,255,.6);line-height:1.6}
+.stat-val{color:#fff;font-weight:500}
+.stat-stress{transition:color .3s}
+#instructions{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);font-family:'IBM Plex Mono',monospace;font-size:11px;color:rgba(255,255,255,.3);text-align:center;pointer-events:none;z-index:10;white-space:nowrap}
+#overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:'Oswald',sans-serif;font-weight:700;font-size:72px;text-transform:uppercase;letter-spacing:8px;pointer-events:none;z-index:20;opacity:0;transition:opacity .3s}
+#overlay.show{opacity:1}
+#overlay.fail{color:#FF6B6B}
+#overlay.win{color:#4ECDC4}
+#score-display{position:absolute;top:calc(50% + 50px);left:50%;transform:translateX(-50%);font-family:'IBM Plex Mono',monospace;font-size:18px;color:rgba(255,255,255,.7);pointer-events:none;z-index:20;opacity:0;transition:opacity .5s .3s}
+#score-display.show{opacity:1}
+@media(max-width:768px){
+.mode-label{font-size:20px;letter-spacing:2px}
+.brand{font-size:10px;letter-spacing:3px}
+.stat{font-size:11px}
+#instructions{font-size:9px}
+#overlay{font-size:48px;letter-spacing:4px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+<div class="hud-left">
+<div class="mode-label mode-build" id="modeLabel">BUILD</div>
+<div class="brand">TENSILE INTEGRITY</div>
+</div>
+<div class="hud-right">
+<div class="stat">SCORE <span class="stat-val" id="scoreVal">0</span></div>
+<div class="stat">BEAMS <span class="stat-val" id="beamVal">0</span></div>
+<div class="stat">MAX STRESS <span class="stat-val stat-stress" id="stressVal">0%</span></div>
+</div>
+</div>
+<div id="instructions">CLICK: place node &nbsp;|&nbsp; DRAG NODE→NODE: beam &nbsp;|&nbsp; RIGHT-CLICK: delete &nbsp;|&nbsp; SPACE: simulate &nbsp;|&nbsp; R: reset</div>
+<div id="overlay"></div>
+<div id="score-display"></div>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W,H;
+
+function resize(){
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=W;canvas.height=H;
+}
+resize();
+window.addEventListener('resize',resize);
+
+// --- Constants ---
+const GRAVITY=0.35;
+const CONSTRAINT_ITERS=12;
+const DAMPING=0.995;
+const BEAM_BREAK_STRESS=1.0;
+const NODE_RADIUS=5;
+const SNAP_DIST=200;
+const CAR_W=30,CAR_H=15;
+const GROUND_Y_RATIO=0.82;
+const DECK_Y_RATIO=0.45;
+const FAIL_Y_RATIO=0.95;
+
+// --- State ---
+let nodes=[],beams=[];
+let simMode=false,simPaused=true;
+let gameState='BUILD'; // BUILD, SIM, FAIL, WIN
+let car=null;
+let simTime=0;
+let score=0;
+let maxStressCurrent=0;
+let dragNode=null,dragStart={x:0,y:0},mousePos={x:0,y:0};
+let isDragging=false;
+let particles=[];
+let windParticles=[];
+let groundY,deckY,failY,leftAnchorX,rightAnchorX;
+let anchorNodesLeft=[],anchorNodesRight=[];
+
+function computeLayout(){
+    groundY=H*GROUND_Y_RATIO;
+    deckY=H*DECK_Y_RATIO;
+    failY=H*FAIL_Y_RATIO;
+    leftAnchorX=W*0.08;
+    rightAnchorX=W*0.92;
+}
+computeLayout();
+window.addEventListener('resize',()=>{resize();computeLayout();});
+
+// --- Node ---
+class Node{
+    constructor(x,y,static_=false){
+        this.x=x;this.y=y;
+        this.ox=x;this.oy=y;
+        this.mass=static_?Infinity:1;
+        this.isStatic=static_;
+        this.pinned=static_;
+        this.id=Node.nextId++;
+    }
+    update(dt){
+        if(this.isStatic)return;
+        let vx=(this.x-this.ox)*DAMPING;
+        let vy=(this.y-this.oy)*DAMPING;
+        this.ox=this.x;
+        this.oy=this.y;
+        this.x+=vx;
+        this.y+=vy+GRAVITY;
+        // Wind
+        let windForce=Math.sin(simTime*1.5)*0.08+Math.sin(simTime*0.7)*0.04;
+        this.x+=windForce;
+    }
+}
+Node.nextId=0;
+
+// --- Beam ---
+class Beam{
+    constructor(a,b){
+        this.a=a;this.b=b;
+        let dx=b.x-a.x,dy=b.y-a.y;
+        this.restLength=Math.sqrt(dx*dx+dy*dy);
+        this.stress=0;
+        this.broken=false;
+        this.id=Beam.nextId++;
+    }
+    solve(){
+        if(this.broken)return;
+        let dx=this.b.x-this.a.x;
+        let dy=this.b.y-this.a.y;
+        let dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist<0.001)dist=0.001;
+        let diff=(dist-this.restLength)/dist;
+        this.stress=Math.abs(diff)*dist/this.restLength*5;
+        let stiff=0.5;
+        let mx=dx*diff*stiff;
+        let my=dy*diff*stiff;
+        let mA=this.a.isStatic?0:1/this.a.mass;
+        let mB=this.b.isStatic?0:1/this.b.mass;
+        let total=mA+mB;
+        if(total===0)return;
+        if(!this.a.isStatic){
+            this.a.x+=mx*(mA/total);
+            this.a.y+=my*(mA/total);
+        }
+        if(!this.b.isStatic){
+            this.b.x-=mx*(mB/total);
+            this.b.y-=my*(mB/total);
+        }
+    }
+}
+Beam.nextId=0;
+
+// --- Car ---
+class Car{
+    constructor(){
+        this.w=CAR_W;this.h=CAR_H;
+        this.x=leftAnchorX-20;
+        this.y=deckY-CAR_H-10;
+        this.vx=1.2;
+        this.speed=1.2;
+        this.alive=true;
+        this.reachedEnd=false;
+        this.currentNodes=[];
+        this.fallVy=0;
+    }
+    update(){
+        if(!this.alive)return;
+        this.x+=this.speed;
+        // Find nodes below car on the deck
+        this.currentNodes=[];
+        let carBottom=this.y+this.h;
+        for(let n of nodes){
+            if(n.x>=this.x&&n.x<=this.x+this.w){
+                if(Math.abs(n.y-carBottom)<30){
+                    this.currentNodes.push(n);
+                }
+            }
+        }
+        // Apply downward force to nodes under car
+        if(this.currentNodes.length>0){
+            let avgY=0;
+            for(let n of this.currentNodes){
+                if(!n.isStatic)n.y+=0.15;
+                avgY+=n.y;
+            }
+            avgY/=this.currentNodes.length;
+            this.y=avgY-this.h-2;
+        }else{
+            // Free fall
+            this.fallVy+=GRAVITY*0.5;
+            this.y+=this.fallVy;
+        }
+        // Check bounds
+        if(this.y>H+50)this.alive=false;
+        if(this.x>rightAnchorX+60)this.reachedEnd=true;
+    }
+    draw(){
+        if(!this.alive)return;
+        ctx.fillStyle='#222';
+        ctx.strokeStyle='#555';
+        ctx.lineWidth=1.5;
+        // Body
+        let bx=this.x,by=this.y;
+        ctx.beginPath();
+        ctx.roundRect(bx,by,this.w,this.h,3);
+        ctx.fill();
+        ctx.stroke();
+        // Windows
+        ctx.fillStyle='rgba(100,200,255,0.3)';
+        ctx.fillRect(bx+4,by+2,8,6);
+        ctx.fillRect(bx+18,by+2,8,6);
+        // Wheels
+        ctx.fillStyle='#333';
+        ctx.strokeStyle='#666';
+        ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.arc(bx+7,by+this.h+1,4,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.arc(bx+this.w-7,by+this.h+1,4,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
+}
+
+// --- Particles ---
+class Particle{
+    constructor(x,y,vx,vy,color,life){
+        this.x=x;this.y=y;this.vx=vx;this.vy=vy;
+        this.color=color;this.life=life;this.maxLife=life;
+        this.size=1+Math.random()*2;
+    }
+    update(){
+        this.x+=this.vx;
+        this.y+=this.vy;
+        this.vy+=0.15;
+        this.life--;
+    }
+    draw(){
+        let alpha=this.life/this.maxLife;
+        ctx.globalAlpha=alpha;
+        ctx.fillStyle=this.color;
+        ctx.fillRect(this.x-this.size/2,this.y-this.size/2,this.size,this.size);
+        ctx.globalAlpha=1;
+    }
+}
+
+function spawnBreakParticles(x,y){
+    for(let i=0;i<12;i++){
+        let angle=Math.random()*Math.PI*2;
+        let speed=1+Math.random()*3;
+        let color=Math.random()>0.5?'#FF6B6B':'#FFB347';
+        particles.push(new Particle(x,y,Math.cos(angle)*speed,Math.sin(angle)*speed,color,20+Math.random()*20));
+    }
+}
+
+// --- Wind Visualization ---
+class WindLine{
+    constructor(){this.reset();}
+    reset(){
+        this.x=-20-Math.random()*W*0.5;
+        this.y=Math.random()*H*0.9;
+        this.len=30+Math.random()*60;
+        this.speed=1+Math.random()*2;
+        this.alpha=0.03+Math.random()*0.06;
+        this.drift=(Math.random()-0.5)*0.3;
+    }
+    update(windStrength){
+        this.x+=this.speed*(1+windStrength);
+        this.y+=this.drift;
+        if(this.x>W+50)this.reset();
+    }
+    draw(){
+        ctx.strokeStyle=`rgba(255,255,255,${this.alpha})`;
+        ctx.lineWidth=0.5;
+        ctx.beginPath();
+        ctx.moveTo(this.x,this.y);
+        ctx.lineTo(this.x+this.len,this.y+this.drift*2);
+        ctx.stroke();
+    }
+}
+
+let windLines=[];
+for(let i=0;i<40;i++)windLines.push(new WindLine());
+
+// --- Initialize Anchors ---
+function createAnchors(){
+    anchorNodesLeft=[];
+    anchorNodesRight=[];
+    let numAnchors=3;
+    let span=groundY-deckY;
+    for(let i=0;i<numAnchors;i++){
+        let t=i/(numAnchors-1);
+        let yL=deckY+t*span;
+        let xL=leftAnchorX;
+        let n=new Node(xL,yL,true);
+        nodes.push(n);
+        anchorNodesLeft.push(n);
+
+        let xR=rightAnchorX;
+        let nR=new Node(xR,yL,true);
+        nodes.push(nR);
+        anchorNodesRight.push(nR);
+    }
+}
+
+function resetAll(){
+    nodes=[];beams=[];particles=[];
+    car=null;simMode=false;simPaused=true;
+    gameState='BUILD';score=0;maxStressCurrent=0;simTime=0;
+    dragNode=null;isDragging=false;
+    Node.nextId=0;Beam.nextId=0;
+    createAnchors();
+    updateHUD();
+    document.getElementById('overlay').className='';
+    document.getElementById('overlay').textContent='';
+    document.getElementById('score-display').className='';
+    document.getElementById('score-display').textContent='';
+}
+resetAll();
+
+// --- Stress Color ---
+function stressColor(s){
+    s=Math.min(s,1.5);
+    let t=Math.min(s,1.0);
+    let r,g,b;
+    if(t<0.5){
+        // Teal to Yellow
+        let u=t/0.5;
+        r=Math.round(78+(255-78)*u);
+        g=Math.round(205+(204-205)*u);
+        b=Math.round(196+(0-196)*u);
+    }else{
+        // Yellow to Red
+        let u=(t-0.5)/0.5;
+        r=255;
+        g=Math.round(204*(1-u)+107*u);
+        b=Math.round(0+107*u);
+    }
+    return `rgb(${r},${g},${b})`;
+}
+
+// --- Grid ---
+function drawGrid(){
+    ctx.strokeStyle='#2a2a2a';
+    ctx.lineWidth=0.5;
+    let spacing=40;
+    for(let x=spacing;x<W;x+=spacing){
+        ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+    }
+    for(let y=spacing;y<H;y+=spacing){
+        ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+    }
+}
+
+// --- Terrain ---
+function drawTerrain(){
+    // Ground/cliffs
+    ctx.fillStyle='#252525';
+    // Left cliff
+    ctx.beginPath();
+    ctx.moveTo(0,deckY);
+    ctx.lineTo(leftAnchorX+20,deckY);
+    ctx.lineTo(leftAnchorX+30,groundY);
+    ctx.lineTo(0,groundY);
+    ctx.closePath();
+    ctx.fill();
+    // Right cliff
+    ctx.beginPath();
+    ctx.moveTo(W,deckY);
+    ctx.lineTo(rightAnchorX-20,deckY);
+    ctx.lineTo(rightAnchorX-30,groundY);
+    ctx.lineTo(W,groundY);
+    ctx.closePath();
+    ctx.fill();
+    // Bottom
+    ctx.fillStyle='#222';
+    ctx.fillRect(0,groundY,W,H-groundY);
+    
+    // Cliff edges
+    ctx.strokeStyle='#3a3a3a';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(0,deckY);
+    ctx.lineTo(leftAnchorX+20,deckY);
+    ctx.lineTo(leftAnchorX+30,groundY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(W,deckY);
+    ctx.lineTo(rightAnchorX-20,deckY);
+    ctx.lineTo(rightAnchorX-30,groundY);
+    ctx.stroke();
+}
+
+// --- Draw ---
+function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#1A1A1A';
+    ctx.fillRect(0,0,W,H);
+    
+    drawGrid();
+    drawTerrain();
+    
+    // Wind lines
+    let windStr=simMode&&!simPaused?Math.sin(simTime*1.5)*0.5:0;
+    for(let wl of windLines){
+        if(simMode&&!simPaused)wl.update(windStr);
+        wl.draw();
+    }
+    
+    // Beams
+    for(let b of beams){
+        if(b.broken)continue;
+        ctx.strokeStyle=stressColor(b.stress);
+        ctx.lineWidth=b.stress>0.5?3:2;
+        ctx.beginPath();
+        ctx.moveTo(b.a.x,b.a.y);
+        ctx.lineTo(b.b.x,b.b.y);
+        ctx.stroke();
+        
+        // Glow on high stress
+        if(b.stress>0.7){
+            ctx.strokeStyle=`rgba(255,107,107,${(b.stress-0.7)*1.5})`;
+            ctx.lineWidth=6;
+            ctx.beginPath();
+            ctx.moveTo(b.a.x,b.a.y);
+            ctx.lineTo(b.b.x,b.b.y);
+            ctx.stroke();
+        }
+    }
+    
+    // Drag preview
+    if(isDragging&&dragNode&&gameState==='BUILD'){
+        ctx.strokeStyle='rgba(78,205,196,0.5)';
+        ctx.lineWidth=1.5;
+        ctx.setLineDash([6,4]);
+        ctx.beginPath();
+        ctx.moveTo(dragNode.x,dragNode.y);
+        ctx.lineTo(mousePos.x,mousePos.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    
+    // Nodes
+    for(let n of nodes){
+        ctx.beginPath();
+        ctx.arc(n.x,n.y,NODE_RADIUS,0,Math.PI*2);
+        if(n.isStatic){
+            ctx.fillStyle='#888';
+            ctx.strokeStyle='#aaa';
+        }else{
+            ctx.fillStyle='#fff';
+            ctx.strokeStyle='#333';
+        }
+        ctx.fill();
+        ctx.lineWidth=1.5;
+        ctx.stroke();
+        
+        // Pulse effect in sim mode based on connected beam stress
+        if(simMode&&!simPaused){
+            let maxS=0;
+            for(let b of beams){
+                if(b.broken)continue;
+                if(b.a===n||b.b===n)maxS=Math.max(maxS,b.stress);
+            }
+            if(maxS>0.3){
+                let pulse=Math.sin(simTime*8)*0.3+0.3;
+                ctx.beginPath();
+                ctx.arc(n.x,n.y,NODE_RADIUS+4+pulse*3,0,Math.PI*2);
+                ctx.strokeStyle=stressColor(maxS);
+                ctx.globalAlpha=pulse*0.5;
+                ctx.lineWidth=2;
+                ctx.stroke();
+                ctx.globalAlpha=1;
+            }
+        }
+    }
+    
+    // Car
+    if(car)car.draw();
+    
+    // Particles
+    for(let p of particles)p.draw();
+    
+    // Hover indicator
+    if(gameState==='BUILD'&&!isDragging){
+        let hn=findNodeAt(mousePos.x,mousePos.y);
+        if(hn){
+            ctx.beginPath();
+            ctx.arc(hn.x,hn.y,NODE_RADIUS+4,0,Math.PI*2);
+            ctx.strokeStyle='rgba(78,205,196,0.6)';
+            ctx.lineWidth=1.5;
+            ctx.stroke();
+        }
+    }
+}
+
+// --- HUD Update ---
+function updateHUD(){
+    let ml=document.getElementById('modeLabel');
+    if(gameState==='BUILD'){ml.textContent='BUILD';ml.className='mode-label mode-build';}
+    else if(gameState==='SIM'&&!simPaused){ml.textContent='SIMULATE';ml.className='mode-label mode-sim';}
+    else if(gameState==='FAIL'){ml.textContent='FAILED';ml.className='mode-label mode-fail';}
+    else if(gameState==='WIN'){ml.textContent='COMPLETE';ml.className='mode-label mode-win';}
+    
+    document.getElementById('beamVal').textContent=beams.filter(b=>!b.broken).length;
+    document.getElementById('scoreVal').textContent=score;
+    
+    let ms=0;
+    for(let b of beams)if(!b.broken)ms=Math.max(ms,b.stress);
+    maxStressCurrent=ms;
+    let sv=document.getElementById('stressVal');
+    sv.textContent=Math.round(ms*100)+'%';
+    sv.style.color=ms>0.7?'#FF6B6B':ms>0.4?'#FFB347':'#4ECDC4';
+}
+
+// --- Physics Step ---
+function physicsStep(){
+    if(!simMode||simPaused)return;
+    simTime+=1/60;
+    
+    // Update nodes
+    for(let n of nodes)n.update();
+    
+    // Solve constraints
+    for(let i=0;i<CONSTRAINT_ITERS;i++){
+        for(let b of beams)b.solve();
+    }
+    
+    // Check beam breaks
+    for(let b of beams){
+        if(b.broken)continue;
+        if(b.stress>BEAM_BREAK_STRESS){
+            b.broken=true;
+            let mx=(b.a.x+b.b.x)/2;
+            let my=(b.a.y+b.b.y)/2;
+            spawnBreakParticles(mx,my);
+        }
+    }
+    
+    // Car
+    if(car&&car.alive){
+        car.update();
+        if(!car.alive){
+            gameState='FAIL';
+            showOverlay('FAIL','fail');
+        }
+        if(car.reachedEnd){
+            gameState='WIN';
+            let activeBeams=beams.filter(b=>!b.broken).length;
+            score=Math.max(0,Math.round((5*car.x)/(activeBeams||1)));
+            showOverlay('PASS','win');
+            let sd=document.getElementById('score-display');
+            sd.textContent='SCORE: '+score;
+            sd.className='show';
+        }
+    }
+    
+    // Check collapse
+    if(simMode){
+        let collapsed=false;
+        let dynamicNodes=nodes.filter(n=>!n.isStatic);
+        if(dynamicNodes.length>0){
+            for(let n of dynamicNodes){
+                if(n.y>failY){collapsed=true;break;}
+            }
+        }
+        if(collapsed&&gameState==='SIM'){
+            gameState='FAIL';
+            showOverlay('FAIL','fail');
+        }
+    }
+    
+    // Update particles
+    for(let i=particles.length-1;i>=0;i--){
+        particles[i].update();
+        if(particles[i].life<=0)particles.splice(i,1);
+    }
+    
+    updateHUD();
+}
+
+function showOverlay(text,cls){
+    let o=document.getElementById('overlay');
+    o.textContent=text;
+    o.className='show '+cls;
+}
+
+// --- Input ---
+function findNodeAt(x,y,r=15){
+    let best=null,bestD=r;
+    for(let n of nodes){
+        let dx=n.x-x,dy=n.y-y;
+        let d=Math.sqrt(dx*dx+dy*dy);
+        if(d<bestD){bestD=d;best=n;}
+    }
+    return best;
+}
+
+function findBeamAt(x,y,r=8){
+    for(let b of beams){
+        if(b.broken)continue;
+        let ax=b.a.x,ay=b.a.y,bx_=b.b.x,by_=b.b.y;
+        let len=Math.sqrt((bx_-ax)**2+(by_-ay)**2);
+        if(len<1)continue;
+        let t=((x-ax)*(bx_-ax)+(y-ay)*(by_-ay))/(len*len);
+        t=Math.max(0,Math.min(1,t));
+        let px=ax+t*(bx_-ax),py=ay+t*(by_-ay);
+        let d=Math.sqrt((x-px)**2+(y-py)**2);
+        if(d<r)return b;
+    }
+    return null;
+}
+
+canvas.addEventListener('mousedown',(e)=>{
+    if(e.button!==0)return;
+    let rect=canvas.getBoundingClientRect();
+    let mx=e.clientX-rect.left,my=e.clientY-rect.top;
+    
+    if(gameState!=='BUILD')return;
+    
+    let n=findNodeAt(mx,my);
+    if(n){
+        dragNode=n;
+        dragStart={x:n.x,y:n.y};
+        isDragging=true;
+    }else{
+        // Place new node
+        let nn=new Node(mx,my,false);
+        nodes.push(nn);
+    }
+    updateHUD();
+});
+
+canvas.addEventListener('mousemove',(e)=>{
+    let rect=canvas.getBoundingClientRect();
+    mousePos.x=e.clientX-rect.left;
+    mousePos.y=e.clientY-rect.top;
+});
+
+canvas.addEventListener('mouseup',(e)=>{
+    if(e.button!==0)return;
+    if(isDragging&&dragNode){
+        let target=findNodeAt(mousePos.x,mousePos.y);
+        if(target&&target!==dragNode){
+            // Check no duplicate beam
+            let exists=beams.some(b=>!b.broken&&((b.a===dragNode&&b.b===target)||(b.a===target&&b.b===dragNode)));
+            if(!exists){
+                beams.push(new Beam(dragNode,target));
+            }
+        }
+    }
+    dragNode=null;
+    isDragging=false;
+    updateHUD();
+});
+
+canvas.addEventListener('contextmenu',(e)=>{
+    e.preventDefault();
+    if(gameState!=='BUILD')return;
+    let rect=canvas.getBoundingClientRect();
+    let mx=e.clientX-rect.left,my=e.clientY-rect.top;
+    
+    // Try delete beam first
+    let b=findBeamAt(mx,my);
+    if(b){
+        let idx=beams.indexOf(b);
+        if(idx>-1)beams.splice(idx,1);
+        updateHUD();
+        return;
+    }
+    // Try delete node
+    let n=findNodeAt(mx,my);
+    if(n&&!n.isStatic){
+        let idx=nodes.indexOf(n);
+        if(idx>-1){
+            // Remove connected beams
+            beams=beams.filter(b=>b.a!==n&&b.b!==n);
+            nodes.splice(idx,1);
+        }
+        updateHUD();
+    }
+});
+
+document.addEventListener('keydown',(e)=>{
+    if(e.code==='Space'){
+        e.preventDefault();
+        if(gameState==='BUILD'){
+            if(nodes.length<=anchorNodesLeft.length+anchorNodesRight.length){
+                // Need more nodes
+                return;
+            }
+            gameState='SIM';
+            simMode=true;
+            simPaused=false;
+            car=new Car();
+            simTime=0;
+        }else if(gameState==='SIM'){
+            simPaused=!simPaused;
+        }
+        updateHUD();
+    }
+    if(e.code==='KeyR'){
+        resetAll();
+    }
+});
+
+// Touch support
+let touchStartNode=null;
+canvas.addEventListener('touchstart',(e)=>{
+    e.preventDefault();
+    if(gameState!=='BUILD')return;
+    let t=e.touches[0];
+    let rect=canvas.getBoundingClientRect();
+    let mx=t.clientX-rect.left,my=t.clientY-rect.top;
+    mousePos.x=mx;mousePos.y=my;
+    let n=findNodeAt(mx,my);
+    if(n){
+        touchStartNode=n;
+        dragNode=n;
+        isDragging=true;
+    }else{
+        let nn=new Node(mx,my,false);
+        nodes.push(nn);
+        updateHUD();
+    }
+},{passive:false});
+
+canvas.addEventListener('touchmove',(e)=>{
+    e.preventDefault();
+    let t=e.touches[0];
+    let rect=canvas.getBoundingClientRect();
+    mousePos.x=t.clientX-rect.left;
+    mousePos.y=t.clientY-rect.top;
+},{passive:false});
+
+canvas.addEventListener('touchend',(e)=>{
+    e.preventDefault();
+    if(isDragging&&dragNode){
+        let target=findNodeAt(mousePos.x,mousePos.y);
+        if(target&&target!==dragNode){
+            let exists=beams.some(b=>!b.broken&&((b.a===dragNode&&b.b===target)||(b.a===target&&b.b===dragNode)));
+            if(!exists)beams.push(new Beam(dragNode,target));
+        }
+    }
+    dragNode=null;isDragging=false;touchStartNode=null;
+    updateHUD();
+},{passive:false});
+
+// Long press to delete on mobile
+let longPressTimer=null;
+canvas.addEventListener('touchstart',(e)=>{
+    let t=e.touches[0];
+    let rect=canvas.getBoundingClientRect();
+    let mx=t.clientX-rect.left,my=t.clientY-rect.top;
+    longPressTimer=setTimeout(()=>{
+        if(gameState!=='BUILD')return;
+        let b=findBeamAt(mx,my);
+        if(b){beams.splice(beams.indexOf(b),1);updateHUD();return;}
+        let n=findNodeAt(mx,my);
+        if(n&&!n.isStatic){
+            beams=beams.filter(bb=>bb.a!==n&&bb.b!==n);
+            nodes.splice(nodes.indexOf(n),1);
+            updateHUD();
+        }
+    },600);
+});
+canvas.addEventListener('touchend',()=>clearTimeout(longPressTimer));
+canvas.addEventListener('touchmove',()=>clearTimeout(longPressTimer));
+
+// Polyfill roundRect
+if(!CanvasRenderingContext2D.prototype.roundRect){
+    CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+        if(typeof r==='number')r={tl:r,tr:r,br:r,bl:r};
+        this.moveTo(x+r.tl,y);
+        this.lineTo(x+w-r.tr,y);
+        this.quadraticCurveTo(x+w,y,x+w,y+r.tr);
+        this.lineTo(x+w,y+h-r.br);
+        this.quadraticCurveTo(x+w,y+h,x+w-r.br,y+h);
+        this.lineTo(x+r.bl,y+h);
+        this.quadraticCurveTo(x,y+h,x,y+h-r.bl);
+        this.lineTo(x,y+r.tl);
+        this.quadraticCurveTo(x,y,x+r.tl,y);
+        this.closePath();
+    };
+}
+
+// --- Game Loop ---
+function loop(){
+    physicsStep();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phononic Crystal Deflection</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500&family=Fira+Code:wght@400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: #1A1A1D;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+
+canvas#c {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+  display: block;
+}
+
+#panel {
+  position: fixed;
+  bottom: 20px; right: 20px;
+  z-index: 10;
+  background: rgba(26, 26, 29, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(242, 242, 242, 0.1);
+  border-radius: 8px;
+  padding: 16px 20px;
+  min-width: 220px;
+  color: #F2F2F2;
+}
+
+#panel label {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(242, 242, 242, 0.6);
+  margin-bottom: 6px;
+}
+
+#freqSlider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(242, 242, 242, 0.15);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+#freqSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #00A8E8;
+  cursor: pointer;
+  border: 2px solid #F2F2F2;
+}
+#freqSlider::-moz-range-thumb {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #00A8E8;
+  cursor: pointer;
+  border: 2px solid #F2F2F2;
+}
+
+.readout {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+.readout .label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(242, 242, 242, 0.5);
+}
+.readout .value {
+  font-family: 'Fira Code', monospace;
+  font-size: 13px;
+  color: #00A8E8;
+}
+
+#brand {
+  position: fixed;
+  top: 24px; left: 28px;
+  z-index: 10;
+  pointer-events: none;
+}
+#brand h1 {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-weight: 500;
+  font-size: 22px;
+  letter-spacing: 1px;
+  color: rgba(242, 242, 242, 0.7);
+  line-height: 1.2;
+}
+#brand .sub {
+  font-family: 'Fira Code', monospace;
+  font-size: 11px;
+  color: rgba(0, 168, 232, 0.6);
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+}
+
+@media (max-width: 600px) {
+  #panel { bottom: 12px; right: 12px; left: 12px; min-width: auto; }
+  #brand h1 { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Handled in JS by pausing time */
+}
+</style>
+</head>
+<body>
+
+<div id="brand">
+  <h1>Phononic Crystal Deflection</h1>
+  <div class="sub">Bragg scattering simulation</div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <label>Source Frequency</label>
+  <input type="range" id="freqSlider" min="1" max="30" step="0.1" value="8">
+  <div class="readout">
+    <span class="label">Frequency</span>
+    <span class="value" id="freqVal">8.0 kHz</span>
+  </div>
+  <div class="readout">
+    <span class="label">Deflection</span>
+    <span class="value" id="angleVal">0.0°</span>
+  </div>
+</div>
+
+<script>
+// ─── Vertex Shader ───
+const VS = `
+attribute vec2 aPos;
+varying vec2 vUV;
+void main() {
+  vUV = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+// ─── Fragment Shader ───
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+varying vec2 vUV;
+uniform float uTime;
+uniform float uFreq;
+uniform float uAngle;
+uniform vec2 uResolution;
+
+// Color palette
+const vec3 BG     = vec3(0.102, 0.102, 0.114);   // #1A1A1D
+const vec3 ACCENT = vec3(0.0, 0.658, 0.909);      // #00A8E8
+const vec3 WHITE  = vec3(0.949, 0.949, 0.949);    // #F2F2F2
+
+void main() {
+  // Aspect-correct UV centered at origin
+  float aspect = uResolution.x / uResolution.y;
+  vec2 uv = (vUV - 0.5) * vec2(aspect, 1.0);
+
+  // Apply Z-rotation for camera tilt
+  float ca = cos(uAngle);
+  float sa = sin(uAngle);
+  uv = mat2(ca, -sa, sa, ca) * uv;
+
+  // Shift UV so lattice region is centered
+  vec2 uvL = uv + vec2(0.15, 0.0);
+
+  // ── Lattice mask ──
+  float gridSize = 10.0;
+  vec2 gridUV = fract(uvL * gridSize);
+  float dist = length(gridUV - 0.5);
+  float voidRadius = 0.32;
+  // 1.0 = inside void (wave passes), 0.0 = solid scatterer
+  float mask = smoothstep(voidRadius - 0.03, voidRadius + 0.03, dist);
+
+  // ── Wave propagation ──
+  float k = uFreq * 1.8;
+  float w = uFreq * 2.5;
+  float t = uTime;
+
+  // Primary wave direction (left to right with slight angle based on frequency)
+  float baseAngle = uFreq * 0.035;
+  vec2 dir1 = vec2(cos(baseAngle), sin(baseAngle));
+  vec2 dir2 = vec2(cos(-baseAngle * 0.7 + 0.3), sin(-baseAngle * 0.7 + 0.3));
+  vec2 dir3 = vec2(cos(baseAngle * 1.3 + 1.5), sin(baseAngle * 1.3 + 1.5));
+
+  // Incident wave from the left
+  float phase1 = dot(uv, dir1) * k - t * w;
+  float wave1 = sin(phase1);
+
+  // Scattered/interference waves (stronger near lattice)
+  float latticeInfluence = smoothstep(0.6, 0.0, abs(uvL.x)) * mask;
+  float phase2 = dot(uv, dir2) * k * 1.3 - t * w * 0.9;
+  float phase3 = dot(uv, dir3) * k * 0.8 - t * w * 1.1;
+
+  float scatteredWave = latticeInfluence * (sin(phase2) * 0.6 + sin(phase3) * 0.4);
+
+  // Combine: wave through voids, interference at scatterers
+  float field = wave1 * (1.0 - mask * 0.5) + scatteredWave;
+
+  // Attenuation: wave weakens past the lattice
+  float atten = 1.0 - smoothstep(0.3, 0.9, uvL.x) * 0.4;
+  field *= atten;
+
+  // Standing wave pattern near lattice (Bragg reflection)
+  float braggZone = smoothstep(0.5, 0.1, abs(uvL.x)) * mask;
+  float standing = cos(dot(uv, dir1) * k * 2.0) * sin(t * w * 0.5);
+  field += standing * braggZone * 0.3;
+
+  // ── Colormap ──
+  float intensity = abs(field);
+  vec3 col = mix(BG, ACCENT, clamp(intensity * 1.2, 0.0, 1.0));
+  // White highlights for peaks
+  col = mix(col, WHITE, smoothstep(0.75, 1.0, intensity) * 0.6);
+
+  // ── Lattice structure rendering ──
+  // Draw circle outlines at each lattice point
+  float outlineWidth = 0.025;
+  float outline = smoothstep(voidRadius + outlineWidth, voidRadius, dist)
+                - smoothstep(voidRadius, voidRadius - outlineWidth, dist);
+  // Only draw outlines where we're near a lattice site
+  col = mix(col, WHITE * 0.35, outline * 0.5);
+
+  // Subtle fill for scatterers (solid regions between voids)
+  float solidRegion = 1.0 - mask;
+  col = mix(col, BG * 0.7, solidRegion * 0.15 * smoothstep(0.5, 0.2, length(uv)));
+
+  // Vignette
+  float vig = 1.0 - 0.3 * length(vUV - 0.5);
+  col *= vig;
+
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+// ─── WebGL Setup ───
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;padding:2em;">WebGL not supported.</p>'; throw 'No WebGL'; }
+
+function createShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s));
+    gl.deleteShader(s);
+    return null;
+  }
+  return s;
+}
+
+const vs = createShader(gl.VERTEX_SHADER, VS);
+const fs = createShader(gl.FRAGMENT_SHADER, FS);
+const prog = gl.createProgram();
+gl.attachShader(prog, vs);
+gl.attachShader(prog, fs);
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+  console.error(gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+// Full-screen quad
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+  -1, -1,  1, -1,  -1, 1,
+  -1,  1,  1, -1,   1, 1
+]), gl.STATIC_DRAW);
+
+const aPos = gl.getAttribLocation(prog, 'aPos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+// Uniforms
+const uTime = gl.getUniformLocation(prog, 'uTime');
+const uFreq = gl.getUniformLocation(prog, 'uFreq');
+const uAngle = gl.getUniformLocation(prog, 'uAngle');
+const uResolution = gl.getUniformLocation(prog, 'uResolution');
+
+// ─── State ───
+let frequency = 8.0;
+let rotAngle = 0.0;
+let targetRot = 0.0;
+let dragging = false;
+let lastMouseX = 0;
+let startTime = performance.now();
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ─── UI ───
+const slider = document.getElementById('freqSlider');
+const freqVal = document.getElementById('freqVal');
+const angleVal = document.getElementById('angleVal');
+
+slider.addEventListener('input', () => {
+  frequency = parseFloat(slider.value);
+  updateReadouts();
+});
+
+function updateReadouts() {
+  freqVal.textContent = frequency.toFixed(1) + ' kHz';
+  // Compute deflection angle based on Bragg condition
+  // Higher frequency → more deflection
+  const defl = Math.asin(Math.min(frequency * 0.04, 0.95)) * (180 / Math.PI);
+  angleVal.textContent = defl.toFixed(1) + '°';
+}
+updateReadouts();
+
+// ─── Mouse Drag for Z-axis rotation ───
+canvas.addEventListener('mousedown', (e) => {
+  dragging = true;
+  lastMouseX = e.clientX;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastMouseX;
+  targetRot += dx * 0.003;
+  // Clamp rotation
+  targetRot = Math.max(-0.5, Math.min(0.5, targetRot));
+  lastMouseX = e.clientX;
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  dragging = true;
+  lastMouseX = e.touches[0].clientX;
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  if (!dragging) return;
+  const dx = e.touches[0].clientX - lastMouseX;
+  targetRot += dx * 0.003;
+  targetRot = Math.max(-0.5, Math.min(0.5, targetRot));
+  lastMouseX = e.touches[0].clientX;
+}, { passive: true });
+canvas.addEventListener('touchend', () => { dragging = false; });
+
+// ─── Resize ───
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ─── Render Loop ───
+function render() {
+  const elapsed = reducedMotion ? 0 : (performance.now() - startTime) * 0.001;
+
+  // Smooth rotation interpolation
+  rotAngle += (targetRot - rotAngle) * 0.08;
+
+  gl.uniform1f(uTime, elapsed);
+  gl.uniform1f(uFreq, frequency);
+  gl.uniform1f(uAngle, rotAngle);
+  gl.uniform2f(uResolution, canvas.width, canvas.height);
+
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

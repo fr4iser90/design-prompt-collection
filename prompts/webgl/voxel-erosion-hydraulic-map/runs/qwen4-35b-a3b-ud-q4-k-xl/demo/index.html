@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hydraulic Voxel Erosion</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Source+Serif+Pro&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a202c}
+canvas{display:block;width:100vw;height:100vh}
+.overlay{position:absolute;pointer-events:none;z-index:10}
+.title{top:24px;left:28px;font-family:'Oswald',sans-serif;font-weight:700;font-size:clamp(26px,5vw,52px);color:#f7fafc;text-transform:uppercase;letter-spacing:.06em;line-height:1;text-shadow:0 2px 20px rgba(0,0,0,.7),0 0 60px rgba(66,153,225,.15)}
+.caption{bottom:20px;right:24px;font-family:'Source Serif Pro',Georgia,serif;font-size:clamp(11px,1.4vw,14px);color:#f7fafc;opacity:.65;text-shadow:0 1px 8px rgba(0,0,0,.8);font-style:italic}
+@media(prefers-reduced-motion:reduce){.title,.caption{transition:none}}
+</style>
+</head>
+<body>
+<div class="overlay title">HYDRAULIC EROSION</div>
+<div class="overlay caption">Click &amp; hold to rain</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+const SIM=128,HALF=.5/SIM,PARTICLE_COUNT=5000;
+let W,gl,isWebGL2,halfFloatType;
+
+// ── Shader Chunks ──────────────────────────────────────────────
+const COMMON=`precision highp float;precision highp int;
+float hSamp(vec2 t,vec2 uv){uv=clamp(uv,0.0,1.0);return texture2D(t,floor(uv*${SIM}.0+.5)/${SIM}.0).r;}
+`;
+
+const FS_QUAD_VERT=`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+
+// ── Init FBOs ──────────────────────────────────────────────────
+const FS_INIT=`${COMMON}varying vec2 vUv;uniform float uTime,uIntroDone;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;mat2 r=mat2(.8,.6,-.6,.8);for(int i=0;i<5;i++){v+=a*noise(p);p=r*p*2.;a*=.5;}return v;}
+void main(){vec2 w=(vUv-.5)*2.;float m=smoothstep(1.,.25,length(w));
+float n=pow(fbm(vUv*5.+vec2(1.7,4.2)),1.3)*m*.7+.03;
+n=mix(.12,n,uIntroDone);gl_FragColor=vec4(n,0,0,1);}`;
+
+// ── Erosion Sim ────────────────────────────────────────────────
+const FS_EROSION=`${COMMON}varying vec2 vUv;
+uniform sampler2D uHeight,uState;uniform vec2 uTexel;
+uniform vec2 uRainPos;uniform float uRainStrength,uEvap,uErode,uDepo,uCap,uMinSed,uDt,uAmbientRate;
+void main(){
+vec4 s=texture2D(uState,vUv);float h=s.r,sed=s.g,wat=s.b;
+float surf=h+wat;vec2 d[4];d[0]=vec2(1,0);d[1]=vec2(-1,0);d[2]=vec2(0,1);d[3]=vec2(0,-1);
+float totW=wat,totSed=0.;
+for(int i=0;i<4;i++){
+  vec2 uv=vUv+d[i]*uTexel;float nh=hSamp(uHeight,uv);float diff=surf-nh;
+  if(diff>0.){float amt=min(wat,diff*.35*uDt);float cap=uCap*amt*diff;
+    if(sed>cap){float dep=min((sed-cap)*uDepo,sed);h+=dep;sed-=dep;}
+    else{float ero=min((cap-sed)*uErode,max(h-.005,0.));h-=ero;sed+=ero;}
+    totW-=amt;totSed+=sed*amt*.25;}}
+if(totW>0.)wat=totW;else wat=0.;
+sed=totSed/max(totW,.001)*wat;
+wat*=uEvap;
+if(uAmbientRate>.001&&h>.55)wat+=uAmbientRate*uDt;
+if(uRainStrength>.001){float dist=length(vUv-uRainPos);float str=uRainStrength*exp(-dist*dist*900.);wat+=str*uDt;sed+=str*.08*uDt;}
+h=max(h,.005);gl_FragColor=vec4(h,sed,wat,1.);}`;
+
+// ── Particle Update ────────────────────────────────────────────
+const FS_PARTICLE=`${COMMON}varying vec2 vUv;
+uniform sampler2D uHeight,uState;uniform float uDt,uSpawnStr;uniform vec2 uRainPos;
+float hash21(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 uv=vUv;vec4 p=texture2D(uState,uv);
+float life=p.z;
+if(life<=0.){
+  vec2 spawn;
+  if(uSpawnStr>.01){float a=hash21(uv*500.+fract(uDt)*100.);float r=a*3.5/${SIM}.0;float ang=hash21(uv*700.+uDt)*6.2832;spawn=uRainPos+vec2(cos(ang),sin(ang))*r;}
+  else{spawn=vec2(hash21(uv*300.),hash21(uv*400.+uDt));}
+  float sh=hSamp(uHeight,spawn);
+  if(sh>.02){gl_FragColor=vec4(spawn,1.,sh);}else{gl_FragColor=vec4(0,0,0,0);}return;}
+vec4 st=texture2D(uState,uv);float h=hSamp(uHeight,p.xy);
+float surf=h+st.w;vec2 flow=vec2(0);
+for(int i=0;i<4;i++){vec2 d[4];d[0]=vec2(1,0);d[1]=vec2(-1,0);d[2]=vec2(0,1);d[3]=vec2(0,-1);
+  vec2 nUV=p.xy+d[i]*vec2(${HALF});float nh=hSamp(uHeight,nUV);float diff=surf-nh;
+  if(diff>0.)flow+=d[i]*diff;}
+float fl=length(flow);if(fl>.0001)flow/=fl;
+vec2 nUV=p.xy+flow*uDt*1.2;
+float newH=hSamp(uHeight,nUV);vec4 ns=texture2D(uState,uv);
+if(newH>=surf-.001||newH<.008){gl_FragColor=vec4(p.xy,life-uDt*3.,max(newH,0.));return;}
+gl_FragColor=vec4(nUV,life-uDt,newH);}`;
+
+// ── Terrain Vertex ─────────────────────────────────────────────
+const TERRAIN_VERT=`precision highp float;
+attribute vec3 position;attribute vec2 uv;
+uniform mat4 modelViewMatrix,projectionMatrix;uniform sampler2D uHeight;uniform float uScale;
+varying vec2 vUv;varying vec3 vNorm,vWorldPos;varying float vAO;
+float hS(vec2 t,vec2 u){u=clamp(u,0.,1.);return texture2D(t,floor(u*${SIM}.0+.5)/${SIM}.0).r;}
+void main(){vUv=uv;float h=hS(uHeight,uv);
+float dx=(hS(uHeight,uv+vec2(${HALF},0))-hS(uHeight,uv-vec2(${HALF},0)))*uScale;
+float dz=(hS(uHeight,uv+vec2(0,${HALF}))-hS(uHeight,uv-vec2(0,${HALF})))*uScale;
+vNorm=normalize(vec3(-dx,1.,dz));
+float ao=0.;float ts=${HALF};
+ao+=max(0.,h-hS(uHeight,uv+vec2(ts,0)));ao+=max(0.,h-hS(uHeight,uv-vec2(ts,0)));
+ao+=max(0.,h-hS(uHeight,uv+vec2(0,ts)));ao+=max(0.,h-hS(uHeight,uv-vec2(0,ts)));
+vAO=clamp(1.-ao*3.,.3,1.);
+vec3 pos=vec3(position.x,position.z*h*uScale,position.y);
+vWorldPos=pos;gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);}`;
+
+// ── Terrain Fragment ───────────────────────────────────────────
+const TERRAIN_FRAG=`precision highp float;
+varying vec2 vUv;varying vec3 vNorm,vWorldPos;varying float vAO;
+uniform sampler2D uHeight,uState;uniform vec3 uCamPos;
+void main(){
+float water=texture2D(uState,vUv).b;float sed=texture2D(uState,vUv).g;
+vec3 rock=vec3(.290,.333,.408);vec3 wetC=vec3(.169,.424,.694);vec3 sedC=vec3(.965,.678,.333);
+vec3 col=mix(rock,wetC,smoothstep(.005,.08,water)*.7);col=mix(col,sedC,smoothstep(.05,.4,sed)*.5);
+vec3 N=normalize(vNorm);vec3 L=normalize(vec3(.5,1.,.5));
+float diff=max(dot(N,L),.15)*.7;float amb=.35*vAO;
+vec3 H=normalize(L+normalize(uCamPos-vWorldPos));float spec=pow(max(dot(N,H),0.),48.)*smoothstep(.01,.12,water)*.8;
+vec3 fresnel=vec3(.4,.6,.9)*pow(1.-max(dot(N,normalize(uCamPos-vWorldPos)),0.),3.)*smoothstep(.01,.1,water)*.35;
+vec3 final=col*(diff+amb)+vec3(1.)*spec+fresnel;
+gl_FragColor=vec4(final,1.);}`;
+
+// ── Particle Vertex/Fragment ───────────────────────────────────
+const PART_VERT=`precision highp float;
+attribute vec3 position;uniform mat4 modelViewMatrix,projectionMatrix;
+uniform sampler2D uPState,uHeight;uniform float uPtSize;
+varying float vLife,vWater;
+void main(){vec4 ps=texture2D(uPState,position.xy);vLife=ps.z;vWater=ps.w;
+float h=texture2D(uHeight,ps.xy).r;
+vec3 p=vec3((ps.x-.5)*2.,h*3.+.03,(ps.y-.5)*2.);
+gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+gl_PointSize=vLife>0.?uPtSize*(1./gl_Position.w):0.;}`;
+
+const PART_FRAG=`precision highp float;varying float vLife,vWater;
+void main(){if(vLife<=0.)discard;
+float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;
+float a=(1.-d*d)*min(vLife,1.)*.6;
+vec3 c=mix(vec3(.255,.6,.882),vec3(.965,.678,.333),smoothstep(.05,.3,vWater));
+gl_FragColor=vec4(c,a);}`;
+
+// ── Globals ────────────────────────────────────────────────────
+let scene,cam,renderer,terrainMesh,partPoints;
+let heightRT=[0,1].map(()=>mkRT()),stateRT=[0,1].map(()=>mkRT());
+let partRT=[0,1].map(()=>mkRT());
+let curBuf=0,curPartBuf=0;
+let erosionMat,initMat,particleMat,terrainMat,partRenderMat;
+let quadScene,quadCam,quadMesh;
+let partScene,partGeo,partMat;
+let mouseDown=false,mouseNDC=new THREE.Vector2(),rainUV=new THREE.Vector2(.5,.5);
+let raycaster=new THREE.Raycaster();
+let introT=0,idleTimer=0,autoAngle=0,lastTime=0;
+let camDist=22,camTheta=Math.PI*.25,camPhi=Math.PI*.3,targetTheta=camTheta,targetPhi=camPhi;
+let isDragging=false,prevMouse={x:0,y:0};
+const reducedMotion=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+function mkRT(){
+  const o={minFilter:halfFloatType,magFilter:halfFloatType,format:THREE.RGBAFormat,type:halfFloatType,depthBuffer:false,stencilBuffer:false};
+  try{return new THREE.WebGLRenderTarget(SIM,SIM,o);}catch(e){o.type=THREE.FloatType;return new THREE.WebGLRenderTarget(SIM,SIM,o);}
+}
+
+// ── Setup ──────────────────────────────────────────────────────
+function init(){
+  const testCanvas=document.createElement('canvas');
+  gl=testCanvas.getContext('webgl2');
+  isWebGL2=!!gl;
+  halfFloatType=isWebGL2?THREE.HALF_FLOAT:THREE.FLOAT;
+
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setClearColor(0x1a202c);
+  document.body.prepend(renderer.domElement);
+
+  scene=new THREE.Scene();
+  cam=new THREE.PerspectiveCamera(50,window.innerWidth/window.innerHeight,.1,100);
+  updateCamera();
+
+  // Quad setup for compute passes
+  quadScene=new THREE.Scene();
+  quadCam=new THREE.Camera();
+  const qGeo=new THREE.PlaneGeometry(2,2);
+  quadMesh=new THREE.Mesh(qGeo);
+  quadScene.add(quadMesh);
+
+  // Init material
+  initMat=new THREE.ShaderMaterial({vertexShader:FS_QUAD_VERT,fragmentShader:FS_INIT,
+    uniforms:{uTime:{value:0},uIntroDone:{value:0}}});
+
+  // Erosion material
+  erosionMat=new THREE.ShaderMaterial({vertexShader:FS_QUAD_VERT,fragmentShader:FS_EROSION,
+    uniforms:{uHeight:{value:null},uState:{value:null},uTexel:{value:new THREE.Vector2(1/SIM,1/SIM)},
+      uRainPos:{value:new THREE.Vector2(.5,.5)},uRainStrength:{value:0},
+      uEvap:{value:.97},uErode:{value:.12},uDepo:{value:.3},uCap:{value:3.},
+      uMinSed:{value:.005},uDt:{value:.016},uAmbientRate:{value:reducedMotion?0:.02}}});
+
+  // Particle update material
+  particleMat=new THREE.ShaderMaterial({vertexShader:FS_QUAD_VERT,fragmentShader:FS_PARTICLE,
+    uniforms:{uHeight:{value:null},uState:{value:null},uDt:{value:.016},
+      uSpawnStr:{value:0},uRainPos:{value:new THREE.Vector2(.5,.5)}}});
+
+  // Terrain geometry
+  const size=2,segs=SIM-1;
+  const geo=new THREE.BufferGeometry();
+  const verts=[],uvs=[],idx=[];
+  for(let j=0;j<=segs;j++)for(let i=0;i<=segs;i++){
+    const x=(i/segs-.5)*size,z=(j/segs-.5)*size;
+    verts.push(x,0,z);uvs.push(i/segs,j/segs);}
+  for(let j=0;j<segs;j++)for(let i=0;i<segs;i++){
+    const a=j*(segs+1)+i,b=a+1,c=a+segs+1,d=c+1;
+    idx.push(a,c,b,b,c,d);}
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(idx);
+
+  terrainMat=new THREE.ShaderMaterial({vertexShader:TERRAIN_VERT,fragmentShader:TERRAIN_FRAG,
+    uniforms:{uHeight:{value:null},uState:{value:null},uScale:{value:3.},
+      uCamPos:{value:new THREE.Vector3()},modelViewMatrix:{value:new THREE.Matrix4()},projectionMatrix:{value:new THREE.Matrix4()}}});
+
+  terrainMesh=new THREE.Mesh(geo,terrainMat);
+  scene.add(terrainMesh);
+
+  // Particles
+  const pPositions=new Float32Array(PARTICLE_COUNT*3);
+  const pIdx=new Float32Array(PARTICLE_COUNT*2);
+  for(let i=0;i<PARTICLE_COUNT;i++){
+    const px=(i%Math.sqrt(PARTICLE_COUNT))/Math.sqrt(PARTICLE_COUNT);
+    const py=Math.floor(i/Math.sqrt(PARTICLE_COUNT))/Math.sqrt(PARTICLE_COUNT);
+    pPositions[i*3]=px;pPositions[i*3+1]=py;pPositions[i*3+2]=0;
+    pIdx[i*2]=px;pIdx[i*2+1]=py;}
+  partGeo=new THREE.BufferGeometry();
+  partGeo.setAttribute('position',new THREE.Float32BufferAttribute(pPositions,3));
+
+  partRenderMat=new THREE.ShaderMaterial({vertexShader:PART_VERT,fragmentShader:PART_FRAG,
+    uniforms:{uPState:{value:null},uHeight:{value:null},uPtSize:{value:80.}},
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+
+  partPoints=new THREE.Points(partGeo,partRenderMat);
+  scene.add(partPoints);
+
+  // Initialize buffers
+  runPass(initMat,heightRT[0]);runPass(initMat,heightRT[1]);
+  const zeroMat=new THREE.ShaderMaterial({vertexShader:FS_QUAD_VERT,
+    fragmentShader:'void main(){gl_FragColor=vec4(0,0,0,0);}',uniforms:{}});
+  runPass(zeroMat,stateRT[0]);runPass(zeroMat,stateRT[1]);
+  runPass(zeroMat,partRT[0]);runPass(zeroMat,partRT[1]);
+  zeroMat.dispose();
+
+  // Events
+  const canvas=renderer.domElement;
+  canvas.addEventListener('pointerdown',e=>{mouseDown=true;isDragging=e.button===2;
+    prevMouse={x:e.clientX,y:e.clientY};updateMouseUV(e);idleTimer=0;});
+  canvas.addEventListener('pointermove',e=>{updateMouseUV(e);
+    if(isDragging){targetTheta-=(e.clientX-prevMouse.x)*.005;targetPhi-=(e.clientY-prevMouse.y)*.005;
+      targetPhi=Math.max(.1,Math.min(Math.PI*.49,targetPhi));prevMouse={x:e.clientX,y:e.clientY};}idleTimer=0;});
+  canvas.addEventListener('pointerup',()=>{mouseDown=false;isDragging=false;});
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  window.addEventListener('resize',onResize);
+}
+
+function updateMouseUV(e){
+  mouseNDC.x=(e.clientX/window.innerWidth)*2-1;
+  mouseNDC.y=-(e.clientY/window.innerHeight)*2+1;
+  raycaster.setFromCamera(mouseNDC,cam);
+  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const pt=new THREE.Vector3();
+  if(raycaster.ray.intersectPlane(plane,pt)){
+    rainUV.x=pt.x/2+.5;rainUV.y=pt.z/2+.5;}
+}
+
+function runPass(mat,target){
+  quadMesh.material=mat;
+  renderer.setRenderTarget(target);
+  renderer.render(quadScene,quadCam);
+  renderer.setRenderTarget(null);
+}
+
+function onResize(){
+  cam.aspect=window.innerWidth/window.innerHeight;
+  cam.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+}
+
+function updateCamera(){
+  cam.position.x=camDist*Math.sin(camTheta)*Math.cos(camPhi);
+  cam.position.y=camDist*Math.sin(camPhi);
+  cam.position.z=camDist*Math.cos(camTheta)*Math.cos(camPhi);
+  cam.lookAt(0,0,0);
+}
+
+// ── Animation Loop ─────────────────────────────────────────────
+function animate(time){
+  requestAnimationFrame(animate);
+  const dt=Math.min((time-lastTime)/1000,.05);lastTime=time;
+  idleTimer+=dt;
+
+  // Intro
+  introT=Math.min(introT+dt/2.5,1);
+  const introSmooth=introT*introT*(3-2*introT);
+  initMat.uniforms.uIntroDone.value=introSmooth;
+  initMat.uniforms.uTime.value=time*.001;
+  runPass(initMat,heightRT[curBuf]);
+
+  // Auto-rotate when idle
+  if(idleTimer>3&&!reducedMotion){autoAngle+=dt*.00873;targetTheta+=dt*.00873;}
+  
+  // Damped camera
+  camTheta+=(targetTheta-camTheta)*.05;
+  camPhi+=(targetPhi-camPhi)*.05;
+  camDist+=(18-camDist)*.02;
+  updateCamera();
+
+  // Ping-pong erosion
+  const nextBuf=1-curBuf;
+  erosionMat.uniforms.uHeight.value=heightRT[curBuf].texture;
+  erosionMat.uniforms.uState.value=stateRT[curBuf].texture;
+  erosionMat.uniforms.uRainPos.value.copy(rainUV);
+  erosionMat.uniforms.uRainStrength.value=mouseDown?1.5:0;
+  erosionMat.uniforms.uDt.value=dt;
+  runPass(erosionMat,heightRT[nextBuf]);
+  curBuf=nextBuf;
+
+  const nextState=1-curBuf;
+  erosionMat.uniforms.uHeight.value=heightRT[curBuf].texture;
+  erosionMat.uniforms.uState.value=stateRT[curBuf].texture;
+  runPass(erosionMat,stateRT[nextBuf]);
+  curBuf=nextBuf;
+
+  // Particle simulation
+  const nextPB=1-curPartBuf;
+  particleMat.uniforms.uHeight.value=heightRT[curBuf].texture;
+  particleMat.uniforms.uState.value=partRT[curPartBuf].texture;
+  particleMat.uniforms.uDt.value=dt;
+  particleMat.uniforms.uSpawnStr.value=mouseDown?.8:0;
+  particleMat.uniforms.uRainPos.value.copy(rainUV);
+  runPass(particleMat,partRT[nextPB]);
+  curPartBuf=nextPB;
+
+  // Render terrain
+  terrainMat.uniforms.uHeight.value=heightRT[curBuf].texture;
+  terrainMat.uniforms.uState.value=stateRT[curBuf].texture;
+  terrainMat.uniforms.uCamPos.value.copy(cam.position);
+  terrainMat.uniforms.modelViewMatrix.value=cam.matrixWorldInverse;
+  terrainMat.uniforms.projectionMatrix.value=cam.projectionMatrix;
+
+  // Render particles
+  partRenderMat.uniforms.uPState.value=partRT[curPartBuf].texture;
+  partRenderMat.uniforms.uHeight.value=heightRT[curBuf].texture;
+
+  renderer.setRenderTarget(null);
+  renderer.autoClear=true;
+  renderer.render(scene,cam);
+}
+
+// ── Bootstrap ──────────────────────────────────────────────────
+try{init();requestAnimationFrame(animate);}
+catch(e){console.error('Init failed:',e);document.body.innerHTML='<p style="color:#f7fafc;padding:2em;font-family:sans-serif">WebGL initialization failed. '+e.message+'</p>';}
+
+})();
+</script>
+</body>
+</html>

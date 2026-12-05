@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SealTech — Gasket Compression Logic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#F2F0ED;--ink:#2C2C2C;--err:#D9534F;--ok:#2E7D32;--hair:#E5E5E5;--flange-a:#E0E0E0;--flange-b:#BDBDBD;--tray-w:300px;--gap-h:100px;--flange-w:80px;--asm-h:320px;--ui:'Inter','Helvetica Neue',Helvetica,sans-serif;--mono:'IBM Plex Mono','Courier New',monospace}
+@media(prefers-reduced-motion:reduce){:root{--reduce-motion:1}}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--ui);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+.app{display:flex;flex:1;overflow:hidden;position:relative}
+
+/* ── Tray ── */
+.tray{width:var(--tray-w);min-width:var(--tray-w);border-right:1px solid var(--hair);display:flex;flex-direction:column;background:var(--bg);z-index:2}
+.tray-head{padding:20px 20px 16px;border-bottom:1px solid var(--hair)}
+.brand{font-size:22px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1}
+.brand-sub{font-family:var(--mono);font-size:10px;color:#888;margin-top:4px;letter-spacing:.04em}
+.tray-list{flex:1;overflow-y:auto;padding:12px}
+.tray-item{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--hair);margin-bottom:8px;cursor:grab;transition:border-color .15s,background .15s;user-select:none;-webkit-user-select:none;touch-action:none;position:relative;background:var(--bg)}
+.tray-item:hover,.tray-item:focus-visible{border-color:var(--ink);outline:none}
+.tray-item:focus-visible{box-shadow:0 0 0 2px rgba(44,44,44,.15)}
+.tray-item:active{cursor:grabbing}
+.tray-swatch{width:48px;height:28px;border-radius:2px;flex-shrink:0;border:1px solid rgba(0,0,0,.08)}
+.swatch-rubber{background:linear-gradient(180deg,#3a3a3a,#2a2a2a)}
+.swatch-graphite{background:repeating-linear-gradient(180deg,#1a1a1a 0px,#111 2px,#222 3px,#1a1a1a 4px)}
+.swatch-metal{background:linear-gradient(180deg,#d4d4d4,#b8b8b8,#c8c8c8)}
+.tray-info{flex:1;min-width:0}
+.tray-name{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.tray-thick{font-family:var(--mono);font-size:12px;color:#777;font-variant-numeric:tabular-nums;margin-top:2px}
+.tray-comp{font-family:var(--mono);font-size:10px;color:#aaa;margin-top:1px}
+.tray-add{width:28px;height:28px;border:1px solid var(--hair);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--ink);transition:all .15s;flex-shrink:0}
+.tray-add:hover{background:var(--ink);color:var(--bg)}
+.tray-foot{padding:14px 20px;border-top:1px solid var(--hair);font-family:var(--mono);font-size:10px;color:#999;line-height:1.6}
+.kbd{display:inline-block;padding:1px 5px;border:1px solid #ccc;border-radius:2px;font-size:9px;background:#eaeaea;color:#666}
+
+/* ── Assembly View ── */
+.asm{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:20px}
+.asm-canvas{position:relative;width:100%;max-width:620px;height:var(--asm-h);display:flex;align-items:center;justify-content:center}
+
+/* Flanges */
+.flange{width:var(--flange-w);height:260px;background:linear-gradient(180deg,var(--flange-a) 0%,#d5d5d5 30%,var(--flange-b) 70%,#c8c8c8 100%);position:absolute;top:50%;transform:translateY(-50%);z-index:3;border:1px solid #bbb;overflow:hidden;transition:left .5s cubic-bezier(.25,1,.5,1),right .5s cubic-bezier(.25,1,.5,1)}
+.flange-l{left:-10px;border-right:2px solid #aaa;border-radius:2px 0 0 2px}
+.flange-r{right:-10px;border-left:2px solid #aaa;border-radius:0 2px 2px 0}
+.flange.entered .flange-l,.flange-l.entered{left:calc(50% - var(--gap-h)/2 - var(--flange-w))}
+.flange.entered .flange-r,.flange-r.entered{right:calc(50% - var(--gap-h)/2 - var(--flange-w))}
+.flange-l:not(.entered){left:-120px}
+.flange-r:not(.entered){right:-120px}
+.bolt{width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ccc,#999);border:1px solid #aaa;position:absolute;left:50%;transform:translateX(-50%)}
+.bolt:nth-child(1){top:20px}.bolt:nth-child(2){top:60px}.bolt:nth-child(3){bottom:60px}.bolt:nth-child(4){bottom:20px}
+.sheen{position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.35) 45%,rgba(255,255,255,.5) 50%,rgba(255,255,255,.35) 55%,transparent 70%);transform:translateX(-150%);pointer-events:none;z-index:1}
+.idle .sheen{animation:sheenMove 10s ease-in-out infinite}
+@keyframes sheenMove{0%,90%,100%{transform:translateX(-150%)}40%{transform:translateX(150%)}}
+
+/* Gap Zone */
+.gap-zone{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--gap-h);height:220px;z-index:2;display:flex;flex-direction:column-reverse;align-items:stretch;justify-content:flex-start;overflow:hidden;border-left:1px dashed #ccc;border-right:1px dashed #ccc;transition:background .2s,border-color .2s}
+.gap-zone.drag-over{border-color:var(--ink);background:rgba(44,44,44,.03)}
+.gap-prompt{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:var(--mono);font-size:10px;color:#bbb;text-align:center;white-space:nowrap;letter-spacing:.04em;pointer-events:none;transition:opacity .3s}
+.gap-prompt.hidden{opacity:0}
+.gap-glow{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:5;background:radial-gradient(ellipse at center,rgba(217,83,79,.6) 0%,rgba(217,83,79,.15) 60%,transparent 100%);filter:blur(10px);transition:opacity .3s}
+.gap-glow.active{animation:glowPulse 2s ease-in-out infinite}
+@keyframes glowPulse{0%,100%{opacity:.3}50%{opacity:.7}}
+
+/* Gasket layers */
+.gasket-layer{width:100%;position:relative;transition:height .3s ease-in-out,transform .3s ease-in-out;flex-shrink:0;cursor:pointer;z-index:2}
+.gasket-layer:hover{filter:brightness(1.1)}
+.gasket-layer:hover::after{content:'×';position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:14px;color:rgba(255,255,255,.7);font-weight:700;pointer-events:none}
+.gasket-inner{width:100%;height:100%;border-radius:1px;position:relative;overflow:hidden}
+.gasket-inner.rubber{background:linear-gradient(180deg,#3d3d3d,#2a2a2a);border-top:1px solid #4a4a4a;border-bottom:1px solid #222}
+.gasket-inner.graphite{background:repeating-linear-gradient(180deg,#1a1a1a 0px,#111 1.5px,#252525 2.5px,#1a1a1a 3.5px);border-top:1px solid #333;border-bottom:1px solid #0a0a0a}
+.gasket-inner.metal{background:linear-gradient(180deg,#d8d8d8,#c0c0c0,#d0d0d0);border-top:1px solid #e0e0e0;border-bottom:1px solid #aaa}
+.gasket-inner.metal::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 20%,rgba(255,255,255,.2) 50%,transparent 80%)}
+@keyframes settle{0%{transform:scaleY(1.12)}60%{transform:scaleY(.97)}100%{transform:scaleY(1)}}
+.gasket-layer.settling .gasket-inner{animation:settle .25s ease-out}
+
+/* Readout */
+.readout{text-align:center;margin-top:24px;width:100%;max-width:620px}
+.readout-main{font-family:var(--mono);font-size:32px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.2}
+.readout-main .unit{font-size:16px;font-weight:400;color:#888;margin-left:2px}
+.readout-label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#999;margin-bottom:4px;font-weight:600}
+.readout-row{display:flex;justify-content:center;gap:32px;margin-top:10px;font-family:var(--mono);font-size:12px;color:#888;font-variant-numeric:tabular-nums}
+.readout-row span{display:flex;align-items:center;gap:6px}
+.readout-row .val{color:var(--ink);font-weight:500}
+.status-line{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px;min-height:24px}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#ccc;flex-shrink:0;transition:background .3s}
+.status-dot.ok{background:var(--ok)}
+.status-dot.err{background:var(--err)}
+.status-text{font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.status-text.ok{color:var(--ok)}
+.status-text.err{color:var(--err)}
+
+/* Controls */
+.controls{display:flex;gap:10px;margin-top:18px;justify-content:center}
+.btn{font-family:var(--ui);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:10px 28px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;transition:all .15s}
+.btn:hover:not(:disabled){background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.35;cursor:not-allowed;border-color:#999;color:#999}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.btn.primary:hover:not(:disabled){background:#444}
+.btn.danger{border-color:var(--err);color:var(--err)}
+.btn.danger:hover:not(:disabled){background:var(--err);color:#fff}
+
+/* Drag ghost */
+.drag-ghost{position:fixed;pointer-events:none;z-index:1000;opacity:.5;border-radius:2px;transform:translate(-50%,-50%)}
+
+/* Shake */
+@keyframes shake{0%,100%{transform:translate(0,0)}20%{transform:translate(-3px,2px)}40%{transform:translate(3px,-2px)}60%{transform:translate(-2px,-1px)}80%{transform:translate(2px,1px)}}
+.shake{animation:shake .1s linear}
+
+/* Clamped state flanges */
+.clamped .flange-l{border-right-width:1px}
+.clamped .flange-r{border-left-width:1px}
+
+/* Mobile */
+@media(max-width:768px){
+:root{--tray-w:100%;--flange-w:50px;--gap-h:70px;--asm-h:240px}
+.app{flex-direction:column}
+.tray{width:100%;min-width:unset;max-height:45vh;border-right:none;border-top:1px solid var(--hair);order:2}
+.tray-list{display:flex;overflow-x:auto;overflow-y:hidden;gap:8px;padding:10px 12px;flex-wrap:nowrap}
+.tray-item{min-width:180px;flex-shrink:0;margin-bottom:0}
+.asm{order:1;flex:1;min-height:0;padding:10px}
+.readout-main{font-size:24px}
+.readout-row{gap:16px;font-size:11px}
+.flange{height:200px}
+.gap-zone{height:170px}
+.tray-foot{display:none}
+}
+@media(max-width:480px){
+:root{--flange-w:36px;--gap-h:55px;--asm-h:200px}
+.flange{height:160px}
+.gap-zone{height:140px}
+.readout-main{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){
+.flange{transition:none!important}
+.sheen{animation:none!important}
+.gap-glow.active{animation:none!important;opacity:.5}
+.gasket-layer{transition:none!important}
+.gasket-layer.settling .gasket-inner{animation:none!important}
+.shake{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="tray" role="region" aria-label="Component Tray">
+    <div class="tray-head">
+      <div class="brand">SealTech</div>
+      <div class="brand-sub">Gasket Compression Configurator v1.0</div>
+    </div>
+    <div class="tray-list" role="list" id="trayList"></div>
+    <div class="tray-foot">
+      <span class="kbd">Tab</span> navigate &nbsp;<span class="kbd">Enter</span> add<br>
+      <span class="kbd">⌫</span> remove last &nbsp;<span class="kbd">Click</span> remove layer
+    </div>
+  </aside>
+  <main class="asm" role="region" aria-label="Assembly View">
+    <div class="asm-canvas" id="asmCanvas">
+      <div class="flange flange-l idle" id="flangeL"><div class="sheen"></div><div class="bolt"></div><div class="bolt"></div><div class="bolt"></div><div class="bolt"></div></div>
+      <div class="flange flange-r idle" id="flangeR"><div class="sheen"></div><div class="bolt"></div><div class="bolt"></div><div class="bolt"></div><div class="bolt"></div></div>
+      <div class="gap-zone" id="gapZone" role="list" aria-label="Gasket Stack">
+        <div class="gap-prompt" id="gapPrompt">DRAG GASKET TO START</div>
+        <div class="gap-glow" id="gapGlow"></div>
+      </div>
+    </div>
+    <div class="readout" id="readout">
+      <div class="readout-label">Total Thickness</div>
+      <div class="readout-main"><span id="totalVal">0.00</span><span class="unit">mm</span></div>
+      <div class="readout-row">
+        <span>GAP: <span class="val">10.00 mm</span></span>
+        <span>MIN SEAL: <span class="val">2.00 mm</span></span>
+        <span>LAYERS: <span class="val" id="layerCount">0</span></span>
+      </div>
+      <div class="status-line" aria-live="polite">
+        <div class="status-dot" id="statusDot"></div>
+        <div class="status-text" id="statusText"></div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="btnClamp" disabled aria-label="Clamp flanges">CLAMP</button>
+        <button class="btn danger" id="btnReset" style="display:none" aria-label="Reset assembly">RESET</button>
+        <button class="btn" id="btnUndo" disabled aria-label="Remove last gasket">UNDO</button>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+'use strict';
+
+const MATERIALS = [
+  { id:'rubber',   name:'Rubber',   thickness:4.0, compressibility:0.40, cls:'rubber' },
+  { id:'graphite', name:'Graphite', thickness:3.0, compressibility:0.20, cls:'graphite' },
+  { id:'metal',    name:'Metal',    thickness:2.0, compressibility:0.05, cls:'metal' }
+];
+const GAP_MM = 10.0;
+const MIN_SEAL = 2.0;
+const MAX_LAYERS = 8;
+const PX_PER_MM = 10;
+
+let stack = [];
+let clamped = false;
+let dragData = null;
+let uidCounter = 0;
+
+const $ = s => document.querySelector(s);
+const gapZone = $('#gapZone');
+const gapPrompt = $('#gapPrompt');
+const gapGlow = $('#gapGlow');
+const totalVal = $('#totalVal');
+const layerCount = $('#layerCount');
+const statusDot = $('#statusDot');
+const statusText = $('#statusText');
+const btnClamp = $('#btnClamp');
+const btnReset = $('#btnReset');
+const btnUndo = $('#btnUndo');
+const flangeL = $('#flangeL');
+const flangeR = $('#flangeR');
+const app = $('#app');
+
+// Build tray
+const trayList = $('#trayList');
+MATERIALS.forEach(mat => {
+  const item = document.createElement('div');
+  item.className = 'tray-item';
+  item.setAttribute('role','listitem');
+  item.setAttribute('tabindex','0');
+  item.setAttribute('aria-label', `${mat.name} gasket, ${mat.thickness.toFixed(1)}mm thick. Press Enter to add.`);
+  item.dataset.matId = mat.id;
+  item.innerHTML = `
+    <div class="tray-swatch swatch-${mat.cls}"></div>
+    <div class="tray-info">
+      <div class="tray-name">${mat.name}</div>
+      <div class="tray-thick">${mat.thickness.toFixed(1)} mm</div>
+      <div class="tray-comp">compress ${(mat.compressibility*100).toFixed(0)}%</div>
+    </div>
+    <button class="tray-add" tabindex="-1" aria-hidden="true">+</button>`;
+  trayList.appendChild(item);
+
+  // Click to add
+  item.addEventListener('click', e => {
+    if(e.target.closest('.tray-add') || !dragData) {
+      addGasket(mat.id);
+    }
+  });
+
+  // Keyboard
+  item.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addGasket(mat.id); }
+  });
+
+  // Drag start
+  item.addEventListener('pointerdown', e => {
+    if(clamped || stack.length >= MAX_LAYERS) return;
+    e.preventDefault();
+    startDrag(e, mat, item);
+  });
+});
+
+function getMat(id){ return MATERIALS.find(m=>m.id===id); }
+
+// ── Drag System ──
+function startDrag(e, mat, el){
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.style.width = '60px';
+  ghost.style.height = Math.max(mat.thickness * PX_PER_MM, 8) + 'px';
+  ghost.style.background = mat.cls === 'metal' ? '#c0c0c0' : mat.cls === 'graphite' ? '#1a1a1a' : '#333';
+  if(mat.cls === 'graphite'){
+    ghost.style.background = 'repeating-linear-gradient(180deg,#1a1a1a 0px,#111 2px,#222 3px,#1a1a1a 4px)';
+  }
+  document.body.appendChild(ghost);
+  dragData = { mat, ghost, startX:e.clientX, startY:e.clientY };
+  moveDragGhost(e.clientX, e.clientY);
+  gapZone.classList.add('drag-over');
+
+  const onMove = ev => {
+    ev.preventDefault();
+    moveDragGhost(ev.clientX, ev.clientY);
+  };
+  const onUp = ev => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    ghost.remove();
+    gapZone.classList.remove('drag-over');
+    dragData = null;
+    // Check if dropped in zone
+    const rect = gapZone.getBoundingClientRect();
+    if(ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom){
+      addGasket(mat.id);
+    }
+  };
+  document.addEventListener('pointermove', onMove, {passive:false});
+  document.addEventListener('pointerup', onUp);
+}
+
+function moveDragGhost(x,y){
+  if(!dragData) return;
+  dragData.ghost.style.left = x+'px';
+  dragData.ghost.style.top = y+'px';
+}
+
+// ── Add / Remove ──
+function addGasket(matId){
+  if(clamped || stack.length >= MAX_LAYERS) return;
+  const mat = getMat(matId);
+  stack.push({ uid: ++uidCounter, matId: mat.id, mat });
+  render(true);
+}
+
+function removeGasket(uid){
+  if(clamped) return;
+  stack = stack.filter(g => g.uid !== uid);
+  render(false);
+}
+
+function undoLast(){
+  if(clamped || stack.length === 0) return;
+  stack.pop();
+  render(false);
+}
+
+// ── Compression Calc ──
+function calcStack(){
+  const freeH = stack.reduce((s,g) => s + g.mat.thickness, 0);
+  let compressedH = freeH;
+  let compressionFactor = 1;
+
+  if(freeH > GAP_MM){
+    // Find compression factor needed
+    // Each material compresses differently
+    // We need: sum(thickness_i * (1 - compressibility_i * squeeze)) <= GAP_MM
+    // Iterative approach: find uniform squeeze ratio
+    let lo = 0, hi = 1;
+    for(let i=0;i<30;i++){
+      const mid = (lo+hi)/2;
+      let h = 0;
+      stack.forEach(g => {
+        h += g.mat.thickness * (1 - g.mat.compressibility * mid);
+      });
+      if(h > GAP_MM) lo = mid; else hi = mid;
+    }
+    compressionFactor = (lo+hi)/2;
+    compressedH = 0;
+    stack.forEach(g => {
+      compressedH += g.mat.thickness * (1 - g.mat.compressibility * compressionFactor);
+    });
+  }
+
+  const error = freeH > GAP_MM;
+  const tooThin = freeH < MIN_SEAL && stack.length > 0;
+  const valid = !error && freeH >= MIN_SEAL && stack.length > 0;
+
+  return { freeH, compressedH, compressionFactor, error, tooThin, valid };
+}
+
+// ── Render ──
+function render(animate){
+  const calc = calcStack();
+
+  // Prompt
+  gapPrompt.classList.toggle('hidden', stack.length > 0);
+
+  // Clear existing gasket layers
+  gapZone.querySelectorAll('.gasket-layer').forEach(el => el.remove());
+
+  // Determine visual heights
+  const scaleAll = calc.freeH > 0 ? calc.compressedH / calc.freeH : 1;
+
+  stack.forEach((g, idx) => {
+    const el = document.createElement('div');
+    el.className = 'gasket-layer';
+    if(animate && idx === stack.length - 1){
+      el.classList.add('settling');
+      setTimeout(()=> el.classList.remove('settling'), 300);
+    }
+    const natPx = g.mat.thickness * PX_PER_MM;
+    const visPx = natPx * scaleAll;
+    el.style.height = visPx + 'px';
+    el.dataset.uid = g.uid;
+    el.setAttribute('role','listitem');
+    el.setAttribute('aria-label', `${g.mat.name} gasket ${g.mat.thickness.toFixed(1)}mm. Click to remove.`);
+    el.setAttribute('tabindex','0');
+    el.innerHTML = `<div class="gasket-inner ${g.mat.cls}"></div>`;
+    el.addEventListener('click', () => removeGasket(g.uid));
+    el.addEventListener('keydown', e => {
+      if(e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); removeGasket(g.uid); }
+    });
+    gapZone.appendChild(el);
+  });
+
+  // Total readout
+  const displayThick = stack.length > 0 ? calc.compressedH : 0;
+  totalVal.textContent = displayThick.toFixed(2);
+  layerCount.textContent = stack.length;
+
+  // Status
+  statusDot.className = 'status-dot';
+  statusText.className = 'status-text';
+  gapGlow.className = 'gap-glow';
+
+  if(stack.length === 0){
+    statusText.textContent = '';
+    btnClamp.disabled = true;
+    btnClamp.style.display = '';
+    btnReset.style.display = 'none';
+    btnUndo.disabled = true;
+  } else if(calc.error){
+    statusDot.classList.add('err');
+    statusText.classList.add('err');
+    statusText.textContent = 'INTERFERENCE DETECTED';
+    gapGlow.classList.add('active');
+    btnClamp.disabled = true;
+    btnClamp.style.display = '';
+    btnReset.style.display = 'none';
+    btnUndo.disabled = false;
+  } else if(calc.tooThin){
+    statusDot.className = 'status-dot';
+    statusText.textContent = 'UNDER-COMPRESSED — LEAK RISK';
+    statusText.style.color = '#b8860b';
+    btnClamp.disabled = false;
+    btnClamp.style.display = '';
+    btnReset.style.display = 'none';
+    btnUndo.disabled = false;
+  } else if(calc.valid){
+    statusDot.classList.add('ok');
+    statusText.classList.add('ok');
+    statusText.textContent = 'SEAL READY';
+    btnClamp.disabled = false;
+    btnClamp.style.display = '';
+    btnReset.style.display = 'none';
+    btnUndo.disabled = false;
+  }
+
+  if(!calc.error && !calc.tooThin){
+    statusText.style.color = '';
+  } else if(!calc.error){
+    statusText.style.color = '';
+  }
+
+  // Clamp state
+  if(clamped){
+    btnClamp.style.display = 'none';
+    btnReset.style.display = '';
+    btnUndo.disabled = true;
+    closeFlanges();
+  } else {
+    openFlanges();
+  }
+}
+
+function closeFlanges(){
+  const gapPx = gapZone.offsetWidth;
+  const fw = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--flange-w'));
+  flangeL.style.transition = 'left .2s cubic-bezier(.4,0,.2,1)';
+  flangeR.style.transition = 'right .2s cubic-bezier(.4,0,.2,1)';
+  flangeL.style.left = `calc(50% - ${gapPx/2}px - ${fw}px)`;
+  flangeR.style.right = `calc(50% - ${gapPx/2}px - ${fw}px)`;
+
+  // Screen shake
+  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    app.classList.add('shake');
+    setTimeout(()=> app.classList.remove('shake'), 120);
+  }
+
+  statusDot.className = 'status-dot ok';
+  statusText.className = 'status-text ok';
+  statusText.textContent = 'SEAL VALID';
+  statusText.style.color = '';
+  gapGlow.className = 'gap-glow';
+
+  // Disable tray items
+  trayList.querySelectorAll('.tray-item').forEach(el => {
+    el.style.opacity = '.4';
+    el.style.pointerEvents = 'none';
+  });
+}
+
+function openFlanges(){
+  const fw = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--flange-w'));
+  const gapPx = gapZone.offsetWidth;
+  flangeL.style.transition = 'left .5s cubic-bezier(.25,1,.5,1)';
+  flangeR.style.transition = 'right .5s cubic-bezier(.25,1,.5,1)';
+  flangeL.style.left = `calc(50% - ${gapPx/2}px - ${fw}px)`;
+  flangeR.style.right = `calc(50% - ${gapPx/2}px - ${fw}px)`;
+}
+
+function resetAll(){
+  stack = [];
+  clamped = false;
+  trayList.querySelectorAll('.tray-item').forEach(el => {
+    el.style.opacity = '';
+    el.style.pointerEvents = '';
+  });
+  render(false);
+}
+
+// ── Buttons ──
+btnClamp.addEventListener('click', () => {
+  const calc = calcStack();
+  if(calc.error || stack.length === 0) return;
+  clamped = true;
+  render(false);
+});
+
+btnReset.addEventListener('click', resetAll);
+btnUndo.addEventListener('click', undoLast);
+
+// Global keyboard
+document.addEventListener('keydown', e => {
+  if(e.key === 'Backspace' && !clamped && stack.length > 0 && document.activeElement.tagName !== 'INPUT'){
+    e.preventDefault();
+    undoLast();
+  }
+});
+
+// ── Entrance Animation ──
+function entrance(){
+  requestAnimationFrame(() => {
+    flangeL.classList.add('entered');
+    flangeR.classList.add('entered');
+    // Set proper positions after animation
+    setTimeout(() => {
+      openFlanges();
+      flangeL.classList.remove('idle');
+      flangeR.classList.remove('idle');
+      // Re-add idle class for sheen after delay
+      setTimeout(() => {
+        flangeL.classList.add('idle');
+        flangeR.classList.add('idle');
+      }, 1500);
+    }, 1300);
+  });
+}
+
+entrance();
+render(false);
+
+})();
+</script>
+</body>
+</html>

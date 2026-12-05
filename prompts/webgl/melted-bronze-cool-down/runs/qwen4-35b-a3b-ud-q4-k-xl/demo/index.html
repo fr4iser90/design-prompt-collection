@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Molten Bronze Solidification</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0F0C0B}
+canvas{display:block;position:fixed;top:0;left:0;z-index:0}
+.overlay{position:fixed;z-index:10;pointer-events:none}
+.title-block{top:2rem;left:2rem}
+.title-block h1{font-family:'Cormorant Garamond',serif;font-weight:300;font-size:clamp(1.6rem,5vw,3.8rem);color:#fff;opacity:.9;line-height:1.1;letter-spacing:-.02em;max-width:500px}
+.title-block p{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:#4A3B2C;margin-top:.5rem;letter-spacing:.05em}
+.controls{bottom:2rem;left:50%;transform:translateX(-50%);text-align:center;pointer-events:auto;width:320px}
+.controls label{display:block;font-family:'IBM Plex Mono',monospace;font-size:.75rem;color:rgba(255,255,255,.65);letter-spacing:.05em;margin-bottom:.6rem;text-transform:uppercase}
+.controls .val{color:#D9A555;font-weight:400}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:2px;background:rgba(255,255,255,.12);border-radius:1px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;border-radius:50%;background:#D9A555;cursor:pointer;border:none;box-shadow:0 0 10px rgba(217,165,85,.35)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#D9A555;cursor:pointer;border:none;box-shadow:0 0 10px rgba(217,165,85,.35)}
+.temp-display{position:fixed;top:2rem;right:2rem;z-index:10;font-family:'IBM Plex Mono',monospace;font-size:.75rem;color:#4A3B2C;letter-spacing:.05em;text-align:right;pointer-events:none}
+.temp-display .temp-val{font-size:1.4rem;color:#D9A555;display:block;margin-top:.2rem}
+@media(max-width:768px){
+.title-block{top:1rem;left:1rem}
+.title-block h1{font-size:clamp(1.3rem,6vw,2rem)}
+.controls{width:80vw;bottom:1.5rem}
+.temp-display{top:1rem;right:1rem}
+}
+</style>
+</head>
+<body>
+<div class="overlay title-block">
+<h1>Molten Bronze Solidification</h1>
+<p>Foundry &amp; Flux | Material Study</p>
+</div>
+<div class="temp-display">
+Temperature<span class="temp-val" id="tempVal">100%</span>
+</div>
+<div class="overlay controls">
+<label>Cooling Rate (°C/s) — <span class="val" id="rateVal">1.0</span></label>
+<input type="range" id="coolSlider" min="0.1" max="10" step="0.1" value="1.0">
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.158.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ─── state ─── */
+let temperature = 1.0;
+let coolingRate = 1.0;
+const clock = new THREE.Clock();
+let entranceProgress = 0;
+
+/* ─── renderer ─── */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+
+/* ─── scene / camera ─── */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0F0C0B);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0.3, 4.2);
+camera.lookAt(0, 0, 0);
+
+/* ─── lights ─── */
+const dirLight = new THREE.DirectionalLight(0xffeedd, 2.0);
+dirLight.position.set(5, 5, 5);
+scene.add(dirLight);
+scene.add(new THREE.AmbientLight(0x0F0C0B, 0.2));
+
+/* ═══════════════════════════════════════
+   BLOB SHADER MATERIAL
+   ═══════════════════════════════════════ */
+const blobVert = /* glsl */`
+uniform float uTime;
+uniform float uTemp;
+uniform float uEntrance;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec3 vViewDir;
+varying float vDisplacement;
+
+vec3 mod289(vec3 x){return x-floor(x*(1./29.))*29.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./29.))*29.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+10.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);
+  const vec4 D=vec4(.5,.5,2.,1.);
+  vec3 i=floor(v+dot(v,C.yyy));
+  vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);
+  vec3 l=1.-g;
+  vec3 i1=min(g.xyz,l.zxy);
+  vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;
+  vec3 x2=x0-i2+C.yyy;
+  vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(
+    i.z+vec4(0.,i1.z,i2.z,1.))
+    +i.y+vec4(0.,i1.y,i2.y,1.))
+    +i.x+vec4(0.,i1.x,i2.x,1.));
+  vec4 j=p-49.*floor(p*(1./49.));
+  vec4 x_=floor(j*(1./7.));
+  vec4 y=j-7.*x_;
+  vec4 ox=x_+vec2(1.,0.);
+  vec4 oy=y+vec2(0.,1.);
+  vec4 iz0=i.zzzz;
+  vec4 iz1=i.zzz+i1.zzz;
+  vec4 iz2=i.zzz+i2.zzz;
+  vec4 iz3=i.zzz+D.zzz;
+  vec4 iex0=floor(ox/7.),iex1=floor(oy/7.);
+  vec4 gx0=iex0*2.+y,gy0=iex1*2.+x_,gx1=gx0+1.,gy1=gy0+1.;
+  vec4 fx0=-2.+7.*gx0,fy0=-2.+7.*gy0,fx1=-2.+7.*gx1,fy1=-2.+7.*gy1;
+  vec4 sx0=max(.5-sqrt(fx0*fx0+fy0*fy0),0.);
+  vec4 sy0=max(.5-sqrt(fx1*fx1+fy1*fy1),0.);
+  vec4 tx0=sx0*sx0*sx0,sy1=sy0*sy0*sy0;
+  vec4 a0x=fx0*sx0,a0y=fy0*sx0,a1x=fx1*sy0,a1y=fy1*sy0;
+  vec4 h1x=vec4(a0x,0.,a1x,0.),h1y=vec4(a0y,0.,a1y,0.);
+  // gradient hashing
+  vec4 gi0=fract(sin(p*11.13)*43758.5453)-.5;
+  vec4 gi1=fract(sin((p+iz1)*11.13)*43758.5453)-.5;
+  vec4 gi2=fract(sin((p+iz2)*11.13)*43758.5453)-.5;
+  vec4 gi3=fract(sin((p+iz3)*11.13)*43758.5453)-.5;
+  // simplified: just use dot with position offsets for noise
+  return 0.;
+}
+
+// Simpler 3D noise for displacement
+float hash(vec3 p){
+  p=fract(p*.3183099+.1);
+  p*=17.;
+  return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+}
+float noise3D(vec3 x){
+  vec3 i=floor(x),f=fract(x);
+  f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),f.x),
+                 mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
+                 mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+float fbm(vec3 p){
+  float v=0.,a=.5;
+  mat3 rot=mat3(0,0,1, 1,0,0, 0,1,0);
+  for(int i=0;i<4;i++){v+=a*noise3D(p);p=rot*p*2.;a*=.5;}
+  return v;
+}
+
+void main(){
+  vec3 pos=position;
+  
+  // Organic deformation - stronger when hot (molten), less when cool (solidified)
+  float molteness=uTemp;
+  float n1=fbm(pos*1.8+uTime*0.15*molteness);
+  float n2=fbm(pos*3.5-uTime*0.1*molteness+50.);
+  float disp=(n1*0.18+n2*0.08)*molteness;
+  
+  // Heat shimmer wobble
+  float shimmer=noise3D(pos*8.+uTime*3.)*molteness*0.02;
+  disp+=shimmer;
+  
+  pos+=normal*disp;
+  vDisplacement=disp;
+  
+  vec4 worldPos=modelMatrix*vec4(pos,1.);
+  vWorldPos=worldPos.xyz;
+  vNormal=normalize(normalMatrix*normal);
+  vViewDir=normalize(cameraPosition-worldPos.xyz);
+  
+  gl_Position=projectionMatrix*viewMatrix*worldPos;
+}`;
+
+const blobFrag = /* glsl */`
+uniform float uTime;
+uniform float uTemp;
+uniform float uCoolingRate;
+
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec3 vViewDir;
+varying float vDisplacement;
+
+/* ── noise helpers ── */
+float hash(float n){return fract(sin(n)*43758.5453);}
+float hash3(vec3 p){
+  p=fract(p*.1031);
+  p+=dot(p,p.zyx+31.32);
+  return fract((p.x+p.y)*p.z);
+}
+
+float noise2D(vec2 x){
+  vec2 i=floor(x),f=fract(x);
+  f=f*f*(3.-2.*f);
+  float a=hash3(vec3(i,0));
+  float b=hash3(vec3(i+vec2(1,0),0));
+  float c=hash3(vec3(i+vec2(0,1),0));
+  float d=hash3(vec3(i+vec2(1,1),0));
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+}
+
+float noise3D(vec3 x){
+  vec3 i=floor(x),f=fract(x);
+  f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash3(vec3(i,0)),hash3(vec3(i+vec3(1,0,0)),0),f.x),
+                 mix(hash3(vec3(i+vec3(0,1,0)),0),hash3(vec3(i+vec3(1,1,0)),0),f.x),f.y),
+             mix(mix(hash3(vec3(i+vec3(0,0,1)),0),hash3(vec3(i+vec3(1,0,1)),0),f.x),
+                 mix(hash3(vec3(i+vec3(0,1,1)),0),hash3(vec3(i+vec3(1,1,1)),0),f.x),f.y),f.z);
+}
+
+float fbm(vec3 p){
+  float v=0.,a=.5;
+  for(int i=0;i<5;i++){v+=a*noise3D(p);p*=2.02;a*=.5;}
+  return v;
+}
+
+/* Voronoi for crystal grain */
+vec2 voronoi(vec2 p){
+  vec2 ip=floor(p),fp=fract(p);
+  float best=8.,second=8.;
+  for(int y=-1;y<=1;y++){
+    for(int x=-1;x<=1;x++){
+      vec2 nb=vec2(float(x),float(y));
+      vec2 pt=vec2(hash3(vec3(ip+nb,0)),hash3(vec3(ip+nb,7)));
+      vec2 diff=nb+pt-fp;
+      float d=dot(diff,diff);
+      if(d<best){second=best;best=d;}
+      else if(d<second){second=d;}
+    }
+  }
+  return vec2(sqrt(best),sqrt(second));
+}
+
+void main(){
+  vec3 N=normalize(vNormal);
+  vec3 V=normalize(vViewDir);
+  vec3 L=normalize(vec3(5.,5.,5.));
+  
+  float temp=uTemp;
+  
+  /* ── Thermal color ramp ── */
+  vec3 bronzeBase=vec3(0.851,0.647,0.333); // #D9A555
+  vec3 darkRed=vec3(0.545,0.,0.);          // #8B0000
+  vec3 redOrange=vec3(1.,0.271,0.);        // #FF4500
+  vec3 brightYellow=vec3(1.,0.941,0.627);  // #FFF0A0
+  vec3 whiteHot=vec3(1.,1.,1.);
+  
+  vec3 emissionColor;
+  float emissiveStrength;
+  
+  if(temp>0.8){
+    float t=smoothstep(0.8,1.0,temp);
+    emissionColor=mix(brightYellow,whiteHot,t);
+    emissiveStrength=mix(2.5,5.0,t);
+  }else if(temp>0.4){
+    float t=(temp-0.4)/0.4;
+    emissionColor=mix(darkRed,mix(redOrange,brightYellow,t*t),t);
+    emissiveStrength=mix(0.3,2.5,t);
+  }else{
+    float t=temp/0.4;
+    emissionColor=mix(bronzeBase*0.1,redOrange*0.3,t*t);
+    emissiveStrength=mix(0.0,0.3,t);
+  }
+  
+  vec3 baseColor=mix(bronzeBase,emissionColor,temp*0.7);
+  
+  /* ── Grain structure ── */
+  // Cooling rate affects grain: slow cooling → large grains, fast → fine
+  float grainScale=mix(2.0,25.0,(uCoolingRate-0.1)/9.9);
+  
+  // Use world position for 3D grain pattern
+  vec3 grainCoord=vWorldPos*grainScale;
+  
+  float grainNoise=fbm(grainCoord);
+  vec2 vor=voronoi(grainCoord.xz*0.8+vWorldPos.y*0.3);
+  float grainEdge=vor.y-vor.x; // edge detection
+  float grainPattern=mix(grainNoise,grainEdge*0.5+0.5,0.6);
+  
+  /* ── Roughness ── */
+  float baseRoughness=mix(0.95,0.05,temp);
+  float grainInfluence=mix(0.3,0.0,temp); // more grain effect when cool
+  float roughness=clamp(baseRoughness+grainPattern*grainInfluence,0.02,1.0);
+  
+  /* ── Normal perturbation from grain ── */
+  float eps=0.01/grainScale;
+  vec3 dpdx=dFdx(vWorldPos);
+  vec3 dpdy=dFdy(vWorldPos);
+  float dn1=noise3D(grainCoord+vec3(eps,0,0))-grainNoise;
+  float dn2=noise3D(grainCoord+vec3(0,eps,0))-grainNoise;
+  vec3 grainNormal=normalize(N+vec3(dn1,dn2,0)*mix(3.0,0.3,temp));
+  
+  /* ── Metalness ── */
+  float metalness=mix(0.4,1.0,temp);
+  
+  /* ── PBR-like lighting ── */
+  vec3 H=normalize(L+V);
+  float NdotL=max(dot(grainNormal,L),0.0);
+  float NdotH=max(dot(grainNormal,H),0.0);
+  float NdotV=max(dot(grainNormal,V),0.001);
+  
+  // Diffuse
+  vec3 diffuse=baseColor*NdotL;
+  
+  // Specular (GGX approximation)
+  float a=roughness*roughness;
+  float a2=a*a;
+  float denom=NdotH*NdotH*(a2-1.)+1.;
+  float D=a2/(3.14159*denom*denom);
+  vec3 F0=mix(vec3(0.04),baseColor,metalness);
+  vec3 F=F0+(1.-F0)*pow(1.-NdotV,5.0);
+  float k=(roughness+1.)*(roughness+1.)/8.;
+  float G=(NdotL/(NdotL*(1.-k)+k))*(NdotV/(NdotV*(1.-k)+k));
+  vec3 specular=D*F*G/(4.*NdotL*NdotV+0.0001);
+  
+  // Ambient
+  vec3 ambient=baseColor*0.03;
+  
+  // Combine
+  vec3 litColor=diffuse*(1.-metalness)+specular+ambient;
+  
+  // Add thermal emission (self-glow)
+  litColor+=emissionColor*emissiveStrength;
+  
+  // Subsurface glow when very hot
+  if(temp>0.6){
+    float ss=pow(max(dot(V,-L),0.),2.)*(temp-0.6)*2.5;
+    litColor+=emissionColor*ss*0.3;
+  }
+  
+  // Fresnel rim
+  float fresnel=pow(1.-NdotV,3.0);
+  vec3 rimColor=mix(vec3(0.15,0.1,0.05),emissionColor,temp);
+  litColor+=rimColor*fresnel*mix(0.15,0.5,temp);
+  
+  // Tone mapping hint (simple Reinhard)
+  litColor=litColor/(litColor+vec3(1.0));
+  
+  // Gamma
+  litColor=pow(litColor,vec3(1./2.2));
+  
+  gl_FragColor=vec4(litColor,1.0);
+}`;
+
+/* ─── blob mesh ─── */
+const blobGeo = new THREE.SphereGeometry(1, 64, 64);
+
+// Deform sphere into amorphous blob shape
+const posAttr = blobGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) {
+  const x = posAttr.getX(i), y = posAttr.getY(i), z = posAttr.getZ(i);
+  const len = Math.sqrt(x*x + y*y + z*z);
+  const nx = x/len, ny = y/len, nz = z/len;
+  
+  // Multi-octave deformation for organic shape
+  let deform = 1.0;
+  deform += 0.15 * Math.sin(nx*3.1 + ny*2.7) * Math.cos(nz*2.3 + ny*1.9);
+  deform += 0.08 * Math.sin(nx*5.7 + nz*4.3) * Math.sin(ny*6.1);
+  deform += 0.05 * Math.cos(nx*8.3 + ny*7.1 + nz*9.7);
+  // Flatten slightly on Y
+  const yScale = 1.0 - 0.12 * ny * ny;
+  
+  posAttr.setXYZ(i, x * deform, y * deform * yScale, z * deform);
+}
+blobGeo.computeVertexNormals();
+
+const blobUniforms = {
+  uTime: { value: 0 },
+  uTemp: { value: 1.0 },
+  uCoolingRate: { value: 1.0 },
+};
+
+const blobMat = new THREE.ShaderMaterial({
+  vertexShader: blobVert,
+  fragmentShader: blobFrag,
+  uniforms: blobUniforms,
+  side: THREE.FrontSide,
+});
+
+const blob = new THREE.Mesh(blobGeo, blobMat);
+blob.scale.set(0.001, 0.001, 0.001); // start tiny for entrance
+scene.add(blob);
+
+/* ═══════════════════════════════════════
+   HEAT HAZE POST-PROCESSING
+   ═══════════════════════════════════════ */
+const rtParams = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
+let renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, rtParams);
+
+const postScene = new THREE.Scene();
+const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+const hazeMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tDiffuse: { value: renderTarget.texture },
+    uTime: { value: 0 },
+    uIntensity: { value: 1.0 },
+    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uIntensity;
+    uniform vec2 uResolution;
+    varying vec2 vUv;
+    
+    float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise2(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),
+                 mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
+    }
+    
+    void main(){
+      vec2 uv=vUv;
+      
+      // Heat haze distortion - strongest near center where object is
+      float dist=length(uv-vec2(0.5));
+      float mask=smoothstep(0.5,0.0,dist)*uIntensity;
+      
+      // Rising heat distortion
+      float n1=noise2(uv*12.+vec2(0.,-uTime*2.5));
+      float n2=noise2(uv*20.+vec2(uTime*1.3,-uTime*3.2));
+      
+      vec2 offset=vec2((n1-0.5)*0.012,(n2-0.5)*0.006)*mask;
+      
+      // Chromatic aberration in haze
+      float r=texture2D(tDiffuse,uv+offset*1.1).r;
+      float g=texture2D(tDiffuse,uv+offset).g;
+      float b=texture2D(tDiffuse,uv+offset*0.9).b;
+      
+      gl_FragColor=vec4(r,g,b,1.0);
+    }`,
+});
+
+const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hazeMat);
+postScene.add(postQuad);
+
+/* ─── UI bindings ─── */
+const slider = document.getElementById('coolSlider');
+const rateValEl = document.getElementById('rateVal');
+const tempValEl = document.getElementById('tempVal');
+
+slider.addEventListener('input', e => {
+  coolingRate = parseFloat(e.target.value);
+  rateValEl.textContent = coolingRate.toFixed(1);
+});
+
+/* ─── resize ─── */
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  renderTarget.setSize(w, h);
+  hazeMat.uniforms.uResolution.value.set(w, h);
+}
+window.addEventListener('resize', onResize);
+
+/* ─── prefers reduced motion ─── */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ─── animation loop ─── */
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  // Entrance animation (ease-out quart over 1.5s)
+  if (entranceProgress < 1) {
+    entranceProgress = Math.min(1, entranceProgress + dt / 1.5);
+    const t = 1 - Math.pow(1 - entranceProgress, 4); // ease-out quart
+    blob.scale.setScalar(t);
+  }
+
+  // Cool down over time
+  if (temperature > 0) {
+    temperature -= coolingRate * 0.008 * dt;
+    temperature = Math.max(0, temperature);
+  }
+
+  // Update uniforms
+  blobUniforms.uTime.value = elapsed;
+  blobUniforms.uTemp.value = temperature;
+  blobUniforms.uCoolingRate.value = coolingRate;
+
+  // Rotation
+  if (!reducedMotion) {
+    blob.rotation.y += 0.005;
+  }
+
+  // Heat haze intensity
+  const hazeIntensity = temperature > 0.5 ? (temperature - 0.5) / 0.5 : 0;
+  hazeMat.uniforms.uTime.value = elapsed;
+  hazeMat.uniforms.uIntensity.value = hazeIntensity;
+
+  // Update temperature display
+  tempValEl.textContent = Math.round(temperature * 100) + '%';
+  const tempColor = temperature > 0.8 ? '#FFFFFF' :
+                    temperature > 0.4 ? '#FF4500' :
+                    temperature > 0.1 ? '#8B0000' : '#D9A555';
+  tempValEl.style.color = tempColor;
+
+  // Render to target then post-process
+  renderer.setRenderTarget(renderTarget);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCamera);
+}
+
+animate();
+</script>
+</body>
+</html>

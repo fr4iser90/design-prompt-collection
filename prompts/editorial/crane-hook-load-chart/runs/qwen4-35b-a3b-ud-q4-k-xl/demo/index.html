@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rated Capacity — Lift &amp; Limit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#1A1A1A;
+  --ink:#E0E0E0;
+  --yellow:#F2C230;
+  --orange:#F28C28;
+  --red:#E63946;
+  --steel:#444;
+  --dim:#9B9B9B;
+  --load-color:var(--yellow);
+  --rail-w:88px;
+  --head-h:62px;
+  --sag:0deg;
+  --strain:1;
+}
+html{-webkit-text-size-adjust:100%;scroll-behavior:auto}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:16px;
+  line-height:1.75;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* ============ ATMOSPHERE LAYERS ============ */
+.cables{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.55}
+.cable{stroke:#3D3D3D;stroke-width:1;fill:none;animation:cableVibe .14s steps(2,end) infinite}
+.cable.taut{stroke:#5A5A5A;stroke-dasharray:14 7;animation-duration:.09s}
+.cable.fine{stroke:#333;animation-duration:.11s}
+@keyframes cableVibe{
+  0%{transform:translateX(-1px)}
+  50%{transform:translateX(1.5px)}
+  100%{transform:translateX(-1px)}
+}
+.cable-tag{fill:#5A5A5A;font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.08em}
+.noise{
+  position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.07;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,transparent 55%,rgba(0,0,0,.45) 100%)}
+/* ============ HEADER ============ */
+header{
+  position:fixed;top:0;left:0;right:0;height:var(--head-h);z-index:50;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:0 20px;
+  background:#141414;
+  border-bottom:2px solid var(--yellow);
+  transform-origin:top center;
+}
+header.clunk{animation:clunk .32s cubic-bezier(.2,.9,.3,1)}
+@keyframes clunk{
+  0%{transform:scaleY(1)}
+  30%{transform:scaleY(.86)}
+  60%{transform:scaleY(1.05)}
+  100%{transform:scaleY(1)}
+}
+.masthead{display:flex;align-items:baseline;gap:14px;min-width:0}
+.brand{
+  font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;
+  letter-spacing:-.02em;font-size:clamp(20px,3.4vw,30px);line-height:1;color:var(--ink);
+  white-space:nowrap;
+}
+.brand em{font-style:normal;color:var(--yellow)}
+.issue{font-size:10px;color:var(--dim);letter-spacing:.14em;white-space:nowrap;border-left:1px solid var(--steel);padding-left:14px}
+.swl{display:flex;align-items:center;gap:12px;border:1px solid var(--steel);padding:6px 12px;background:#101010}
+.swl-label{font-family:'Oswald',sans-serif;font-weight:600;font-size:12px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+.swl-value{font-family:'Oswald',sans-serif;font-weight:700;font-size:22px;line-height:1;color:var(--load-color);min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.swl-lamp{width:10px;height:10px;background:var(--load-color);flex:none;animation:lampBlink 1.6s steps(2,end) infinite}
+@keyframes lampBlink{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
+/* mobile load progress bar */
+.loadbar{position:fixed;top:var(--head-h);left:0;right:0;height:5px;background:#242424;z-index:49;display:none}
+.loadbar-fill{height:100%;width:0%;background:var(--load-color)}
+/* ============ LEFT RAIL / LOAD CHART ============ */
+.rail{
+  position:fixed;left:0;top:var(--head-h);bottom:0;width:var(--rail-w);z-index:40;
+  border-right:1px solid var(--steel);background:#161616;
+  display:flex;flex-direction:column;
+}
+.rail-cap{
+  font-family:'Oswald',sans-serif;font-weight:600;font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--dim);text-align:center;padding:10px 4px;
+  border-bottom:1px solid var(--steel);
+}
+.chart{position:relative;flex:1;margin:14px 10px 18px 12px;border-left:2px solid var(--steel)}
+.tick{position:absolute;left:0;width:10px;height:1px;background:var(--steel)}
+.tick span{position:absolute;left:14px;top:-7px;font-size:9px;color:#6E6E6E;letter-spacing:.05em}
+.tick.major{width:16px;background:#6E6E6E}
+.zone{position:absolute;left:-2px;width:2px}
+.zone.ok{top:0;height:50%;background:var(--yellow);opacity:.5}
+.zone.warn{top:50%;height:30%;background:var(--orange);opacity:.5}
+.zone.crit{top:80%;height:20%;background:var(--red);opacity:.7}
+.marker{
+  position:absolute;left:-2px;top:0;width:calc(100% + 10px);height:2px;
+  background:var(--load-color);will-change:transform;
+}
+.marker::after{
+  content:'';position:absolute;right:-8px;top:-4px;
+  border-left:8px solid var(--load-color);border-top:5px solid transparent;border-bottom:5px solid transparent;
+}
+.marker-readout{
+  position:absolute;right:12px;top:-9px;font-size:10px;font-weight:700;color:var(--load-color);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.rail-status{
+  font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  text-align:center;padding:8px 2px;border-top:1px solid var(--steel);color:var(--load-color);
+}
+/* ============ MAIN COLUMN (THE HANGING LOAD) ============ */
+main{position:relative;z-index:10;margin-left:var(--rail-w);padding-top:var(--head-h)}
+.hook{
+  display:flex;flex-direction:column;align-items:center;
+  padding-top:26px;
+}
+.hook-stem{width:2px;height:34px;background:var(--yellow)}
+.hook-block{
+  width:56px;height:22px;background:var(--yellow);color:#111;
+  font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;letter-spacing:.06em;
+  display:flex;align-items:center;justify-content:center;
+}
+.hook-curve{
+  width:20px;height:20px;border:3px solid var(--yellow);border-top:none;border-radius:0;
+  clip-path:polygon(0 0,100% 0,100% 60%,72% 100%,28% 100%,0 60%);
+  background:transparent;position:relative;top:-2px;
+}
+.column-wrap{transform-origin:50% 0;transform:skewY(var(--sag)) scaleY(calc(1 + 0.02 * var(--strain)));will-change:transform}
+article{
+  max-width:720px;margin:0 auto;padding:34px 28px 90px;
+  background:rgba(20,20,20,.86);
+  border-left:1px solid var(--steel);border-right:1px solid var(--steel);
+  border-top:1px solid var(--steel);
+  transition:border-color .2s linear, box-shadow .2s linear;
+}
+body[data-phase="strain"] article{
+  border-left-color:rgba(230,57,70,.65);border-right-color:rgba(230,57,70,.65);
+  box-shadow:0 0 0 1px rgba(230,57,70,.25), inset 0 0 34px rgba(230,57,70,.06);
+}
+body[data-phase="strain"].jitter .column-wrap{animation:jitter .12s steps(2,end) infinite}
+@keyframes jitter{
+  0%{margin-left:0}
+  50%{margin-left:1.5px}
+  100%{margin-left:-1px}
+}
+.kicker{
+  display:inline-block;font-family:'Oswald',sans-serif;font-weight:600;font-size:12px;
+  letter-spacing:.14em;text-transform:uppercase;color:#111;background:var(--yellow);
+  padding:4px 10px;margin:0 0 18px;
+}
+h1{
+  font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;
+  letter-spacing:-.04em;line-height:.98;
+  font-size:clamp(46px,9vw,88px);
+  margin:0 0 10px;color:var(--ink);
+}
+h1 .thin{display:block;font-size:.34em;letter-spacing:.18em;color:var(--yellow);font-weight:600;margin-bottom:10px}
+.dek{color:var(--dim);font-size:15px;max-width:56ch;margin:0 0 26px}
+.meta-strip{
+  display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--steel);margin-bottom:44px;font-size:11px;
+}
+.meta-strip div{padding:8px 14px;border-right:1px solid var(--steel);letter-spacing:.06em;color:var(--dim)}
+.meta-strip div b{display:block;color:var(--ink);font-weight:700;font-size:12px;margin-top:2px}
+.meta-strip div:last-child{border-right:none}
+h2{
+  font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:-.02em;
+  font-size:clamp(24px,4vw,34px);line-height:1.05;color:var(--yellow);
+  margin:56px 0 6px;
+}
+.sec-rule{height:2px;background:var(--steel);margin:0 0 22px;position:relative}
+.sec-rule::after{content:'';position:absolute;left:0;top:0;width:64px;height:2px;background:var(--yellow)}
+p{margin:0 0 24px;font-size:16px}
+p strong{color:var(--yellow);font-weight:700}
+a.inline-link{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--yellow);display:inline-block}
+a.inline-link:hover{animation:rattle .18s steps(2,end) infinite}
+@keyframes rattle{0%{transform:translateX(-1.5px)}50%{transform:translateX(2px)}100%{transform:translateX(-1.5px)}}
+blockquote{
+  margin:44px 0;padding:6px 0 6px 22px;border-left:2px solid var(--steel);
+  font-family:'Oswald',sans-serif;font-weight:600;text-transform:uppercase;
+  font-size:clamp(19px,3vw,26px);line-height:1.25;letter-spacing:-.01em;color:var(--ink);
+  cursor:default;transition:transform .12s cubic-bezier(.2,.9,.3,1.4),border-color .12s,color .12s;
+}
+blockquote:hover{transform:translateX(6px);border-left-color:var(--yellow);color:var(--yellow)}
+blockquote cite{display:block;font-family:'IBM Plex Mono',monospace;font-style:normal;font-weight:400;font-size:11px;letter-spacing:.1em;color:var(--dim);margin-top:10px;text-transform:none}
+.spec-table{width:100%;border-collapse:collapse;font-size:13px;margin:34px 0;border:1px solid var(--steel)}
+.spec-table caption{
+  text-align:left;font-family:'Oswald',sans-serif;font-weight:600;text-transform:uppercase;
+  letter-spacing:.1em;font-size:12px;color:var(--dim);padding-bottom:8px;
+}
+.spec-table th{
+  font-family:'Oswald',sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+  font-size:12px;color:var(--yellow);text-align:left;padding:10px 12px;border-bottom:2px solid var(--yellow);
+}
+.spec-table td{padding:10px 12px;border-bottom:1px solid #2C2C2C;color:var(--ink);font-variant-numeric:tabular-nums}
+.spec-table tr:last-child td{border-bottom:none}
+.spec-table td.hot{color:var(--red);font-weight:700}
+.spec-table td.warm{color:var(--orange);font-weight:700}
+.warning-box{
+  border:1px solid var(--red);border-left-width:6px;padding:18px 20px;margin:40px 0;
+  background:rgba(230,57,70,.06);
+}
+.warning-box h3{
+  margin:0 0 8px;font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;
+  letter-spacing:.02em;font-size:18px;color:var(--red);
+}
+.warning-box p{margin:0;font-size:14px;color:var(--ink)}
+.colophon{
+  margin-top:60px;border-top:2px solid var(--yellow);padding-top:16px;
+  font-size:12px;color:var(--dim);letter-spacing:.04em;
+}
+/* ============ WARNING STRIP (PHASE 3) ============ */
+.warning-strip{
+  position:fixed;left:0;right:0;bottom:0;z-index:55;
+  background:repeating-linear-gradient(-45deg,var(--red) 0 14px,#1A1A1A 14px 28px);
+  border-top:2px solid var(--red);
+  padding:0;opacity:0;pointer-events:none;transition:opacity .25s linear;
+}
+.warning-strip.active{opacity:1;animation:stripPulse 1s ease-in-out infinite alternate}
+@keyframes stripPulse{from{opacity:.72}to{opacity:1}}
+.warning-strip .inner{
+  background:rgba(26,26,26,.92);margin:6px 12px 8px;padding:7px 14px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.strip-msg{
+  font-family:'Oswald',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+  font-size:14px;color:var(--red);
+}
+.strip-sub{font-size:11px;color:var(--dim);letter-spacing:.05em}
+/* ============ RESET / E-STOP ============ */
+.reset-zone{position:relative;z-index:10;margin-left:var(--rail-w);display:flex;justify-content:center;padding:0 20px 110px}
+.estop{
+  appearance:none;border:none;background:none;cursor:pointer;padding:0;
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  font-family:'Oswald',sans-serif;
+}
+.estop-plate{
+  width:150px;padding:16px 10px 14px;background:#242424;border:2px solid var(--yellow);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+.estop-btn{
+  width:74px;height:74px;background:var(--red);border:4px solid #7A1220;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:15px;letter-spacing:.06em;color:#fff;text-transform:uppercase;
+  transition:transform .08s ease;
+}
+.estop:hover .estop-btn{background:#ff4d5a}
+.estop:active .estop-btn{transform:scale(.92)}
+.estop-caption{font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;font-weight:600}
+/* ============ RESPONSIVE ============ */
+@media (max-width:767px){
+  :root{--rail-w:0px;--head-h:56px}
+  .rail{display:none}
+  .loadbar{display:block}
+  main,.reset-zone{margin-left:0}
+  article{padding:26px 18px 70px;border-left:none;border-right:none}
+  .issue{display:none}
+  .swl{padding:5px 8px;gap:8px}
+  .swl-value{font-size:17px;min-width:58px}
+  .meta-strip div{flex:1 1 45%;border-bottom:1px solid var(--steel)}
+  .cable:nth-of-type(n+3){display:none}
+}
+/* ============ REDUCED MOTION ============ */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .warning-strip.active{opacity:1}
+}
+</style>
+</head>
+<body data-phase="safe">
+
+<!-- BACKGROUND CABLES -->
+<svg class="cables" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1200 800">
+  <line class="cable taut" x1="140" y1="-10" x2="118" y2="810"/>
+  <line class="cable" x1="320" y1="-10" x2="336" y2="810"/>
+  <line class="cable fine" x1="760" y1="-10" x2="742" y2="810"/>
+  <line class="cable taut" x1="980" y1="-10" x2="1002" y2="810"/>
+  <line class="cable fine" x1="1120" y1="-10" x2="1108" y2="810"/>
+  <path class="cable" d="M -10 210 Q 600 260 1210 190"/>
+  <text class="cable-tag" x="150" y="60">CBL-A · TENSION 42.7 kN</text>
+  <text class="cable-tag" x="990" y="740">CBL-D · SHEAVE 04</text>
+</svg>
+<div class="vignette" aria-hidden="true"></div>
+<div class="noise" aria-hidden="true"></div>
+
+<!-- HEADER -->
+<header id="siteHeader">
+  <div class="masthead">
+    <div class="brand">Lift <em>&amp;</em> Limit</div>
+    <div class="issue">INDUSTRIAL SAFETY JOURNAL · ISSUE 07</div>
+  </div>
+  <div class="swl" role="status" aria-live="polite">
+    <span class="swl-lamp" aria-hidden="true"></span>
+    <span class="swl-label">SWL Status</span>
+    <span class="swl-value" id="swlValue">000%</span>
+  </div>
+</header>
+<div class="loadbar" aria-hidden="true"><div class="loadbar-fill" id="loadbarFill"></div></div>
+
+<!-- LEFT RAIL: LOAD CHART -->
+<aside class="rail" aria-hidden="true">
+  <div class="rail-cap">Load Chart</div>
+  <div class="chart" id="chart">
+    <div class="zone ok"></div>
+    <div class="zone warn"></div>
+    <div class="zone crit"></div>
+    <div class="marker" id="marker">
+      <span class="marker-readout" id="markerReadout">0%</span>
+    </div>
+  </div>
+  <div class="rail-status" id="railStatus">Nominal</div>
+</aside>
+
+<!-- MAIN HANGING COLUMN -->
+<main>
+  <div class="hook" aria-hidden="true">
+    <div class="hook-stem"></div>
+    <div class="hook-block">SWL 24T</div>
+    <div class="hook-curve"></div>
+  </div>
+
+  <div class="column-wrap" id="columnWrap">
+    <article>
+      <span class="kicker">Field Report · Structural Load Dynamics</span>
+      <h1><span class="thin">Rated Capacity</span>The Weight of Reading</h1>
+      <p class="dek">Every page carries mass. Every scroll applies force to the rigging above you. This document is rated for a Safe Working Load of one attentive reader — proceed accordingly.</p>
+
+      <div class="meta-strip">
+        <div>DOC NO.<b>LL-0714-RC</b></div>
+        <div>CLASSIFICATION<b>EDITORIAL / B</b></div>
+        <div>RIGGING POINT<b>HOOK 01</b></div>
+        <div>INSPECTOR<b>M. VOSS</b></div>
+      </div>
+
+      <h2>01 / The Physics of Attention</h2>
+      <div class="sec-rule"></div>
+      <p>A crane does not fail loudly. It fails in whispers — a frayed strand here, a sheave running dry there, a load swung a little wider than the chart permits. The same is true of any structure asked to carry more than it was rated for. <strong>The chart is not a suggestion.</strong> It is the accumulated memory of every failure that came before it.</p>
+      <p>In this journal, we treat editorial volume as physical mass. The column you are reading hangs from a single point, and as your depth through the material increases, so does the tension in the cables behind this page. You are not scrolling. You are lifting.</p>
+      <p>Engineers speak of the <a href="#" class="inline-link">dynamic amplification factor</a> — the ratio between a static load and the forces actually experienced during movement. Start a hoist too quickly and the hook load can spike 25% above dead weight. Read too greedily, and the same principle applies to attention. Pacing is structural integrity.</p>
+
+      <blockquote>
+        "The load chart is the only document on site that knows what it feels like to be wrong."
+        <cite>— Site Foreman, Unit 12, Port Raz Signal</cite>
+      </blockquote>
+
+      <h2>02 / Thresholds &amp; Telltales</h2>
+      <div class="sec-rule"></div>
+      <p>Between nominal operation and catastrophic failure lies a narrow band of orange. Modern cranes instrument this band heavily: load indicators, anti-two-block switches, radius limiters. Older machines relied on the operator's ear — the pitch change in a wire rope under rising tension tells a veteran foreman things no gauge can.</p>
+      <table class="spec-table">
+        <caption>Table 1 — Phase Thresholds, Editorial Rig</caption>
+        <thead>
+          <tr><th>Phase</th><th>Scroll Depth</th><th>Structural State</th><th>Indicator</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>01</td><td>0 – 50%</td><td>Rigid · Nominal</td><td>NOMINAL</td></tr>
+          <tr><td>02</td><td>50 – 80%</td><td>Elastic Sag Detected</td><td class="warm">CAUTION</td></tr>
+          <tr><td>03</td><td>80 – 100%</td><td>Yield Strain · Micro-jitter</td><td class="hot">OVERLOAD</td></tr>
+        </tbody>
+      </table>
+      <p>Notice that deformation begins <em>well before</em> danger. Steel yields long before it breaks; the sag you feel in this layout at mid-depth is intentional pedagogy. A structure that shows no warning until failure has been designed by someone who has never visited the scrap yard.</p>
+
+      <div class="warning-box">
+        <h3>⚠ Critical Notice</h3>
+        <p>Beyond 80% rated capacity, this document enters strain phase. Text may jitter. Cables may sing. If the condition becomes intolerable, actuate the emergency release below to return all loads to zero instantly. Never shock-load a reset.</p>
+      </div>
+
+      <h2>03 / Operating Within Limits</h2>
+      <div class="sec-rule"></div>
+      <p>The discipline of the load chart is not fear — it is freedom. Because the limits are known, the work within them can be bold. A rigger who trusts her chart will swing a 20-tonne girder over a live control room without a pulse raised, because 20 tonnes against a 24-tonne rating is arithmetic, not prayer.</p>
+      <p>So read on. Feel the column lean. Let the indicator climb. The rig above you is sound, the cables are inspected, and the chart is honest. <strong>That is the entire contract between a reader and a publication:</strong> that the structure holding up the words will hold.</p>
+
+      <blockquote>
+        "Capacity is not the maximum you can lift. It is the maximum you can still trust."
+        <cite>— Lift &amp; Limit, Editorial Standard 4.2</cite>
+      </blockquote>
+
+      <div class="colophon">
+        END OF DOCUMENT LL-0714-RC · SET IN OSWALD &amp; IBM PLEX MONO · RATED 24T · INSPECTED QUARTERLY · DO NOT EXCEED STAMPED LIMITS
+      </div>
+    </article>
+  </div>
+</main>
+
+<!-- EMERGENCY RELEASE -->
+<div class="reset-zone">
+  <button class="estop" id="resetBtn" type="button" aria-label="Emergency release — reset load to zero">
+    <span class="estop-plate">
+      <span class="estop-btn">Stop</span>
+    </span>
+    <span class="estop-caption">Emergency Release · Reset Load</span>
+  </button>
+</div>
+
+<!-- PHASE 3 WARNING STRIP -->
+<div class="warning-strip" id="warningStrip" aria-hidden="true">
+  <div class="inner">
+    <span class="strip-msg">▲ Overload Warning</span>
+    <span class="strip-sub">RATED CAPACITY EXCEEDED — STRUCTURAL STRAIN DETECTED — ACTUATE EMERGENCY RELEASE TO CLEAR</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var root=document.documentElement, body=document.body;
+  var swlValue=document.getElementById('swlValue');
+  var marker=document.getElementById('marker');
+  var markerReadout=document.getElementById('markerReadout');
+  var railStatus=document.getElementById('railStatus');
+  var chart=document.getElementById('chart');
+  var loadbarFill=document.getElementById('loadbarFill');
+  var warningStrip=document.getElementById('warningStrip');
+  var header=document.getElementById('siteHeader');
+  var resetBtn=document.getElementById('resetBtn');
+  var reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Build chart ticks: 0..120% scale */
+  var frag=document.createDocumentFragment();
+  for(var v=0;v<=120;v+=10){
+    var t=document.createElement('div');
+    t.className='tick'+(v%20===0?' major':'');
+    t.style.top=(v/120*100)+'%';
+    if(v%20===0){
+      var s=document.createElement('span');
+      s.textContent=v+'%';
+      t.appendChild(s);
+    }
+    frag.appendChild(t);
+  }
+  chart.insertBefore(frag,chart.firstChild);
+
+  var currentPhase='safe';
+  var ticking=false;
+
+  function pad(n){return (n<10?'0':'')+n;}
+
+  function update(){
+    ticking=false;
+    var docH=root.scrollHeight-window.innerHeight;
+    var raw=docH>0?(window.scrollY||window.pageYOffset)/docH:0;
+    if(raw<0)raw=0; if(raw>1)raw=1;
+
+    /* Load mapped 0 -> 120% */
+    var load=Math.round(raw*120);
+    var pctStr=pad(load)+'%';
+    swlValue.textContent=pctStr;
+    markerReadout.textContent=pctStr;
+    loadbarFill.style.width=(raw*100)+'%';
+
+    /* Marker position along chart (clamped to scale bottom) */
+    var chartH=chart.clientHeight;
+    marker.style.transform='translateY('+Math.min(raw,(120/120))*chartH*(120/120)*(raw)+'px)';
+    marker.style.transform='translateY('+(raw*chartH)+'px)';
+
+    /* Phases */
+    var phase, color, label;
+    if(raw<0.5){ phase='safe'; color='var(--yellow)'; label='Nominal'; }
+    else if(raw<0.8){ phase='caution'; color='var(--orange)'; label='Caution'; }
+    else { phase='strain'; color='var(--red)'; label='Overload'; }
+
+    root.style.setProperty('--load-color',color);
+
+    if(phase!==currentPhase){
+      currentPhase=phase;
+      body.setAttribute('data-phase',phase);
+      railStatus.textContent=label;
+      warningStrip.classList.toggle('active',phase==='strain');
+      warningStrip.setAttribute('aria-hidden',phase==='strain'?'false':'true');
+      body.classList.toggle('jitter',phase==='strain'&&!reduceMotion);
+    }
+
+    /* Deformation via transforms only (GPU) */
+    var skew=0, strain=0;
+    if(phase==='caution'){
+      var t2=(raw-0.5)/0.3;           /* 0..1 within caution */
+      skew=t2*1.2;                    /* up to 1.2deg */
+      strain=t2*0.4;
+    }else if(phase==='strain'){
+      var t3=(raw-0.8)/0.2;           /* 0..1 within strain */
+      skew=1.2+t3*2.3;                /* 1.2 -> 3.5deg */
+      strain=0.4+t3*0.6;              /* -> full scaleY 1.02 */
+    }
+    if(reduceMotion){skew=0;strain=0;}
+    root.style.setProperty('--sag',skew.toFixed(2)+'deg');
+    root.style.setProperty('--strain',strain.toFixed(3));
+  }
+
+  function onScroll(){
+    if(!ticking){ticking=true;requestAnimationFrame(update);}
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll,{passive:true});
+  update();
+
+  /* Emergency release */
+  resetBtn.addEventListener('click',function(){
+    window.scrollTo({top:0,behavior:reduceMotion?'auto':'smooth'});
+    /* clunk effect on header */
+    header.classList.remove('clunk');
+    void header.offsetWidth; /* reflow to restart animation */
+    header.classList.add('clunk');
+    setTimeout(function(){header.classList.remove('clunk');},400);
+    /* snap state immediately for instant feedback */
+    setTimeout(update,60);
+  });
+})();
+</script>
+</body>
+</html>

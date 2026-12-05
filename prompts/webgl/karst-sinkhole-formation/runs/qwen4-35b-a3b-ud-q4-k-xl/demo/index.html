@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Karst Sinkhole Collapse — Geolift Systems</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1a1a;font-family:'JetBrains Mono',monospace;color:#e0e0e0}
+canvas{display:block;width:100vw;height:100vh}
+#ui{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+.tl{position:absolute;top:clamp(16px,3vw,32px);left:clamp(16px,3vw,32px)}
+.tl h1{font-family:'Syne',sans-serif;font-weight:800;font-size:clamp(20px,3.5vw,42px);text-transform:uppercase;letter-spacing:.1em;line-height:1;text-shadow:0 0 20px #1a1a1a,0 0 40px #1a1a1a}
+.tl .sub{font-size:clamp(9px,1.1vw,12px);opacity:.5;margin-top:6px;letter-spacing:.15em;text-transform:uppercase}
+.bl{position:absolute;bottom:clamp(16px,3vw,32px);left:clamp(16px,3vw,32px);font-size:clamp(10px,1.2vw,13px);line-height:2;text-shadow:0 0 10px #1a1a1a}
+.bl .k{opacity:.5}.bl .v{color:#ff6b6b;font-weight:500}
+.br{position:absolute;bottom:clamp(16px,3vw,32px);right:clamp(16px,3vw,32px);font-size:clamp(9px,1vw,11px);opacity:.35;text-align:right;letter-spacing:.05em;text-shadow:0 0 10px #1a1a1a}
+@media(max-width:600px){.br{display:none}}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="tl">
+    <h1>Karst Sinkhole<br>Collapse</h1>
+    <div class="sub">Subsurface Simulation v1.0</div>
+  </div>
+  <div class="bl">
+    <span class="k">DEPTH:</span> <span class="v" id="rd-depth">0.0m</span><br>
+    <span class="k">VOXELS REMOVED:</span> <span class="v" id="rd-count">0</span><br>
+    <span class="k">STRESS:</span> <span class="v" id="rd-stress">LOW</span>
+  </div>
+  <div class="br">CLICK TO COLLAPSE &nbsp;│&nbsp; DRAG TO ORBIT</div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.155.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.155.0/examples/jsm/"}}
+</script>
+<script type="module">
+import*as THREE from'three';
+import{OrbitControls}from'three/addons/controls/OrbitControls.js';
+
+const GX=48,GY=24,GZ=48,CX=GX/2,CY=GY/2,CZ=GZ/2;
+const TOTAL=GX*GY*GZ,MAX_FALL=400;
+
+let scene,camera,renderer,controls,clock,raycaster,mouse;
+let mesh,dummy,colorObj;
+let voxGrid,fallList=[],removedCount=0;
+let hoveredIdx=-1;
+let introActive=true,introTime=0;
+const INTRO_DUR=3.0;
+let idleTimer=0,idleSway=false;
+let dustGeo,dustPositions,dustVelocities,dustOpacity=0;
+const rdDepth=document.getElementById('rd-depth');
+const rdCount=document.getElementById('rd-count');
+const rdStress=document.getElementById('rd-stress');
+
+function idx(x,y,z){return x+GX*(y+GY*z)}
+function inBounds(x,y,z){return x>=0&&x<GX&&y>=0&&y<GY&&z>=0&&z<GZ}
+function worldPos(x,y,z){return{x:x-CX+.5,y:y-CY+.5,z:z-CZ+.5}}
+
+// Noise for terrain height
+function hash(n){n=(n<<13)^n;return(1e3*Math.sin(n)).toString().slice(4)/1e3}
+function noise2D(x,z){
+  const n=Math.sin(x*12.9898+z*78.233)*43758.5453;
+  return n-Math.floor(n);
+}
+function smoothNoise(x,z){
+  const ix=Math.floor(x),iz=Math.floor(z);
+  const fx=x-ix,fz=z-iz;
+  const a=noise2D(ix,iz),b=noise2D(ix+1,iz),c=noise2D(ix,iz+1),d=noise2D(ix+1,iz+1);
+  const ux=fx*fx*(3-2*fx),uz=fz*fz*(3-2*fz);
+  return a+(b-a)*ux+(c-a)*uz+(a-b-c+d)*ux*uz;
+}
+function fbm(x,z){
+  let v=0,a=1,f=1,t=0;
+  for(let i=0;i<4;i++){v+=a*smoothNoise(x*f,z*f);t+=a;a*=.5;f*=2;}
+  return v/t;
+}
+
+function init(){
+  clock=new THREE.Clock();
+  raycaster=new THREE.Raycaster();
+  mouse=new THREE.Vector2(-999,-999);
+
+  // Renderer
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x1a1a1a);
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.1;
+  document.body.prepend(renderer.domElement);
+
+  // Scene
+  scene=new THREE.Scene();
+  scene.fog=new THREE.FogExp2(0x1a1a1a,.012);
+
+  // Camera
+  camera=new THREE.PerspectiveCamera(55,window.innerWidth/window.innerHeight,.5,200);
+  camera.position.set(0,0,0);
+
+  // Controls
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;
+  controls.dampingFactor=.08;
+  controls.minPolarAngle=.1;
+  controls.maxPolarAngle=Math.PI*.48;
+  controls.minDistance=10;
+  controls.maxDistance=80;
+  controls.target.set(0,0,0);
+  controls.enabled=false;
+
+  // Lighting
+  const dirLight=new THREE.DirectionalLight(0xffffff,1.8);
+  dirLight.position.set(15,40,10);
+  dirLight.castShadow=true;
+  dirLight.shadow.mapSize.set(2048,2048);
+  dirLight.shadow.camera.left=-30;
+  dirLight.shadow.camera.right=30;
+  dirLight.shadow.camera.top=30;
+  dirLight.shadow.camera.bottom=-30;
+  dirLight.shadow.camera.near=1;
+  dirLight.shadow.camera.far=80;
+  dirLight.shadow.bias=-.001;
+  scene.add(dirLight);
+
+  const ambLight=new THREE.AmbientLight(0x1a1a1a,.6);
+  scene.add(ambLight);
+
+  const hemiLight=new THREE.HemisphereLight(0xe0e0e0,0x1a1a1a,.3);
+  scene.add(hemiLight);
+
+  buildVoxels();
+  buildDust();
+  removeCenterCavity();
+
+  window.addEventListener('resize',onResize);
+  renderer.domElement.addEventListener('pointermove',onPointerMove);
+  renderer.domElement.addEventListener('pointerdown',onPointerDown);
+  renderer.domElement.addEventListener('touchend',e=>e.preventDefault());
+
+  animate();
+}
+
+function buildVoxels(){
+  voxGrid=new Uint8Array(TOTAL);
+  const geo=new THREE.BoxGeometry(1,1,1);
+  const mat=new THREE.MeshStandardMaterial({roughness:.9,metalness:.1,vertexColors:false});
+
+  // Patch shader for strata banding
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <common>',
+      `#include <common>
+       varying float vWorldY;
+       attribute vec3 instanceColorAttr;`
+    ).replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       vec4 wPos=instanceMatrix*vec4(position,1.0);
+       vWorldY=wPos.y;`
+    );
+    shader.fragmentShader=shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
+       varying float vWorldY;`
+    ).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+       float band=sin(vWorldY*3.14159*2.5)*.06+sin(vWorldY*7.0)*.03;
+       diffuseColor.rgb*=1.0+band;`
+    );
+  };
+
+  mesh=new THREE.InstancedMesh(geo,mat,TOTAL);
+  mesh.castShadow=true;
+  mesh.receiveShadow=true;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  dummy=new THREE.Object3D();
+  colorObj=new THREE.Color();
+
+  let count=0;
+  for(let z=0;z<GZ;z++)for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
+    const hMod=fbm(x*.07,z*.07);
+    const surfaceH=Math.floor(GY*.4+hMod*GY*.35);
+    if(y<surfaceH){
+      const wp=worldPos(x,y,z);
+      dummy.position.set(wp.x,wp.y,wp.z);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(count,dummy.matrix);
+      // Strata color variation
+      const base=.82+Math.random()*.08;
+      const strata=Math.sin(y*.8)*.04;
+      const c=base+strata;
+      colorObj.setRGB(c,c,c);
+      mesh.setColorAt(count,colorObj);
+      voxGrid[idx(x,y,z)]=1;
+      count++;
+    }
+  }
+  mesh.count=count;
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.instanceColor.needsUpdate=true;
+  scene.add(mesh);
+}
+
+function buildDust(){
+  const N=400;
+  dustGeo=new THREE.BufferGeometry();
+  dustPositions=new Float32Array(N*3);
+  dustVelocities=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    dustPositions[i*3]=(Math.random()-.5)*12;
+    dustPositions[i*3+1]=Math.random()*20-5;
+    dustPositions[i*3+2]=(Math.random()-.5)*12;
+    dustVelocities[i*3]=(Math.random()-.5)*.003;
+    dustVelocities[i*3+1]=.005+Math.random()*.01;
+    dustVelocities[i*3+2]=(Math.random()-.5)*.003;
+  }
+  dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+  const dustMat=new THREE.PointsMaterial({size:.08,color:0xe0e0e0,transparent:true,opacity:0,depthWrite:false,sizeAttenuation:true});
+  const points=new THREE.Points(dustGeo,dustMat);
+  points.userData.material=dustMat;
+  scene.add(points);
+}
+
+function removeCenterCavity(){
+  const r=4;
+  for(let z=CZ-r;z<=CZ+r;z++)for(let y=CY-r;y<=CY+r;y++)for(let x=CX-r;x<=CX+r;x++){
+    if(!inBounds(x,y,z))continue;
+    const dx=x-CX,dy=y-CY,dz=z-CZ;
+    if(dx*dx+dy*dy+dz*dz<=r*r){
+      removeVoxel(x,y,z,true);
+    }
+  }
+}
+
+function removeVoxel(x,y,z,animate){
+  if(!inBounds(x,y,z))return;
+  const i=idx(x,y,z);
+  if(!voxGrid[i])return;
+
+  // Find instance index by searching (we'll store a reverse map)
+  const instIdx=getInstanceIndex(x,y,z);
+  if(instIdx<0)return;
+
+  voxGrid[i]=0;
+  removedCount++;
+
+  if(animate&&fallList.length<MAX_FALL){
+    fallList.push({instIdx,x,y,z,vy:0,time:0,life:1.5});
+  } else {
+    // Immediately hide
+    dummy.position.set(0,-9999,0);
+    dummy.scale.set(0,0,0);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(instIdx,dummy.matrix);
+  }
+}
+
+// Build reverse lookup: voxel grid coords -> instance index
+const reverseMap=new Map();
+function buildReverseMap(){
+  let count=0;
+  for(let z=0;z<GZ;z++)for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
+    if(voxGrid[idx(x,y,z)]){
+      reverseMap.set(idx(x,y,z),count);
+      count++;
+    }
+  }
+}
+
+function getInstanceIndex(x,y,z){
+  return reverseMap.get(idx(x,y,z))??-1;
+}
+
+// Override: rebuild reverse map after init
+const _origBuildVoxels=buildVoxels;
+
+function onResize(){
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+}
+
+function onPointerMove(e){
+  mouse.x=(e.clientX/window.innerWidth)*2-1;
+  mouse.y=-(e.clientY/window.innerHeight)*2+1;
+  idleTimer=0;
+  idleSway=false;
+}
+
+function onPointerDown(e){
+  if(introActive)return;
+  mouse.x=(e.clientX/window.innerWidth)*2-1;
+  mouse.y=-(e.clientY/window.innerHeight)*2+1;
+
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObject(mesh);
+  if(hits.length>0){
+    const hit=hits[0];
+    const instId=hit.instanceId;
+    if(instId===undefined||instId>=mesh.count)return;
+
+    // Find which voxel this is - we need to track active instances
+    const voxel=findVoxelByInstance(instId);
+    if(voxel){
+      triggerCollapse(voxel.x,voxel.y,voxel.z);
+    }
+  }
+}
+
+// Track active instances for raycasting
+const activeInstances=[];// [{x,y,z}] indexed by instance ID
+
+function findVoxelByInstance(instId){
+  return activeInstances[instId]||null;
+}
+
+function triggerCollapse(cx,cy,cz){
+  // Highlight then collapse clicked + neighbors
+  const dirs=[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+
+  // Also do flood-fill downward for structural failure
+  for(const[dx,dy,dz]of dirs){
+    const nx=cx+dx,ny=cy+dy,nz=cz+dz;
+    if(inBounds(nx,ny,nz)&&voxGrid[idx(nx,ny,nz)]){
+      removeVoxel(nx,ny,nz,true);
+    }
+  }
+
+  // Cascade: remove voxels below that are now unsupported
+  cascadeCheck(cx-3,cz-3,cx+3,cz+3);
+}
+
+function cascadeCheck(minX,minZ,maxX,maxZ){
+  for(let z=Math.max(0,minZ);z<=Math.min(GZ-1,maxZ);z++){
+    for(let x=Math.max(0,minX);x<=Math.min(GX-1,maxZ);x++){
+      for(let y=0;y<GY-1;y++){
+        const i=idx(x,y,z);
+        if(!voxGrid[i])continue;
+        // Check if supported (has neighbor below or adjacent support)
+        const above=idx(x,y+1,z);
+        const below=idx(x,y-1,z);
+        const left=idx(Math.max(0,x-1),y,z);
+        const right=idx(Math.min(GX-1,x+1),y,z);
+        const front=idx(x,y,Math.max(0,z-1));
+        const back=idx(x,y,Math.min(GZ-1,z+1));
+
+        if(y===0)continue;// Ground level always stable
+        const hasBelow=below>=0&&voxGrid[below];
+        const hasSideL=voxGrid[left];
+        const hasSideR=voxGrid[right];
+        const hasSideF=voxGrid[front];
+        const hasSideB=voxGrid[back];
+        const sideSupport=(hasSideL?1:0)+(hasSideR?1:0)+(hasSideF?1:0)+(hasSideB?1:0);
+
+        // If no below and less than 2 side supports, it falls
+        if(!hasBelow&&sideSupport<2){
+          removeVoxel(x,y,z,true);
+        }
+      }
+    }
+  }
+}
+
+// Rewrite buildVoxels to also populate activeInstances
+function buildVoxelsWithTracking(){
+  voxGrid=new Uint8Array(TOTAL);
+  const geo=new THREE.BoxGeometry(1,1,1);
+  const mat=new THREE.MeshStandardMaterial({roughness:.9,metalness:.1});
+
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace(
+      '#include <common>',
+      `#include <common>
+       varying float vWorldY;`
+    ).replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       vec4 wPos=instanceMatrix*vec4(position,1.0);
+       vWorldY=wPos.y;`
+    );
+    shader.fragmentShader=shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
+       varying float vWorldY;`
+    ).replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+       float band=sin(vWorldY*3.14159*2.5)*.06+sin(vWorldY*7.0)*.03;
+       diffuseColor.rgb*=1.0+band;`
+    );
+  };
+
+  mesh=new THREE.InstancedMesh(geo,mat,TOTAL);
+  mesh.castShadow=true;
+  mesh.receiveShadow=true;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  dummy=new THREE.Object3D();
+  colorObj=new THREE.Color();
+
+  let count=0;
+  activeInstances.length=0;
+  for(let z=0;z<GZ;z++)for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
+    const hMod=fbm(x*.07+.5,z*.07+.5);
+    const surfaceH=Math.floor(GY*.35+hMod*GY*.4);
+    if(y<surfaceH){
+      const wp=worldPos(x,y,z);
+      dummy.position.set(wp.x,wp.y,wp.z);
+      dummy.scale.set(1,1,1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(count,dummy.matrix);
+      const base=.82+Math.random()*.08;
+      const strata=Math.sin(y*.8)*.04;
+      const c=base+strata;
+      colorObj.setRGB(c,c,c);
+      mesh.setColorAt(count,colorObj);
+      voxGrid[idx(x,y,z)]=1;
+      activeInstances[count]={x,y,z};
+      count++;
+    }
+  }
+  mesh.count=count;
+  mesh.instanceMatrix.needsUpdate=true;
+  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  scene.add(mesh);
+}
+
+// Patched removeVoxel with proper instance tracking
+function removeVoxelTracked(x,y,z,anim){
+  if(!inBounds(x,y,z))return;
+  const gi=idx(x,y,z);
+  if(!voxGrid[gi])return;
+
+  // Find instance index
+  let found=-1;
+  for(let i=0;i<mesh.count;i++){
+    const a=activeInstances[i];
+    if(a&&a.x===x&&a.y===y&&a.z===z){found=i;break;}
+  }
+  if(found<0)return;
+
+  voxGrid[gi]=0;
+  removedCount++;
+
+  if(anim&&fallList.length<MAX_FALL){
+    const wp=worldPos(x,y,z);
+    fallList.push({instIdx:found,vx:wp.x,vy:wp.y,vz:wp.z,velY:0,time:0,life:2.0});
+    activeInstances[found]=null;
+  }else{
+    dummy.position.set(0,-9999,0);
+    dummy.scale.set(.001,.001,.001);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(found,dummy.matrix);
+    activeInstances[found]=null;
+  }
+}
+
+// Override global
+removeVoxel=removeVoxelTracked;
+
+// Hover highlight
+let prevHoveredInst=-1;
+const hoverColor=new THREE.Color(0xff6b6b);
+const normalColor=new THREE.Color(0xe0e0e0);
+
+function updateHover(){
+  if(introActive)return;
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObject(mesh);
+
+  // Reset previous
+  if(prevHoveredInst>=0&&prevHoveredInst<mesh.count){
+    const c=new THREE.Color();
+    mesh.getColorAt(prevHoveredInst,c);
+    // Restore approximate original
+    const base=.85;
+    c.setRGB(base,base,base);
+    mesh.setColorAt(prevHoveredInst,c);
+    mesh.instanceColor.needsUpdate=true;
+    prevHoveredInst=-1;
+  }
+
+  if(hits.length>0){
+    const iid=hits[0].instanceId;
+    if(iid!==undefined&&iid<mesh.count&&activeInstances[iid]){
+      mesh.setColorAt(iid,hoverColor);
+      mesh.instanceColor.needsUpdate=true;
+      prevHoveredInst=iid;
+      renderer.domElement.style.cursor='pointer';
+    }
+  } else {
+    renderer.domElement.style.cursor='default';
+  }
+}
+
+// Easing
+function easeInOutCubic(t){return t<.5?4*t*t*t:(t-1)*(2*t-2)*(2*t-2)+1}
+
+// Animation loop
+let elapsedTotal=0;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  elapsedTotal+=dt;
+
+  // Intro sequence
+  if(introActive){
+    introTime+=dt;
+    const t=Math.min(introTime/INTRO_DUR,1);
+    const e=easeInOutCubic(t);
+
+    camera.position.x=e*20;
+    camera.position.y=e*15;
+    camera.position.z=e*20;
+    camera.lookAt(0,0,0);
+
+    // Fade in dust
+    dustOpacity=e*.4;
+    scene.traverse(obj=>{
+      if(obj.isPoints&&obj.userData.material){
+        obj.userData.material.opacity=dustOpacity;
+      }
+    });
+
+    if(t>=1){
+      introActive=false;
+      controls.enabled=true;
+    }
+  }else{
+    // Idle sway
+    idleTimer+=dt;
+    if(idleTimer>5){
+      idleSway=true;
+    }
+    if(idleSway){
+      const s=Math.sin(elapsedTotal*.3)*.002;
+      camera.position.x+=s;
+    }
+    controls.update();
+  }
+
+  // Falling voxels physics
+  for(let i=fallList.length-1;i>=0;i--){
+    const f=fallList[i];
+    f.time+=dt;
+    f.velY-=25*dt;// gravity
+    f.vy+=f.velY*dt;
+
+    if(f.vy<-30||f.time>f.life){
+      // Remove entirely
+      dummy.position.set(0,-9999,0);
+      dummy.scale.set(.001,.001,.001);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(f.instIdx,dummy.matrix);
+      fallList.splice(i,1);
+      continue;
+    }
+
+    dummy.position.set(f.vx,f.vy,f.vz);
+    const fade=Math.max(0,1-f.time/f.life);
+    dummy.scale.setScalar(fade);
+    dummy.rotation.x=f.time*2;
+    dummy.rotation.z=f.time*1.5;
+    dummy.updateMatrix();
+    mesh.setMatrixAt(f.instIdx,dummy.matrix);
+  }
+  if(fallList.length>0){
+    mesh.instanceMatrix.needsUpdate=true;
+  }
+
+  // Dust animation
+  const posArr=dustGeo.attributes.position.array;
+  for(let i=0;i<posArr.length/3;i++){
+    const i3=i*3;
+    posArr[i3]+=dustVelocities[i3]+Math.sin(elapsedTotal+i*.5)*.001;
+    posArr[i3+1]+=dustVelocities[i3+1];
+    posArr[i3+2]+=dustVelocities[i3+2]+Math.cos(elapsedTotal+i*.3)*.001;
+
+    // Reset if too high
+    if(posArr[i3+1]>15){
+      posArr[i3]=(Math.random()-.5)*10;
+      posArr[i3+1]=-5;
+      posArr[i3+2]=(Math.random()-.5)*10;
+    }
+  }
+  dustGeo.attributes.position.needsUpdate=true;
+
+  // Hover check (throttled)
+  if(Math.floor(elapsedTotal*10)%2===0)updateHover();
+
+  // Update HUD
+  const depthVal=(removedCount*.1).toFixed(1);
+  rdDepth.textContent=depthVal+'m';
+  rdCount.textContent=removedCount.toLocaleString();
+  const stressLevel=removedCount>50?'CRITICAL':removedCount>20?'HIGH':removedCount>5?'MODERATE':'LOW';
+  rdStress.textContent=stressLevel;
+
+  renderer.render(scene,camera);
+}
+
+// Initialize
+function start(){
+  clock=new THREE.Clock();
+  raycaster=new THREE.Raycaster();
+  mouse=new THREE.Vector2(-999,-999);
+
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x1a1a1a);
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.1;
+  document.body.prepend(renderer.domElement);
+
+  scene=new THREE.Scene();
+  scene.fog=new THREE.FogExp2(0x1a1a1a,.012);
+
+  camera=new THREE.PerspectiveCamera(55,window.innerWidth/window.innerHeight,.5,200);
+  camera.position.set(0,0,0);
+
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;
+  controls.dampingFactor=.08;
+  controls.minPolarAngle=.1;
+  controls.maxPolarAngle=Math.PI*.48;
+  controls.minDistance=10;
+  controls.maxDistance=80;
+  controls.target.set(0,0,0);
+  controls.enabled=false;
+
+  const dirLight=new THREE.DirectionalLight(0xffffff,1.8);
+  dirLight.position.set(15,40,10);
+  dirLight.castShadow=true;
+  dirLight.shadow.mapSize.set(2048,2048);
+  dirLight.shadow.camera.left=-30;
+  dirLight.shadow.camera.right=30;
+  dirLight.shadow.camera.top=30;
+  dirLight.shadow.camera.bottom=-30;
+  dirLight.shadow.camera.near=1;
+  dirLight.shadow.camera.far=80;
+  dirLight.shadow.bias=-.001;
+  scene.add(dirLight);
+
+  scene.add(new THREE.AmbientLight(0x1a1a1a,.6));
+  scene.add(new THREE.HemisphereLight(0xe0e0e0,0x1a1a1a,.3));
+
+  buildVoxelsWithTracking();
+  buildDust();
+
+  // Initial cavity removal
+  const r=4;
+  for(let z=CZ-r;z<=CZ+r;z++)for(let y=CY-r;y<=CY+r;y++)for(let x=CX-r;x<=CX+r;x++){
+    if(!inBounds(x,y,z))continue;
+    const dx=x-CX,dy=y-CY,dz=z-CZ;
+    if(dx*dx+dy*dy+dz*dz<=r*r){
+      removeVoxelTracked(x,y,z,false);
+    }
+  }
+
+  window.addEventListener('resize',onResize);
+  renderer.domElement.addEventListener('pointermove',onPointerMove);
+  renderer.domElement.addEventListener('click',onPointerDown);
+
+  animate();
+}
+
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verdigris OS — Oxidative Data Excavation</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0d1b1a;--copper:#8b5a2b;--oxide-dark:#2e4a46;--oxide-light:#7ab8a0;--data:#e6f0eb;--error:#d9534f;--chrome:#1a2b29}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--data);font-family:'IBM Plex Sans',sans-serif;-webkit-font-smoothing:antialiased}
+#app{display:flex;flex-direction:column;height:100vh;width:100vw}
+.top-bar{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--oxide-dark);background:var(--chrome);flex-shrink:0;z-index:10}
+.wordmark{font-family:'Space Mono',monospace;font-size:20px;font-weight:700;letter-spacing:2px;color:var(--data)}
+.wordmark span{color:var(--oxide-light)}
+.status-group{display:flex;gap:20px;align-items:center}
+.status-item{font-family:'Space Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--oxide-light);display:flex;align-items:center;gap:6px}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--oxide-light);animation:pulse-dot 2s ease-in-out infinite}
+.status-dot.error{background:var(--error)}
+@keyframes pulse-dot{0%,100%{opacity:.4}50%{opacity:1}}
+.hc-toggle{font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:1px;background:none;border:1px solid var(--oxide-dark);color:var(--oxide-light);padding:6px 12px;cursor:pointer;transition:all .2s}
+.hc-toggle:hover,.hc-toggle.active{border-color:var(--data);color:var(--data)}
+.main-area{flex:1;display:flex;position:relative;overflow:hidden;min-height:0}
+.canvas-wrap{flex:1;position:relative;min-width:0}
+#mainCanvas{display:block;width:100%;height:100%;cursor:crosshair}
+#entranceOverlay{position:absolute;inset:0;background:var(--copper);pointer-events:none;opacity:1;transition:opacity 5s ease-in-out}
+.detail-panel{width:0;overflow:hidden;border-left:1px solid var(--oxide-dark);background:var(--chrome);transition:width .4s cubic-bezier(.2,.8,.2,1);flex-shrink:0;display:flex;flex-direction:column}
+.detail-panel.open{width:320px}
+.panel-inner{padding:24px;min-width:320px;opacity:0;transition:opacity .3s ease .15s}
+.detail-panel.open .panel-inner{opacity:1}
+.panel-header{font-family:'IBM Plex Sans',sans-serif;font-size:14px;font-weight:500;text-transform:uppercase;letter-spacing:2px;color:var(--oxide-light);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--oxide-dark)}
+.panel-close{float:right;background:none;border:none;color:var(--oxide-light);cursor:pointer;font-size:18px;line-height:1;font-family:'Space Mono',monospace}
+.panel-close:hover{color:var(--data)}
+.metric-row{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-bottom:1px solid rgba(46,74,70,.3)}
+.metric-label{font-family:'IBM Plex Sans',sans-serif;font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--oxide-light);font-weight:300}
+.metric-value{font-family:'Space Mono',monospace;font-size:22px;font-weight:700;color:var(--data)}
+.metric-unit{font-size:12px;font-weight:400;color:var(--oxide-light);margin-left:4px}
+.node-id{font-family:'Space Mono',monospace;font-size:11px;color:var(--oxide-light);margin-top:16px;letter-spacing:1px}
+.timeline-bar{height:80px;border-top:1px solid var(--oxide-dark);background:var(--chrome);display:flex;align-items:center;padding:0 24px;gap:16px;flex-shrink:0;z-index:10}
+.tl-label{font-family:'Space Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--oxide-light);white-space:nowrap;min-width:80px}
+.tl-track{flex:1;position:relative;height:40px;display:flex;align-items:center}
+#timelineSlider{-webkit-appearance:none;appearance:none;width:100%;height:2px;background:var(--oxide-dark);outline:none;border-radius:0}
+#timelineSlider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:28px;background:var(--oxide-light);cursor:ew-resize;border:none;border-radius:1px}
+#timelineSlider::-moz-range-thumb{width:14px;height:28px;background:var(--oxide-light);cursor:ew-resize;border:none;border-radius:0}
+.tl-marks{position:absolute;top:0;left:0;right:0;height:100%;display:flex;align-items:flex-end;pointer-events:none;padding-bottom:2px}
+.tl-mark{flex:1;display:flex;flex-direction:column;align-items:center}
+.tl-mark-line{width:1px;height:6px;background:var(--oxide-dark)}
+.tl-mark-label{font-family:'Space Mono',monospace;font-size:9px;color:rgba(122,184,160,.4);margin-top:2px}
+@media(max-width:900px){.detail-panel.open{width:260px}.panel-inner{min-width:260px;padding:16px}.metric-value{font-size:18px}.top-bar{padding:0 12px}.status-group{gap:10px}.wordmark{font-size:16px}}
+@media(max-width:600px){.detail-panel{position:absolute;right:0;top:0;bottom:0;z-index:20}.detail-panel.open{width:100%}.panel-inner{min-width:100%}.status-item:not(:first-child){display:none}.timeline-bar{padding:0 12px;height:64px}.tl-label{min-width:60px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){#entranceOverlay{transition-duration:.01s!important}.status-dot{animation:none!important}.detail-panel{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top-bar">
+    <div class="wordmark">VERDIGRIS <span>OS</span></div>
+    <div class="status-group">
+      <div class="status-item"><span class="status-dot" id="statusDot"></span><span id="statusText">STREAM ACTIVE</span></div>
+      <div class="status-item" id="clockDisplay">—</div>
+    </div>
+    <button class="hc-toggle" id="hcBtn" aria-label="Toggle high contrast mode">HI-CNT</button>
+  </header>
+  <div class="main-area">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="mainCanvas"></canvas>
+      <div id="entranceOverlay"></div>
+    </div>
+    <aside class="detail-panel" id="detailPanel">
+      <div class="panel-inner" id="panelInner"></div>
+    </aside>
+  </div>
+  <div class="timeline-bar">
+    <span class="tl-label" id="tlStart">JAN 2024</span>
+    <div class="tl-track">
+      <input type="range" id="timelineSlider" min="0" max="364" value="182" step="1">
+      <div class="tl-marks" id="tlMarks"></div>
+    </div>
+    <span class="tl-label" style="text-align:right" id="tlCurrent">JUL 2024</span>
+  </div>
+</div>
+<script>
+(function(){
+"use strict";
+
+// --- SIMPLEX NOISE ---
+const F2=.5*(Math.sqrt(3)-1),G2=(3-Math.sqrt(3))/6;
+const GRAD=[[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+const perm=new Uint8Array(512),permMod8=new Uint8Array(512);
+(function(){const p=[];for(let i=0;i<256;i++)p[i]=i;for(let i=255;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}for(let i=0;i<512;i++){perm[i]=p[i&255];permMod8[i]=perm[i]%8}})();
+function noise2D(x,y){
+  const s=(x+y)*F2,i=Math.floor(x+s),j=Math.floor(y+s);
+  const t=(i+j)*G2,X0=t-(x-y),Y0=X0-F2; // not used directly but needed for skew
+  const x0=x-i+t,y0=y-j+t; // actually let me redo properly
+  // Simplex 2D
+  let n1,n2,n3;
+  const ix0=Math.floor(x+F2*(0)),iy0=Math.floor(y);
+  // Actually let me use a cleaner implementation
+  return simplexClean(x,y);
+}
+function simplexClean(xin,yin){
+  const S=F2,T=G2;
+  const s=(xin+yin)*S;
+  const h=(xin+s+ (yin+s))*0; // wrong approach, let me just do it right
+  // I'll use the standard algorithm
+  const ii=Math.floor(xin+s),jj=Math.floor(yin+s);
+  const t=(ii+jj)*T;
+  const X0=ii-t,Y0=jj-t;
+  const x0=xin-X0,y0=yin-Y0;
+  let i1,j1;
+  if(x0>y0){i1=1;j1=0}else{i1=0;j1=1}
+  const x1=x0-i1+T,y1=y0-j1+T;
+  const x2=x0-1+2*T,y2=y0-1+2*T;
+  const ii=ii&255,jj=jj&255;
+  const g0=GRAD[permMod8[ii+perm[jj]]];
+  const g1=GRAD[permMod8[ii+i1+perm[jj+j1]]];
+  const g2=GRAD[permMod8[ii+1+perm[jj+1]]];
+  let tt0=.5-x0*x0-y0*y0;if(tt0<0)n1=0;else{tt0*=tt0;n1=tt0*tt0*(g0[0]*x0+g0[1]*y0)}
+  let tt1=.5-x1*x1-y1*y1;if(tt1<0)n2=0;else{tt1*=tt1;n2=tt1*tt1*(g1[0]*x1+g1[1]*y1)}
+  let tt2=.5-x2*x2-y2*y2;if(tt2<0)n3=0;else{tt2*=tt2;n3=tt2*tt2*(g2[0]*x2+g2[1]*y2)}
+  return 70*(n1+n2+n3);
+}
+function fbm(x,y,octaves,lacunarity,gain){
+  let val=0,amp=1,freq=1,maxVal=0;
+  for(let i=0;i<octaves;i++){val+=amp*simplexClean(x*freq,y*freq);maxVal+=amp;amp*=gain;freq*=lacunarity}
+  return val/maxVal;
+}
+
+// --- STATE ---
+let W,H,dpr;
+let mouseX=-1e4,mouseY=-1e4,mouseActive=false;
+let timelineValue=182,timelinePolishing=false,timelinePolishTimer=0;
+let selectedIndex=null;
+let highContrast=false;
+let entranceDone=false;
+let frameCount=0;
+let lastTime=0;
+
+const canvas=document.getElementById('mainCanvas');
+const ctx=canvas.getContext('2d',{alpha:false});
+const wrap=document.getElementById('canvasWrap');
+const overlay=document.getElementById('entranceOverlay');
+const panel=document.getElementById('detailPanel');
+const panelInner=document.getElementById('panelInner');
+const slider=document.getElementById('timelineSlider');
+const clockEl=document.getElementById('clockDisplay');
+const hcBtn=document.getElementById('hcBtn');
+const statusDot=document.getElementById('statusDot');
+const statusText=document.getElementById('statusText');
+const tlCurrent=document.getElementById('tlCurrent');
+
+// Off-screen canvases
+let dataCv,dataCtx;
+let oxideCv,oxideCtx;
+let oxidePatternCv,oxidePatternCtx;
+
+// --- DATA NODES ---
+const nodes=[];
+const nodeNames=['PM2.5','NO₂','O₃','SO₂','CO','VOC','TEMP','RH'];
+const nodeUnits=['µg/m³','ppb','ppb','ppb','ppm','ppb','°C','%'];
+const nodeRanges=[[0,150],[0,200],[0,120],[0,100],[0,50],[0,500],[−10,50],[0,100]];
+
+function generateNodes(){
+  nodes.length=0;
+  const count=12+Math.floor(Math.random()*8);
+  for(let i=0;i<count;i++){
+    const ni=i%nodeNames.length;
+    const r=nodeRanges[ni];
+    nodes.push({
+      id:'VN-'+String(i).padStart(3,'0'),
+      name:nodeNames[ni],
+      unit:nodeUnits[ni],
+      x:0.08+Math.random()*0.84,
+      y:0.08+Math.random()*0.84,
+      range:r,
+      locked:false,
+      seed:Math.random()*1000
+    });
+  }
+}
+
+function getNodeValue(node,timeSlice){
+  const t=timeSlice/365;
+  const base=(node.range[0]+node.range[1])/2;
+  const amp=(node.range[1]-node.range[0])/2;
+  const v=base+amp*(simplexClean(node.seed+t*5,t*.3)*.5+.5)*.7+amp*simplexClean(t*10+node.seed,node.seed*.1)*.3;
+  return Math.max(node.range[0],Math.min(node.range[1],v));
+}
+
+function getHistoricalValues(node){
+  const vals=[];
+  for(let t=0;t<365;t+=5){vals.push({t,v:getNodeValue(node,t)})}
+  return vals;
+}
+
+// --- OXIDE BLOOMS ---
+const blooms=[];
+const MAX_BLOOMS=500;
+
+function initBlooms(){
+  blooms.length=0;
+  for(let i=0;i<MAX_BLOOMS;i++){
+    blooms.push(createBloom());
+  }
+}
+
+function createBloom(){
+  return{
+    x:Math.random(),
+    y:Math.random(),
+    radius:5+Math.random()*40,
+    maxRadius:20+Math.random()*60,
+    growthRate:.1+Math.random()*.4,
+    opacity:.3+Math.random()*.6,
+    phase:Math.random()*Math.PI*2,
+    growDir:(Math.random()-.5)*.02,
+    driftX:(Math.random()-.5)*.0003,
+    driftY:(Math.random()-.5)*.0003
+  };
+}
+
+// --- POLISH MASK ---
+// We store polish values in a grid
+let polishGrid,polishW,polishH;
+const GRID_RES=4; // pixels per cell
+
+function initPolishGrid(){
+  polishW=Math.ceil(W/GRID_RES)+1;
+  polishH=Math.ceil(H/GRID_RES)+1;
+  polishGrid=new Float32Array(polishW*polishH);
+}
+
+// --- RESIZE ---
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const rect=wrap.getBoundingClientRect();
+  W=rect.width;H=rect.height;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  dataCv=document.createElement('canvas');dataCv.width=W*dpr;dataCv.height=H*dpr;
+  dataCtx=dataCv.getContext('2d');dataCtx.setTransform(dpr,0,0,dpr,0,0);
+
+  oxideCv=document.createElement('canvas');oxideCv.width=W*dpr;oxideCv.height=H*dpr;
+  oxideCtx=oxideCv.getContext('2d');oxideCtx.setTransform(dpr,0,0,dpr,0,0);
+
+  oxidePatternCv=document.createElement('canvas');oxidePatternCv.width=W*dpr;oxidePatternCv.height=H*dpr;
+  oxidePatternCtx=oxidePatternCv.getContext('2d');oxidePatternCtx.setTransform(dpr,0,0,dpr,0,0);
+
+  initPolishGrid();
+}
+
+// --- DRAW DATA LAYER ---
+function drawDataLayer(timeSlice){
+  const c=dataCtx;
+  c.clearRect(0,0,W,H);
+  c.fillStyle='#0d1b1a';
+  c.fillRect(0,0,W,H);
+
+  // Grid lines
+  c.strokeStyle='rgba(46,74,70,0.25)';
+  c.lineWidth=.5;
+  for(let gx=0;gx<W;gx+=60){c.beginPath();c.moveTo(gx,0);c.lineTo(gx,H);c.stroke()}
+  for(let gy=0;gy<H;gy+=60){c.beginPath();c.moveTo(0,gy);c.lineTo(W,gy);c.stroke()}
+
+  // Draw sparklines and nodes
+  nodes.forEach((node,idx)=>{
+    const px=node.x*W,py=node.y*H;
+    const hist=getHistoricalValues(node);
+
+    // Sparkline around each node
+    c.save();
+    c.strokeStyle='rgba(230,240,235,0.35)';
+    c.lineWidth=1;
+    c.beginPath();
+    const sw=80,sh=30;
+    const sx=px-sw/2,sy=py+12;
+    for(let i=0;i<hist.length;i++){
+      const hx=sx+(i/(hist.length-1))*sw;
+      const norm=(hist[i].v-node.range[0])/(node.range[1]-node.range[0]);
+      const hy=sy+sh-norm*sh;
+      if(i===0)c.moveTo(hx,hy);else c.lineTo(hx,hy);
+    }
+    c.stroke();
+
+    // Current value indicator on sparkline
+    const ci=Math.round((timeSlice/365)*(hist.length-1));
+    if(ci>=0&&ci<hist.length){
+      const cnorm=(hist[ci].v-node.range[0])/(node.range[1]-node.range[0]);
+      const chx=sx+(ci/(hist.length-1))*sw;
+      const chy=sy+sh-cnorm*sh;
+      c.fillStyle='#e6f0eb';
+      c.beginPath();c.arc(chx,chy,2.5,0,Math.PI*2);c.fill();
+    }
+    c.restore();
+
+    // Node dot
+    const isSelected=selectedIndex===idx;
+    const isLocked=node.locked;
+    c.save();
+    c.fillStyle=isSelected?'#7ab8a0':'#e6f0eb';
+    c.beginPath();c.arc(px,py,isSelected?6:4,0,Math.PI*2);c.fill();
+    if(isSelected||isLocked){
+      c.strokeStyle='rgba(122,184,160,0.5)';
+      c.lineWidth=1;
+      c.beginPath();c.arc(px,py,12,0,Math.PI*2);c.stroke();
+    }
+    // Label
+    c.font='10px "Space Mono",monospace';
+    c.fillStyle='rgba(230,240,235,0.7)';
+    c.textAlign='center';
+    c.fillText(node.name,px,py-10);
+    c.restore();
+  });
+
+  // Connection lines between nearby nodes
+  c.save();
+  c.strokeStyle='rgba(230,240,235,0.08)';
+  c.lineWidth=.5;
+  for(let i=0;i<nodes.length;i++){
+    for(let j=i+1;j<nodes.length;j++){
+      const dx=(nodes[i].x-nodes[j].x)*W,dy=(nodes[i].y-nodes[j].y)*H;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<150){
+        c.globalAlpha=1-dist/150;
+        c.beginPath();c.moveTo(nodes[i].x*W,nodes[i].y*H);c.lineTo(nodes[j].x*W,nodes[j].y*H);c.stroke();
+      }
+    }
+  }
+  c.globalAlpha=1;
+  c.restore();
+}
+
+// --- DRAW OXIDE PATTERN (offscreen, updated less frequently) ---
+let patternDirty=true;
+let patternTimer=0;
+
+function drawOxidePattern(dt){
+  patternTimer+=dt;
+  if(patternTimer<0.1&&!patternDirty)return;
+  patternTimer=0;
+  patternDirty=false;
+
+  const c=oxidePatternCtx;
+  c.clearRect(0,0,W,H);
+
+  // Base dark copper
+  c.fillStyle='#0d1b1a';
+  c.fillRect(0,0,W,H);
+
+  // Bloom patches
+  const time=performance.now()*.001;
+  blooms.forEach(b=>{
+    b.radius=Math.min(b.maxRadius,b.radius+b.growthRate*dt);
+    b.x+=b.driftX;b.y+=b.driftY;
+    if(b.x<-0.1)b.x=1.1;if(b.x>1.1)b.x=-0.1;
+    if(b.y<-0.1)b.y=1.1;if(b.y>1.1)b.y=-0.1;
+
+    const bx=b.x*W,by=b.y*H;
+    const wobble=Math.sin(time*0.5+b.phase)*3;
+    const r=b.radius+wobble;
+
+    const grad=c.createRadialGradient(bx,by,0,bx,by,r);
+    const greenMix=Math.min(1,b.opacity);
+    grad.addColorStop(0,`rgba(122,184,160,${greenMix*0.7})`);
+    grad.addColorStop(0.4,`rgba(46,74,70,${greenMix*0.5})`);
+    grad.addColorStop(1,'rgba(13,27,26,0)');
+    c.fillStyle=grad;
+    c.fillRect(bx-r,by-r,r*2,r*2);
+  });
+
+  // Noise texture overlay
+  // Skip expensive per-pixel noise for performance; use cached noise
+}
+
+// Pre-render noise texture
+let noiseTexture=null;
+function generateNoiseTexture(){
+  const nc=document.createElement('canvas');
+  const nw=Math.ceil(W/4),nh=Math.ceil(H/4);
+  nc.width=nw;nc.height=nh;
+  const nctx=nc.getContext('2d');
+  const imgData=nctx.createImageData(nw,nh);
+  const d=imgData.data;
+  for(let y=0;y<nh;y++){
+    for(let x=0;x<nw;x++){
+      const i=(y*nw+x)*4;
+      const n=fbm(x*0.02,y*0.02,4,2,0.5);
+      const v=Math.floor((n*.5+.5)*30);
+      d[i]=v;d[i+1]=v+5;d[i+2]=v+3;d[i+3]=40;
+    }
+  }
+  nctx.putImageData(imgData,0,0);
+  noiseTexture=nc;
+}
+
+// --- COMPOSITE & RENDER ---
+function render(timestamp){
+  const dt=lastTime?Math.min((timestamp-lastTime)/1000,0.05):0.016;
+  lastTime=timestamp;
+  frameCount++;
+
+  // Update polish grid
+  updatePolishGrid(dt);
+
+  // Redraw oxide pattern periodically
+  if(frameCount%6===0||patternDirty){
+    drawOxidePattern(dt);
+  }
+
+  // Composite: data layer
+  ctx.drawImage(dataCv,0,0,W,H);
+
+  // Apply oxide with polish mask
+  applyOxideMask();
+
+  // Error crack
+  if(frameCount%200>180&&frameCount%200<195){
+    drawErrorCrack();
+  }
+
+  // High contrast override
+  if(highContrast){
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,W,H);
+    ctx.drawImage(dataCv,0,0,W,H);
+  }
+
+  requestAnimationFrame(render);
+}
+
+function updatePolishGrid(dt){
+  const decayRate=0.4; // re-oxidation speed (higher = faster re-grow)
+  const brushRadius=80;
+
+  // Cursor polish
+  if(mouseActive&&mouseX>0&&mouseY>0){
+    const cx=Math.floor(mouseX/GRID_RES);
+    const cy=Math.floor(mouseY/GRID_RES);
+    const cr=Math.ceil(brushRadius/GRID_RES);
+    for(let dy=-cr;dy<=cr;dy++){
+      for(let dx=-cr;dx<=cr;dx++){
+        const gx=cx+dx,gy=cy+dy;
+        if(gx<0||gx>=polishW||gy<0||gy>=polishH)continue;
+        const dist=Math.sqrt(dx*dx+dy*dy)/cr;
+        if(dist<1){
+          const idx=gy*polishW+gx;
+          const power=1-dist;
+          polishGrid[idx]=Math.min(1,polishGrid[idx]+power*dt*8);
+        }
+      }
+    }
+  }
+
+  // Timeline polish (full width clear)
+  if(timelinePolishing){
+    for(let gx=0;gx<polishW;gx++){
+      for(let gy=0;gy<polishH;gy++){
+        polishGrid[gy*polishW+gx]=Math.min(1,polishGrid[gy*polishW+gx]+dt*6);
+      }
+    }
+  }
+
+  // Locked nodes stay polished
+  nodes.forEach((node,idx)=>{
+    if(node.locked||selectedIndex===idx){
+      const cx=Math.floor(node.x*W/GRID_RES);
+      const cy=Math.floor(node.y*H/GRID_RES);
+      const cr=Math.ceil(60/GRID_RES);
+      for(let dy=-cr;dy<=cr;dy++){
+        for(let dx=-cr;dx<=cr;dx++){
+          const gx=cx+dx,gy=cy+dy;
+          if(gx<0||gx>=polishW||gy<0||gy>=polishH)continue;
+          const dist=Math.sqrt(dx*dx+dy*dy)/cr;
+          if(dist<1){
+            polishGrid[gy*polishW+gx]=1;
+          }
+        }
+      }
+    }
+  });
+
+  // Decay all cells
+  for(let i=0;i<polishGrid.length;i++){
+    if(!timelinePolishing){
+      polishGrid[i]=Math.max(0,polishGrid[i]-decayRate*dt);
+    }
+  }
+}
+
+function applyOxideMask(){
+  // Draw oxide pattern to main canvas, then punch holes where polished
+  // Method: draw oxide, then use destination-in with polish mask, then composite
+
+  // Create a temporary composite
+  const tmpCv=document.createElement('canvas');
+  tmpCv.width=W*dpr;tmpCv.height=H*dpr;
+  const tc=tmpCv.getContext('2d');
+  tc.setTransform(dpr,0,0,dpr,0,0);
+
+  // Draw oxide pattern
+  tc.drawImage(oxidePatternCv,0,0,W,H);
+
+  // Noise texture
+  if(noiseTexture){
+    tc.globalCompositeOperation='overlay';
+    tc.drawImage(noiseTexture,0,0,W,H);
+    tc.globalCompositeOperation='source-over';
+  }
+
+  // Punch holes using polish grid
+  tc.globalCompositeOperation='destination-out';
+  for(let gy=0;gy<polishH;gy++){
+    for(let gx=0;gx<polishW;gx++){
+      const val=polishGrid[gy*polishW+gx];
+      if(val>0.01){
+        tc.fillStyle=`rgba(0,0,0,${val})`;
+        tc.fillRect(gx*GRID_RES,gy*GRID_RES,GRID_RES,GRID_RES);
+      }
+    }
+  }
+  tc.globalCompositeOperation='source-over';
+
+  // Composite oxide onto main canvas
+  ctx.drawImage(tmpCv,0,0,W,H);
+}
+
+// Optimize: avoid creating temp canvas every frame
+let compCv=null,compCtx=null;
+function applyOxideMaskOptimized(){
+  if(!compCv||compCv.width!==W*dpr||compCv.height!==H*dpr){
+    compCv=document.createElement('canvas');
+    compCv.width=W*dpr;compCv.height=H*dpr;
+    compCtx=compCv.getContext('2d');
+  }
+  const tc=compCtx;
+  tc.setTransform(dpr,0,0,dpr,0,0);
+  tc.clearRect(0,0,W,H);
+
+  // Draw oxide
+  tc.drawImage(oxidePatternCv,0,0,W,H);
+
+  // Noise
+  if(noiseTexture){
+    tc.globalCompositeOperation='overlay';
+    tc.drawImage(noiseTexture,0,0,W,H);
+    tc.globalCompositeOperation='source-over';
+  }
+
+  // Polish holes
+  tc.globalCompositeOperation='destination-out';
+  const batchSize=GRID_RES;
+  for(let gy=0;gy<polishH;gy+=1){
+    let runStart=-1;
+    for(let gx=0;gx<=polishW;gx++){
+      const val=gx<polishW?polishGrid[gy*polishW+gx]:0;
+      if(val>0.02){
+        if(runStart<0)runStart=gx;
+      }else{
+        if(runStart>=0){
+          const avgVal=getAvgPolish(gy,runStart,gx);
+          tc.fillStyle=`rgba(0,0,0,${avgVal})`;
+          tc.fillRect(runStart*GRID_RES,gy*GRID_RES,(gx-runStart)*GRID_RES,GRID_RES);
+          runStart=-1;
+        }
+      }
+    }
+  }
+  tc.globalCompositeOperation='source-over';
+
+  ctx.drawImage(compCv,0,0,W,H);
+}
+
+function getAvgPolish(gy,x0,x1){
+  let sum=0,count=0;
+  for(let gx=x0;gx<x1&&gx<polishW;gx++){sum+=polishGrid[gy*polishW+gx];count++}
+  return count?sum/count:0;
+}
+
+function drawErrorCrack(){
+  ctx.save();
+  ctx.strokeStyle='#d9534f';
+  ctx.lineWidth=2;
+  ctx.shadowColor='#d9534f';
+  ctx.shadowBlur=8;
+  ctx.beginPath();
+  let cx=W*0.3,cy=H*0.2;
+  ctx.moveTo(cx,cy);
+  for(let i=0;i<8;i++){
+    cx+=Math.random()*60-20;
+    cy+=30+Math.random()*40;
+    ctx.lineTo(cx,cy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// --- ENTRANCE ANIMATION ---
+function startEntrance(){
+  setTimeout(()=>{
+    overlay.style.opacity='0';
+    setTimeout(()=>{
+      overlay.style.display='none';
+      entranceDone=true;
+    },5200);
+  },100);
+}
+
+// --- DETAIL PANEL ---
+function openDetail(idx){
+  const node=nodes[idx];
+  const val=getNodeValue(node,timelineValue);
+  panel.classList.add('open');
+  panelInner.innerHTML=`
+    <div class="panel-header">
+      <button class="panel-close" onclick="closeDetail()" aria-label="Close panel">×</button>
+      Sensor Detail
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Parameter</span>
+      <span class="metric-value" style="font-size:16px">${node.name}</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Current</span>
+      <span class="metric-value">${val.toFixed(1)}<span class="metric-unit">${node.unit}</span></span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Range Min</span>
+      <span class="metric-value" style="font-size:16px">${node.range[0]}<span class="metric-unit">${node.unit}</span></span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Range Max</span>
+      <span class="metric-value" style="font-size:16px">${node.range[1]}<span class="metric-unit">${node.unit}</span></span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Time Slice</span>
+      <span class="metric-value" style="font-size:16px">Day ${timelineValue}</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Status</span>
+      <span class="metric-value" style="font-size:14px;color:${val>(node.range[0]+node.range[1]*0.7)?'#d9534f':'#7ab8a0'}">${val>(node.range[0]+node.range[1]*0.7)?'ELEVATED':'NORMAL'}</span>
+    </div>
+    <div class="node-id">NODE ${node.id} · LOCKED</div>
+  `;
+  node.locked=true;
+  selectedIndex=idx;
+  patternDirty=true;
+}
+
+window.closeDetail=function(){
+  panel.classList.remove('open');
+  if(selectedIndex!==null){
+    // Keep locked state as requested
+  }
+  selectedIndex=null;
+};
+
+// --- TIMELINE ---
+const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+function updateTimelineLabel(){
+  const day=parseInt(slider.value);
+  const m=Math.floor(day/30)%12;
+  const d=day%30+1;
+  tlCurrent.textContent=`${months[m]} ${d}`;
+}
+
+function buildTimelineMarks(){
+  const marks=document.getElementById('tlMarks');
+  marks.innerHTML='';
+  for(let i=0;i<12;i++){
+    const el=document.createElement('div');
+    el.className='tl-mark';
+    el.innerHTML=`<div class="tl-mark-line"></div><div class="tl-mark-label">${months[i]}</div>`;
+    marks.appendChild(el);
+  }
+}
+
+// --- CLOCK ---
+function updateClock(){
+  const now=new Date();
+  clockEl.textContent=now.toISOString().slice(0,19).replace('T',' ');
+}
+
+// --- EVENTS ---
+canvas.addEventListener('mousemove',e=>{
+  const r=canvas.getBoundingClientRect();
+  mouseX=e.clientX-r.left;
+  mouseY=e.clientY-r.top;
+  mouseActive=true;
+});
+canvas.addEventListener('mouseleave',()=>{mouseActive=false;mouseX=-1e4;mouseY=-1e4});
+
+canvas.addEventListener('click',e=>{
+  const r=canvas.getBoundingClientRect();
+  const cx=e.clientX-r.left,cy=e.clientY-r.top;
+  let closest=-1,closestDist=Infinity;
+  nodes.forEach((node,idx)=>{
+    const nx=node.x*W,ny=node.y*H;
+    const d=Math.sqrt((cx-nx)**2+(cy-ny)**2);
+    if(d<closestDist&&d<25){closestDist=d;closest=idx}
+  });
+  if(closest>=0){
+    // Check if polished enough
+    const gx=Math.floor(nodes[closest].x*W/GRID_RES);
+    const gy=Math.floor(nodes[closest].y*H/GRID_RES);
+    const pv=polishGrid[gy*polishW+gx]||0;
+    if(pv>0.3){
+      openDetail(closest);
+    }
+  }
+});
+
+slider.addEventListener('input',()=>{
+  timelineValue=parseInt(slider.value);
+  timelinePolishing=true;
+  clearTimeout(timelinePolishTimer);
+  timelinePolishTimer=setTimeout(()=>{timelinePolishing=false},600);
+  updateTimelineLabel();
+  drawDataLayer(timelineValue);
+  patternDirty=true;
+});
+
+// Touch support
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  const touch=e.touches[0];
+  const r=canvas.getBoundingClientRect();
+  mouseX=touch.clientX-r.left;
+  mouseY=touch.clientY-r.top;
+  mouseActive=true;
+},{passive:false});
+canvas.addEventListener('touchend',()=>{mouseActive=false;mouseX=-1e4;mouseY=-1e4});
+
+hcBtn.addEventListener('click',()=>{
+  highContrast=!highContrast;
+  hcBtn.classList.toggle('active',highContrast);
+});
+
+window.addEventListener('resize',()=>{
+  resize();
+  generateNoiseTexture();
+  drawDataLayer(timelineValue);
+  patternDirty=true;
+});
+
+// --- INIT ---
+function init(){
+  resize();
+  generateNodes();
+  initBlooms();
+  buildTimelineMarks();
+  updateTimelineLabel();
+  updateClock();
+  setInterval(updateClock,1000);
+  drawDataLayer(timelineValue);
+  drawOxidePattern(1);
+  startEntrance();
+  requestAnimationFrame(render);
+}
+
+init();
+})();
+</script>
+</body>
+</html>

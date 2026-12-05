@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIXEL PULSE — Retro-Futuristic Arcade Kit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --void: #000000;
+  --magenta: #FF00FF;
+  --cyan: #00FFFF;
+  --green: #00FF00;
+  --grey: #333333;
+  --white: #FFFFFF;
+  --font-display: 'Press Start 2P', monospace;
+  --font-body: 'VT323', monospace;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--void);
+  color: var(--white);
+  font-family: var(--font-body);
+  font-size: 16px;
+}
+
+img, canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+button {
+  font-family: var(--font-display);
+  cursor: pointer;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--white);
+}
+button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   CRT POWER-ON OVERLAY
+   ============================================================ */
+#crt-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--white);
+  pointer-events: none;
+}
+#crt-overlay.power-on {
+  animation: crtPowerOn 1.5s ease-out forwards;
+}
+@keyframes crtPowerOn {
+  0%   { background: #fff; opacity: 1; clip-path: inset(0 0 0 0); }
+  30%  { background: #fff; opacity: 1; clip-path: inset(48% 0 48% 0); }
+  60%  { background: #fff; opacity: 0.9; clip-path: inset(0 0 0 0); }
+  80%  { background: rgba(0,0,0,0.8); opacity: 0.5; clip-path: inset(0 0 0 0); }
+  100% { background: transparent; opacity: 0; clip-path: inset(0 0 0 0); }
+}
+
+/* ============================================================
+   CABINET FRAME
+   ============================================================ */
+#cabinet {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-columns: 160px 1fr;
+  grid-template-areas:
+    "header header"
+    "sidebar stage"
+    "filmstrip filmstrip"
+    "footer footer";
+  width: 100vw; height: 100vh;
+  border: 2px solid var(--grey);
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.8), 0 0 30px rgba(255,0,255,0.1);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Scanline overlay on entire cabinet */
+#cabinet::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0,0,0,0.15) 0px,
+    rgba(0,0,0,0.15) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+#cabinet.scanlines-visible::after {
+  opacity: 1;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+#header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 2px solid var(--cyan);
+  background: linear-gradient(180deg, rgba(0,255,255,0.05) 0%, transparent 100%);
+  min-height: 56px;
+  z-index: 10;
+}
+#logo {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--magenta);
+  text-shadow: 0 0 10px var(--magenta), 0 0 20px rgba(255,0,255,0.5);
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+#header-buttons {
+  display: flex; gap: 8px; align-items: center;
+}
+.dl-btn {
+  font-family: var(--font-display);
+  font-size: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+  background: rgba(0,255,255,0.05);
+  transition: all 0.2s;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dl-btn:hover {
+  background: rgba(0,255,255,0.15);
+  box-shadow: 0 0 12px rgba(0,255,255,0.4);
+}
+#glitch-btn {
+  border-color: var(--magenta);
+  color: var(--magenta);
+  background: rgba(255,0,255,0.05);
+}
+#glitch-btn:hover {
+  background: rgba(255,0,255,0.15);
+  box-shadow: 0 0 12px rgba(255,0,255,0.4);
+}
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+#sidebar {
+  grid-area: sidebar;
+  border-right: 1px solid var(--grey);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 10;
+  overflow-y: auto;
+}
+.cat-btn {
+  font-family: var(--font-display);
+  font-size: 10px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--grey);
+  border-left: 3px solid transparent;
+  transition: all 0.2s;
+  width: 100%;
+}
+.cat-btn:hover {
+  color: var(--white);
+  border-left-color: var(--cyan);
+  background: rgba(0,255,255,0.05);
+}
+.cat-btn.active {
+  color: var(--cyan);
+  border-left-color: var(--cyan);
+  background: rgba(0,255,255,0.08);
+  text-shadow: 0 0 6px var(--cyan);
+}
+.cat-count {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--grey);
+  margin-left: 4px;
+}
+
+/* Mobile dropdown */
+#mobile-cat-select {
+  display: none;
+  width: 100%;
+  padding: 10px 16px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  background: var(--void);
+  color: var(--cyan);
+  border: 1px solid var(--grey);
+  border-bottom: 1px solid var(--cyan);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* ============================================================
+   MAIN STAGE
+   ============================================================ */
+#stage {
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  /* Faint grid */
+  background-image:
+    linear-gradient(rgba(0,255,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,255,0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+#preview-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#main-canvas {
+  max-width: 256px;
+  max-height: 256px;
+  width: 100%;
+  height: 100%;
+  filter: contrast(1.2) brightness(1.1);
+  transition: transform 0.05s;
+}
+/* CRT curvature container */
+#crt-frame {
+  position: relative;
+  padding: 16px;
+  border-radius: 12px;
+  border: 2px solid var(--grey);
+  box-shadow:
+    inset 0 0 40px rgba(0,0,0,0.9),
+    0 0 20px rgba(0,255,255,0.1),
+    0 0 40px rgba(255,0,255,0.05);
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0.95) 0%, #000 100%);
+}
+#crt-frame::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.6) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+/* Vignette corners */
+#crt-vignette {
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: inset 0 0 80px rgba(0,0,0,0.7);
+}
+
+#asset-label {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--cyan);
+  text-shadow: 0 0 6px var(--cyan);
+  margin-top: 12px;
+  text-align: center;
+  letter-spacing: 1px;
+}
+#asset-category-label {
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--grey);
+  margin-top: 4px;
+  text-align: center;
+}
+
+/* Glitch transition overlay */
+#glitch-overlay {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+}
+
+/* ============================================================
+   FILMSTRIP
+   ============================================================ */
+#filmstrip {
+  grid-area: filmstrip;
+  border-top: 1px solid var(--grey);
+  padding: 12px 16px;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: rgba(0,0,0,0.6);
+  z-index: 10;
+  scroll-behavior: smooth;
+}
+#filmstrip::-webkit-scrollbar {
+  height: 6px;
+}
+#filmstrip::-webkit-scrollbar-track {
+  background: var(--void);
+}
+#filmstrip::-webkit-scrollbar-thumb {
+  background: var(--grey);
+  border-radius: 3px;
+}
+#filmstrip::-webkit-scrollbar-thumb:hover {
+  background: var(--cyan);
+}
+
+.thumb {
+  flex-shrink: 0;
+  width: 64px; height: 64px;
+  border: 2px solid var(--grey);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+  position: relative;
+  background: var(--void);
+}
+.thumb:hover {
+  transform: scale(1.1);
+  box-shadow: 0 0 12px rgba(0,255,255,0.5);
+  border-color: var(--cyan);
+}
+.thumb.active {
+  border-color: var(--cyan);
+  box-shadow: 0 0 16px rgba(0,255,255,0.6);
+}
+.thumb canvas {
+  width: 100%; height: 100%;
+  display: block;
+}
+.thumb-label {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--grey);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.thumb.active .thumb-label {
+  color: var(--cyan);
+}
+
+/* Spacer for labels below filmstrip */
+#filmstrip-wrapper {
+  grid-area: filmstrip;
+  padding-bottom: 24px;
+}
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+#footer {
+  grid-area: footer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  background: rgba(51,51,51,0.3);
+  border-top: 1px solid var(--grey);
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--white);
+  z-index: 10;
+  min-height: 28px;
+}
+#status-text {
+  display: flex; align-items: center; gap: 8px;
+}
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  display: inline-block;
+}
+#cursor-blink {
+  display: inline-block;
+  width: 10px; height: 16px;
+  background: var(--white);
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+#fps-counter {
+  color: var(--grey);
+  font-size: 14px;
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width: 768px) {
+  #cabinet {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "header"
+      "stage"
+      "filmstrip"
+      "footer";
+  }
+  #sidebar { display: none; }
+  #mobile-cat-select { display: block; }
+  #header-mobile-row {
+    display: flex !important;
+    grid-area: header;
+    flex-direction: column;
+  }
+  #logo { font-size: 14px; }
+  .dl-btn { font-size: 8px; padding: 6px 10px; }
+  #main-canvas { max-width: 200px; max-height: 200px; }
+  #asset-label { font-size: 10px; }
+  .thumb { width: 56px; height: 56px; }
+}
+
+@media (min-width: 769px) {
+  #mobile-cat-select { display: none; }
+}
+
+/* ============================================================
+   REDUCED MOTION
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  #crt-overlay.power-on { animation: none; display: none; }
+  #cabinet::after { opacity: 1 !important; }
+  .thumb { transition: none; }
+  .thumb:hover { transform: none; }
+  #cursor-blink { animation: none; opacity: 1; }
+}
+
+/* Utility */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- CRT Power-On Overlay -->
+<div id="crt-overlay"></div>
+
+<!-- Cabinet Frame -->
+<div id="cabinet">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="logo">PIXEL PULSE</div>
+    <div id="header-buttons">
+      <button class="dl-btn" id="btn-glitch" aria-label="Trigger glitch effect on current asset">⚡ GLITCH</button>
+      <button class="dl-btn" id="btn-png" aria-label="Download PNG sprite sheet atlas">↓ PNG</button>
+      <button class="dl-btn" id="btn-svg" aria-label="Download SVG sprite sheet">↓ SVG</button>
+    </div>
+  </div>
+
+  <!-- Mobile category selector -->
+  <select id="mobile-cat-select" aria-label="Select asset category">
+    <option value="all">ALL ASSETS</option>
+    <option value="player">PLAYER</option>
+    <option value="environment">ENVIRONMENT</option>
+    <option value="ui">UI</option>
+    <option value="vfx">VFX</option>
+  </select>
+
+  <!-- Sidebar -->
+  <nav id="sidebar" role="navigation" aria-label="Asset categories">
+    <button class="cat-btn active" data-cat="all" aria-label="Show all assets">ALL<span class="cat-count">(16)</span></button>
+    <button class="cat-btn" data-cat="player" aria-label="Show player assets">PLAYER<span class="cat-count">(4)</span></button>
+    <button class="cat-btn" data-cat="environment" aria-label="Show environment assets">ENVIRON<span class="cat-count">(4)</span></button>
+    <button class="cat-btn" data-cat="ui" aria-label="Show UI assets">UI<span class="cat-count">(4)</span></button>
+    <button class="cat-btn" data-cat="vfx" aria-label="Show VFX assets">VFX<span class="cat-count">(4)</span></button>
+  </nav>
+
+  <!-- Main Stage -->
+  <div id="stage">
+    <div id="crt-frame">
+      <canvas id="main-canvas" width="64" height="64" aria-label="Asset preview display"></canvas>
+      <div id="crt-vignette"></div>
+      <canvas id="glitch-overlay" width="64" height="64"></canvas>
+    </div>
+    <div id="asset-label">PLAYER IDLE</div>
+    <div id="asset-category-label">Category: Player</div>
+  </div>
+
+  <!-- Filmstrip -->
+  <div id="filmstrip" role="listbox" aria-label="Asset thumbnails filmstrip"></div>
+
+  <!-- Footer -->
+  <div id="footer">
+    <div id="status-text">
+      <span class="status-dot"></span>
+      <span>SYSTEM ONLINE</span>
+      <span id="cursor-blink"></span>
+    </div>
+    <div id="fps-counter">60 FPS | 16 ASSETS</div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   PIXEL PULSE — Asset Studio Engine
+   All 16 assets procedurally generated via Canvas API
+   ============================================================ */
+
+// ── STATE ────────────────────────────────────────────────
+const state = {
+  currentAsset: 0,
+  currentCategory: 'all',
+  glitchActive: false,
+  glitchTimer: 0,
+  animFrame: 0,
+  chromaticOffset: 0,
+  reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+};
+
+// ── PALETTE ──────────────────────────────────────────────
+const PAL = {
+  void: '#000000',
+  magenta: '#FF00FF',
+  cyan: '#00FFFF',
+  green: '#00FF00',
+  grey: '#333333',
+  white: '#FFFFFF',
+  darkMagenta: '#990066',
+  darkCyan: '#006666',
+  midGrey: '#666666',
+  lightGrey: '#999999'
+};
+
+// ── ASSET DEFINITIONS ────────────────────────────────────
+const assets = [
+  // PLAYER (0-3)
+  { id: 'player_idle', name: 'IDLE', cat: 'player', draw: drawPlayerIdle },
+  { id: 'player_run', name: 'RUN', cat: 'player', draw: drawPlayerRun },
+  { id: 'player_jump', name: 'JUMP', cat: 'player', draw: drawPlayerJump },
+  { id: 'player_glitch', name: 'GLITCH', cat: 'player', draw: drawPlayerGlitch },
+  // ENVIRONMENT (4-7)
+  { id: 'env_grid', name: 'NEON GRID', cat: 'environment', draw: drawNeonGrid },
+  { id: 'env_spike', name: 'HAZARD SPIKE', cat: 'environment', draw: drawHazardSpike },
+  { id: 'env_portal', name: 'PORTAL', cat: 'environment', draw: drawPortalFrame },
+  { id: 'env_data', name: 'DATA BLOCK', cat: 'environment', draw: drawDataBlock },
+  // UI (8-11)
+  { id: 'ui_health', name: 'HEALTH BAR', cat: 'ui', draw: drawHealthBar },
+  { id: 'ui_score', name: 'SCORE CTR', cat: 'ui', draw: drawScoreCounter },
+  { id: 'ui_pause', name: 'PAUSE', cat: 'ui', draw: drawPauseIcon },
+  { id: 'ui_gameover', name: 'GAME OVER', cat: 'ui', draw: drawGameOverPlate },
+  // VFX (12-15)
+  { id: 'vfx_scanline', name: 'SCANLINE', cat: 'vfx', draw: drawScanlineOverlay },
+  { id: 'vfx_chroma', name: 'CHRMA AB', cat: 'vfx', draw: drawChromaticAberration },
+  { id: 'vfx_tear', name: 'GLITCH TEAR', cat: 'vfx', draw: drawGlitchTear },
+  { id: 'vfx_burst', name: 'POWER BURST', cat: 'vfx', draw: drawPowerUpBurst }
+];
+
+// Off-screen canvases for each asset (cached)
+const assetCanvases = [];
+
+// ── DRAWING HELPERS ──────────────────────────────────────
+function px(ctx, x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w || 1, h || 1);
+}
+
+function clearCanvas(ctx, size) {
+  ctx.clearRect(0, 0, size, size);
+}
+
+// Draw a pixel-art character shape from a compact bitmap
+function drawBitmap(ctx, bitmap, baseX, baseY, scale, palette) {
+  for (let row = 0; row < bitmap.length; row++) {
+    for (let col = 0; col < bitmap[row].length; col++) {
+      const c = bitmap[row][col];
+      if (c !== 0 && palette[c]) {
+        px(ctx, baseX + col * scale, baseY + row * scale, scale, scale, palette[c]);
+      }
+    }
+  }
+}
+
+// ── PLAYER SPRITES ───────────────────────────────────────
+// Compact 16x16 bitmaps scaled to 64x64 (scale=4)
+// Palette map: 1=magenta, 2=cyan, 3=white, 4=darkMagenta, 5=darkCyan, 6=grey
+
+const PLAYER_IDLE_BMP = [
+  [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,3,3,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,0,3,1,1,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,3,3,3,3,3,3,0,0,0,0],
+  [0,0,0,0,3,1,1,3,3,1,1,1,3,0,0,0],
+  [0,0,0,0,3,1,1,3,3,1,1,1,3,0,0,0],
+  [0,0,0,0,0,3,3,3,3,3,3,3,0,0,0,0],
+  [0,0,0,0,0,0,3,1,1,3,0,0,0,0,0,0],
+  [0,0,0,0,0,0,3,1,1,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,0,0,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,0,0,1,3,0,0,0,0,0],
+  [0,0,0,0,3,3,3,0,0,3,3,3,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+];
+
+const PLAYER_RUN_BMP = [
+  [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,3,3,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,0,3,1,1,3,0,0,0,0,0,0],
+  [0,0,0,3,3,3,3,3,3,3,3,0,0,0,0,0],
+  [0,0,3,1,1,3,3,3,1,1,1,3,0,0,0,0],
+  [0,0,0,3,1,1,3,3,1,1,3,0,0,0,0,0],
+  [0,0,0,0,3,3,3,3,3,3,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,3,0,0,0,0,0,0,0],
+  [0,0,0,0,3,1,1,1,1,3,0,0,0,0,0,0],
+  [0,0,0,3,1,1,0,0,1,1,3,0,0,0,0,0],
+  [0,0,3,1,1,0,0,0,0,1,1,3,0,0,0,0],
+  [0,0,3,3,0,0,0,0,0,0,3,3,0,0,0,0],
+  [0,3,3,0,0,0,0,0,0,0,0,3,3,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+];
+
+const PLAYER_JUMP_BMP = [
+  [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,3,3,1,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,1,1,3,0,0,0,0,0],
+  [0,0,0,0,0,0,3,1,1,3,0,0,0,0,0,0],
+  [3,0,0,0,3,3,3,3,3,3,3,0,0,0,3,0],
+  [0,3,0,3,1,1,3,3,1,1,1,3,0,3,0,0],
+  [0,0,3,3,1,1,3,3,1,1,3,3,3,0,0,0],
+  [0,0,0,0,3,3,3,3,3,3,3,0,0,0,0,0],
+  [0,0,0,0,0,3,1,1,3,0,0,0,0,0,0,0],
+  [0,0,0,0,3,1,1,1,1,3,0,0,0,0,0,0],
+  [0,0,0,3,1,1,0,0,1,1,3,0,0,0,0,0],
+  [0,0,3,1,0,0,0,0,0,0,1,3,0,0,0,0],
+  [0,3,3,0,0,0,0,0,0,0,0,3,3,0,0,0],
+  [3,3,0,0,0,0,0,0,0,0,0,0,3,3,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+];
+
+const PLAYER_GLITCH_BMP = [
+  [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,2,2,2,2,3,0,0,0,0,0],
+  [0,0,0,0,0,3,2,3,3,2,3,0,0,0,0,0],
+  [0,0,0,0,0,3,2,2,2,2,3,0,0,0,0,0],
+  [0,0,0,0,0,0,3,2,2,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,3,3,3,3,3,3,0,0,0,0],
+  [0,0,0,0,3,2,2,3,3,2,2,2,3,0,0,0],
+  [0,0,0,0,3,2,2,3,3,2,2,2,3,0,0,0],
+  [0,0,0,0,0,3,3,3,3,3,3,3,0,0,0,0],
+  [0,0,0,0,0,0,3,2,2,3,0,0,0,0,0,0],
+  [0,0,0,0,0,0,3,2,2,3,0,0,0,0,0,0],
+  [0,0,0,0,0,3,2,2,2,2,3,0,0,0,0,0],
+  [0,0,0,0,0,3,2,0,0,2,3,0,0,0,0,0],
+  [0,0,0,0,0,3,2,0,0,2,3,0,0,0,0,0],
+  [0,0,0,0,3,3,3,0,0,3,3,3,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+];
+
+const PLAYER_PAL = {
+  1: PAL.magenta,
+  2: PAL.cyan,
+  3: PAL.white,
+  4: PAL.darkMagenta,
+  5: PAL.darkCyan,
+  6: PAL.grey
+};
+
+function drawPlayerIdle(ctx) {
+  clearCanvas(ctx, 64);
+  drawBitmap(ctx, PLAYER_IDLE_BMP, 0, 0, 4, PLAYER_PAL);
+  // Glow effect under feet
+  ctx.globalAlpha = 0.3;
+  px(ctx, 20, 60, 24, 4, PAL.magenta);
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayerRun(ctx) {
+  clearCanvas(ctx, 64);
+  drawBitmap(ctx, PLAYER_RUN_BMP, 0, 0, 4, PLAYER_PAL);
+  // Speed lines
+  ctx.globalAlpha = 0.4;
+  px(ctx, 0, 28, 8, 2, PAL.cyan);
+  px(ctx, 0, 36, 6, 2, PAL.cyan);
+  px(ctx, 0, 44, 10, 2, PAL.cyan);
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayerJump(ctx) {
+  clearCanvas(ctx, 64);
+  drawBitmap(ctx, PLAYER_JUMP_BMP, 0, 0, 4, PLAYER_PAL);
+  // Energy burst below
+  ctx.globalAlpha = 0.5;
+  px(ctx, 24, 56, 4, 8, PAL.cyan);
+  px(ctx, 32, 56, 4, 8, PAL.cyan);
+  px(ctx, 28, 58, 4, 6, PAL.magenta);
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayerGlitch(ctx) {
+  clearCanvas(ctx, 64);
+  drawBitmap(ctx, PLAYER_GLITCH_BMP, 0, 0, 4, PLAYER_PAL);
+  // Corrupted pixel blocks
+  const rng = mulberry32(42);
+  for (let i = 0; i < 12; i++) {
+    const gx = Math.floor(rng() * 16) * 4;
+    const gy = Math.floor(rng() * 16) * 4;
+    const gw = Math.floor(rng() * 3 + 1) * 4;
+    ctx.globalAlpha = 0.6;
+    px(ctx, gx, gy, gw, 4, rng() > 0.5 ? PAL.magenta : PAL.cyan);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Simple seeded PRNG
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ── ENVIRONMENT SPRITES ──────────────────────────────────
+function drawNeonGrid(ctx) {
+  clearCanvas(ctx, 64);
+  // Dark background
+  px(ctx, 0, 0, 64, 64, '#0a0a0a');
+  // Grid lines in perspective-ish pattern
+  ctx.strokeStyle = PAL.cyan;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.8;
+  // Horizontal lines
+  for (let y = 0; y <= 64; y += 8) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(64, y + 0.5);
+    ctx.stroke();
+  }
+  // Vertical lines
+  for (let x = 0; x <= 64; x += 8) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, 64);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // Bright intersection dots
+  for (let y = 0; y <= 64; y += 8) {
+    for (let x = 0; x <= 64; x += 8) {
+      px(ctx, x, y, 2, 2, PAL.cyan);
+    }
+  }
+  // Center glow
+  ctx.globalAlpha = 0.15;
+  px(ctx, 16, 16, 32, 32, PAL.cyan);
+  ctx.globalAlpha = 1;
+}
+
+function drawHazardSpike(ctx) {
+  clearCanvas(ctx, 64);
+  // Base platform
+  px(ctx, 0, 52, 64, 12, PAL.grey);
+  px(ctx, 0, 52, 64, 2, PAL.midGrey);
+  // Spike triangles drawn as pixel rows
+  const spikeW = 12;
+  const spikeH = 40;
+  for (let s = 0; s < 4; s++) {
+    const cx = 8 + s * 16;
+    for (let row = 0; row < spikeH; row++) {
+      const halfWidth = Math.floor((row / spikeH) * (spikeW / 2));
+      const y = 52 - spikeH + row;
+      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
+        const brightness = 1 - (Math.abs(dx) / (spikeW / 2));
+        const r = Math.floor(255 * brightness);
+        px(ctx, cx + dx, y, 1, 1, `rgb(${r},0,${Math.floor(r * 0.3)})`);
+      }
+    }
+    // Tip glow
+    px(ctx, cx - 1, 12, 2, 2, PAL.magenta);
+  }
+  // Warning stripes on base
+  for (let x = 0; x < 64; x += 8) {
+    px(ctx, x, 54, 4, 4, PAL.magenta);
+    px(ctx, x + 4, 58, 4, 4, PAL.magenta);
+  }
+}
+
+function drawPortalFrame(ctx) {
+  clearCanvas(ctx, 64);
+  // Outer frame
+  const fw = 4; // frame width
+  // Top
+  px(ctx, 8, 4, 48, fw, PAL.cyan);
+  // Bottom
+  px(ctx, 8, 56, 48, fw, PAL.cyan);
+  // Left
+  px(ctx, 8, 4, fw, 56, PAL.cyan);
+  // Right
+  px(ctx, 52, 4, fw, 56, PAL.cyan);
+  // Corner accents
+  px(ctx, 6, 2, 6, 6, PAL.magenta);
+  px(ctx, 52, 2, 6, 6, PAL.magenta);
+  px(ctx, 6, 52, 6, 6, PAL.magenta);
+  px(ctx, 52, 52, 6, 6, PAL.magenta);
+  // Inner portal swirl
+  ctx.globalAlpha = 0.3;
+  for (let ring = 0; ring < 5; ring++) {
+    const r = 20 - ring * 3;
+    const alpha = 0.1 + ring * 0.05;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(32, 30, r, 0, Math.PI * 2);
+    ctx.strokeStyle = ring % 2 === 0 ? PAL.cyan : PAL.magenta;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.5;
+  px(ctx, 28, 26, 8, 8, PAL.white);
+  ctx.globalAlpha = 1;
+  // Runes on frame
+  const runeColor = PAL.magenta;
+  for (let i = 0; i < 3; i++) {
+    px(ctx, 14 + i * 14, 6, 4, 2, runeColor);
+    px(ctx, 14 + i * 14, 58, 4, 2, runeColor);
+  }
+}
+
+function drawDataBlock(ctx) {
+  clearCanvas(ctx, 64);
+  // Main cube face - isometric-ish
+  // Front face
+  px(ctx, 8, 16, 48, 40, '#111122');
+  px(ctx, 8, 16, 48, 40, null);
+  ctx.strokeStyle = PAL.cyan;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(8.5, 16.5, 47, 39);
+  // Top face
+  ctx.beginPath();
+  ctx.moveTo(8, 16);
+  ctx.lineTo(16, 8);
+  ctx.lineTo(64, 8);
+  ctx.lineTo(56, 16);
+  ctx.closePath();
+  ctx.fillStyle = '#0a0a1a';
+  ctx.fill();
+  ctx.strokeStyle = PAL.cyan;
+  ctx.stroke();
+  // Right face
+  ctx.beginPath();
+  ctx.moveTo(56, 16);
+  ctx.lineTo(64, 8);
+  ctx.lineTo(64, 48);
+  ctx.lineTo(56, 56);
+  ctx.closePath();
+  ctx.fillStyle = '#060612';
+  ctx.fill();
+  ctx.strokeStyle = PAL.cyan;
+  ctx.stroke();
+  // Data patterns on front face
+  const rng = mulberry32(77);
+  ctx.globalAlpha = 0.7;
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 10; col++) {
+      if (rng() > 0.5) {
+        const c = rng() > 0.7 ? PAL.magenta : PAL.cyan;
+        px(ctx, 11 + col * 4, 19 + row * 4, 3, 3, c);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  // Blinking indicator
+  px(ctx, 12, 52, 3, 3, PAL.green);
+}
+
+// ── UI SPRITES ───────────────────────────────────────────
+function drawHealthBar(ctx) {
+  clearCanvas(ctx, 64);
+  // Outer frame
+  px(ctx, 2, 20, 60, 24, PAL.grey);
+  px(ctx, 4, 22, 56, 20, '#111111');
+  // Health fill (75%)
+  px(ctx, 4, 22, 42, 20, PAL.magenta);
+  // Gradient-like segments
+  for (let i = 0; i < 42; i += 6) {
+    const brightness = 1 - (i / 56);
+    ctx.globalAlpha = brightness * 0.3;
+    px(ctx, 4 + i, 22, 6, 20, PAL.white);
+  }
+  ctx.globalAlpha = 1;
+  // Empty portion
+  px(ctx, 46, 22, 14, 20, '#1a0020');
+  // Border highlight
+  ctx.strokeStyle = PAL.magenta;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(2.5, 20.5, 59, 23);
+  // Heart icon
+  px(ctx, 6, 10, 4, 4, PAL.magenta);
+  px(ctx, 10, 10, 4, 4, PAL.magenta);
+  px(ctx, 4, 12, 12, 4, PAL.magenta);
+  px(ctx, 6, 16, 8, 2, PAL.magenta);
+  px(ctx, 8, 18, 4, 2, PAL.magenta);
+  // HP text area
+  px(ctx, 20, 10, 4, 6, PAL.white);
+  px(ctx, 26, 10, 4, 6, PAL.white);
+  px(ctx, 32, 10, 4, 6, PAL.white);
+  px(ctx, 20, 10, 16, 2, PAL.white);
+  px(ctx, 20, 14, 16, 2, PAL.white);
+}
+
+function drawScoreCounter(ctx) {
+  clearCanvas(ctx, 64);
+  // Background plate
+  px(ctx, 4, 8, 56, 48, '#0a0a0a');
+  ctx.strokeStyle = PAL.cyan;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(4.5, 8.5, 55, 47);
+  // "SCORE" label pixels
+  // S
+  px(ctx, 8, 12, 8, 2, PAL.cyan);
+  px(ctx, 8, 12, 2, 4, PAL.cyan);
+  px(ctx, 8, 16, 8, 2, PAL.cyan);
+  px(ctx, 14, 18, 2, 4, PAL.cyan);
+  px(ctx, 8, 22, 8, 2, PAL.cyan);
+  // C
+  px(ctx, 18, 12, 8, 2, PAL.cyan);
+  px(ctx, 18, 12, 2, 12, PAL.cyan);
+  px(ctx, 18, 22, 8, 2, PAL.cyan);
+  // O
+  px(ctx, 28, 12, 8, 2, PAL.cyan);
+  px(ctx, 28, 12, 2, 12, PAL.cyan);
+  px(ctx, 34, 12, 2, 12, PAL.cyan);
+  px(ctx, 28, 22, 8, 2, PAL.cyan);
+  // R
+  px(ctx, 38, 12, 2, 12, PAL.cyan);
+  px(ctx, 38, 12, 6, 2, PAL.cyan);
+  px(ctx, 38, 16, 6, 2, PAL.cyan);
+  px(ctx, 42, 12, 2, 6, PAL.cyan);
+  px(ctx, 40, 18, 4, 2, PAL.cyan);
+  px(ctx, 42, 20, 2, 4, PAL.cyan);
+  // E
+  px(ctx, 46, 12, 8, 2, PAL.cyan);
+  px(ctx, 46, 12, 2, 12, PAL.cyan);
+  px(ctx, 46, 17, 6, 2, PAL.cyan);
+  px(ctx, 46, 22, 8, 2, PAL.cyan);
+  // Score digits "007200"
+  const digitSegs = [
+    // Each digit: top, top-left, top-right, mid, bot-left, bot-right, bot
+    [1,1,1,0,1,1,1], // 0
+    [1,1,1,0,1,1,1], // 0
+    [0,1,0,0,0,1,0], // 7 -> simplified
+    [1,1,1,1,1,0,1], // 2
+    [1,1,1,1,1,1,1], // 0
+    [1,1,1,1,1,1,1], // 0
+  ];
+  for (let d = 0; d < 6; d++) {
+    const dx = 8 + d * 8;
+    const dy = 30;
+    const seg = digitSegs[d];
+    // Top bar
+    if (seg[0]) px(ctx, dx, dy, 6, 1, PAL.magenta);
+    // Top-left
+    if (seg[1]) px(ctx, dx, dy, 1, 5, PAL.magenta);
+    // Top-right
+    if (seg[2]) px(ctx, dx + 5, dy, 1, 5, PAL.magenta);
+    // Mid
+    if (seg[3]) px(ctx, dx, dy + 3, 6, 1, PAL.magenta);
+    // Bot-left
+    if (seg[4]) px(ctx, dx, dy + 4, 1, 5, PAL.magenta);
+    // Bot-right
+    if (seg[5]) px(ctx, dx + 5, dy + 4, 1, 5, PAL.magenta);
+    // Bot
+    if (seg[6]) px(ctx, dx, dy + 8, 6, 1, PAL.magenta);
+  }
+}
+
+function drawPauseIcon(ctx) {
+  clearCanvas(ctx, 64);
+  // Circle background
+  ctx.beginPath();
+  ctx.arc(32, 32, 28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.8)';
+  ctx.fill();
+  ctx.strokeStyle = PAL.cyan;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Two vertical bars
+  px(ctx, 20, 16, 8, 32, PAL.white);
+  px(ctx, 36, 16, 8, 32, PAL.white);
+  // Glow edges on bars
+  ctx.globalAlpha = 0.4;
+  px(ctx, 20, 16, 8, 2, PAL.cyan);
+  px(ctx, 36, 16, 8, 2, PAL.cyan);
+  ctx.globalAlpha = 1;
+}
+
+function drawGameOverPlate(ctx) {
+  clearCanvas(ctx, 64);
+  // Angled banner shape
+  ctx.fillStyle = 'rgba(0,0,0,0.9)';
+  ctx.beginPath();
+  ctx.moveTo(2, 18);
+  ctx.lineTo(62, 18);
+  ctx.lineTo(58, 46);
+  ctx.lineTo(6, 46);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = PAL.magenta;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // "GAME OVER" pixel text
+  // G
+  const tc = PAL.magenta;
+  const ty = 26;
+  // G
+  px(ctx, 8, ty, 6, 2, tc);
+  px(ctx, 8, ty, 2, 10, tc);
+  px(ctx, 8, ty + 8, 6, 2, tc);
+  px(ctx, 12, ty + 4, 2, 6, tc);
+  px(ctx, 10, ty + 4, 4, 2, tc);
+  // A
+  px(ctx, 16, ty, 6, 2, tc);
+  px(ctx, 16, ty, 2, 10, tc);
+  px(ctx, 20, ty, 2, 10, tc);
+  px(ctx, 16, ty + 4, 6, 2, tc);
+  // M
+  px(ctx, 24, ty, 2, 10, tc);
+  px(ctx, 24, ty, 6, 2, tc);
+  px(ctx, 28, ty, 2, 10, tc);
+  px(ctx, 26, ty + 2, 2, 2, tc);
+  // E
+  px(ctx, 32, ty, 2, 10, tc);
+  px(ctx, 32, ty, 6, 2, tc);
+  px(ctx, 32, ty + 4, 4, 2, tc);
+  px(ctx, 32, ty + 8, 6, 2, tc);
+  // Space then OVER
+  // O
+  px(ctx, 40, ty, 6, 2, tc);
+  px(ctx, 40, ty, 2, 10, tc);
+  px(ctx, 44, ty, 2, 10, tc);
+  px(ctx, 40, ty + 8, 6, 2, tc);
+  // V
+  px(ctx, 48, ty, 2, 8, tc);
+  px(ctx, 52, ty, 2, 8, tc);
+  px(ctx, 50, ty + 8, 2, 2, tc);
+  // Decorative lines
+  ctx.globalAlpha = 0.5;
+  px(ctx, 8, 42, 48, 1, PAL.cyan);
+  px(ctx, 8, 20, 48, 1, PAL.cyan);
+  ctx.globalAlpha = 1;
+}
+
+// ── VFX SPRITES ──────────────────────────────────────────
+function drawScanlineOverlay(ctx) {
+  clearCanvas(ctx, 64);
+  // Classic scanline pattern with varying opacity
+  for (let y = 0; y < 64; y++) {
+    if (y % 3 === 0) {
+      ctx.globalAlpha = 0.6;
+      px(ctx, 0, y, 64, 1, PAL.white);
+    } else if (y % 3 === 1) {
+      ctx.globalAlpha = 0.1;
+      px(ctx, 0, y, 64, 1, PAL.cyan);
+    } else {
+      ctx.globalAlpha = 0.3;
+      px(ctx, 0, y, 64, 1, PAL.void);
+    }
+  }
+  ctx.globalAlpha = 1;
+  // Bright sweep line
+  ctx.globalAlpha = 0.4;
+  px(ctx, 0, 30, 64, 2, PAL.white);
+  ctx.globalAlpha = 0.15;
+  px(ctx, 0, 28, 64, 2, PAL.cyan);
+  px(ctx, 0, 32, 64, 2, PAL.cyan);
+  ctx.globalAlpha = 1;
+}
+
+function drawChromaticAberration(ctx) {
+  clearCanvas(ctx, 64);
+  // RGB split visualization
+  // Red channel offset left
+  ctx.globalAlpha = 0.5;
+  for (let y = 8; y < 56; y += 4) {
+    const w = 40 + Math.sin(y * 0.2) * 10;
+    const x = 32 - w/2 - 3;
+    px(ctx, x, y, w, 2, '#FF0040');
+  }
+  // Green channel center
+  for (let y = 8; y < 56; y += 4) {
+    const w = 40 + Math.sin(y * 0.2) * 10;
+    const x = 32 - w/2;
+    px(ctx, x, y, w, 2, '#00FF40');
+  }
+  // Blue channel offset right
+  for (let y = 8; y < 56; y += 4) {
+    const w = 40 + Math.sin(y * 0.2) * 10;
+    const x = 32 - w/2 + 3;
+    px(ctx, x, y, w, 2, '#4040FF');
+  }
+  ctx.globalAlpha = 1;
+  // Center crosshair
+  px(ctx, 30, 30, 4, 4, PAL.white);
+}
+
+function drawGlitchTear(ctx) {
+  clearCanvas(ctx, 64);
+  const rng = mulberry32(123);
+  // Horizontal tear bands
+  for (let band = 0; band < 8; band++) {
+    const by = Math.floor(rng() * 60);
+    const bh = Math.floor(rng() * 6 + 2);
+    const offset = Math.floor((rng() - 0.5) * 20);
+    const color = rng() > 0.5 ? PAL.magenta : PAL.cyan;
+    ctx.globalAlpha = 0.7;
+    px(ctx, offset, by, 64, bh, color);
+    // Displaced slice
+    ctx.globalAlpha = 0.4;
+    px(ctx, offset + 8, by, 64, bh, PAL.white);
+  }
+  ctx.globalAlpha = 1;
+  // Noise pixels
+  for (let i = 0; i < 30; i++) {
+    const nx = Math.floor(rng() * 64);
+    const ny = Math.floor(rng() * 64);
+    ctx.globalAlpha = 0.8;
+    px(ctx, nx, ny, 2, 2, rng() > 0.5 ? PAL.magenta : PAL.cyan);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPowerUpBurst(ctx) {
+  clearCanvas(ctx, 64);
+  const cx = 32, cy = 32;
+  // Radial burst lines
+  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
+    const len = 20 + Math.random() * 10;
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = angle % (Math.PI / 4) < 0.01 ? PAL.magenta : PAL.cyan;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * 6, cy + Math.sin(angle) * 6);
+    ctx.lineTo(cx + Math.cos(angle) * len, cy + Math.sin(angle) * len);
+    ctx.stroke();
+  }
+  // Center glow rings
+  for (let r = 4; r > 0; r--) {
+    ctx.globalAlpha = 0.3 + (4 - r) * 0.15;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 4, 0, Math.PI * 2);
+    ctx.strokeStyle = PAL.white;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  // Center bright spot
+  ctx.globalAlpha = 1;
+  px(ctx, 28, 28, 8, 8, PAL.white);
+  ctx.globalAlpha = 0.5;
+  px(ctx, 26, 26, 12, 12, PAL.magenta);
+  ctx.globalAlpha = 1;
+  // Sparkle particles
+  const rng = mulberry32(99);
+  for (let i = 0; i < 16; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = 10 + rng() * 20;
+    const sx = cx + Math.cos(a) * d;
+    const sy = cy + Math.sin(a) * d;
+    ctx.globalAlpha = 0.6 + rng() * 0.4;
+    px(ctx, Math.floor(sx), Math.floor(sy), 2, 2, rng() > 0.5 ? PAL.magenta : PAL.white);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ── GENERATE ALL ASSET CANVASES ──────────────────────────
+function generateAssets() {
+  assets.forEach((asset, idx) => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    try {
+      asset.draw(ctx);
+    } catch(e) {
+      console.error('Error drawing asset:', asset.id, e);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    assetCanvases[idx] = c;
+  });
+}
+
+// ── BUILD FILMSTRIP ──────────────────────────────────────
+function buildFilmstrip() {
+  const strip = document.getElementById('filmstrip');
+  strip.innerHTML = '';
+  assets.forEach((asset, idx) => {
+    if (state.currentCategory !== 'all' && asset.cat !== state.currentCategory) return;
+    const div = document.createElement('div');
+    div.className = 'thumb' + (idx === state.currentAsset ? ' active' : '');
+    div.setAttribute('role', 'option');
+    div.setAttribute('aria-label', `${asset.name} - ${asset.cat}`);
+    div.setAttribute('tabindex', '0');
+    div.dataset.idx = idx;
+
+    // Thumbnail canvas
+    const tc = document.createElement('canvas');
+    tc.width = 64;
+    tc.height = 64;
+    const tctx = tc.getContext('2d');
+    tctx.imageSmoothingEnabled = false;
+    tctx.drawImage(assetCanvases[idx], 0, 0);
+    div.appendChild(tc);
+
+    // Label
+    const lbl = document.createElement('div');
+    lbl.className = 'thumb-label';
+    lbl.textContent = asset.name;
+    div.appendChild(lbl);
+
+    div.addEventListener('click', () => selectAsset(idx));
+    div.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectAsset(idx);
+      }
+    });
+
+    strip.appendChild(div);
+  });
+}
+
+// ── SELECT ASSET ─────────────────────────────────────────
+function selectAsset(idx) {
+  if (idx === state.currentAsset && !state.glitchActive) return;
+  const prevIdx = state.currentAsset;
+  state.currentAsset = idx;
+
+  // Glitch transition
+  if (!state.reducedMotion) {
+    triggerTransition(prevIdx, idx);
+  }
+
+  updatePreview();
+  updateThumbnails();
+}
+
+function triggerTransition(fromIdx, toIdx) {
+  const overlay = document.getElementById('glitch-overlay');
+  const octx = overlay.getContext('2d');
+  const mainCanvas = document.getElementById('main-canvas');
+  const mctx = mainCanvas.getContext('2d');
+
+  let progress = 0;
+  const duration = 300;
+  const start = performance.now();
+
+  function animate(now) {
+    progress = Math.min(1, (now - start) / duration);
+
+    // Horizontal tear effect
+    octx.clearRect(0, 0, 64, 64);
+    const slices = 8;
+    for (let i = 0; i < slices; i++) {
+      const sy = (64 / slices) * i;
+      const sh = 64 / slices;
+      const offset = Math.sin(progress * Math.PI) * (Math.random() - 0.5) * 30;
+      if (progress < 0.5) {
+        octx.drawImage(assetCanvases[fromIdx], 0, sy, 64, sh, offset, sy, 64, sh);
+      } else {
+        octx.drawImage(assetCanvases[toIdx], 0, sy, 64, sh, -offset, sy, 64, sh);
+      }
+    }
+    overlay.style.opacity = 1 - progress;
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      overlay.style.opacity = 0;
+      updatePreview();
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function updatePreview() {
+  const canvas = document.getElementById('main-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.drawImage(assetCanvases[state.currentAsset], 0, 0);
+
+  const asset = assets[state.currentAsset];
+  document.getElementById('asset-label').textContent = asset.name;
+  document.getElementById('asset-category-label').textContent = 'Category: ' + asset.cat.charAt(0).toUpperCase() + asset.cat.slice(1);
+}
+
+function updateThumbnails() {
+  document.querySelectorAll('.thumb').forEach(t => {
+    t.classList.toggle('active', parseInt(t.dataset.idx) === state.currentAsset);
+  });
+}
+
+// ── CATEGORY FILTERING ───────────────────────────────────
+function setCategory(cat) {
+  state.currentCategory = cat;
+  document.querySelectorAll('.cat-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cat === cat);
+  });
+  // Update mobile select
+  document.getElementById('mobile-cat-select').value = cat;
+
+  // Rebuild filmstrip and select first visible asset
+  buildFilmstrip();
+  const firstVisible = assets.findIndex((a, i) => cat === 'all' || a.cat === cat);
+  if (firstVisible >= 0) {
+    state.currentAsset = firstVisible;
+    updatePreview();
+    updateThumbnails();
+  }
+}
+
+// ── GLITCH EFFECT ────────────────────────────────────────
+function triggerGlitchEffect() {
+  if (state.glitchActive) return;
+  state.glitchActive = true;
+  state.glitchTimer = 0;
+
+  const canvas = document.getElementById('main-canvas');
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.getImageData(0, 0, 64, 64);
+  const originalData = new Uint8ClampedArray(imageData.data);
+
+  const startTime = performance.now();
+  const duration = 800;
+
+  function glitchAnimate(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / duration);
+
+    // Restore original
+    const data = new Uint8ClampedArray(originalData);
+
+    // Pixel sort by brightness in horizontal slices
+    const intensity = Math.sin(progress * Math.PI) * 1.0; // peaks at 50%
+    const sliceCount = Math.floor(8 + intensity * 16);
+
+    for (let slice = 0; slice < sliceCount; slice++) {
+      const y = Math.floor((slice / sliceCount) * 64);
+      const sliceHeight = Math.max(1, Math.floor(64 / sliceCount));
+
+      // Collect pixels in this slice
+      const pixels = [];
+      for (let x = 0; x < 64; x++) {
+        for (let dy = 0; dy < sliceHeight && y + dy < 64; dy++) {
+          const idx = ((y + dy) * 64 + x) * 4;
+          const brightness = (data[idx] * 0.299 + data[idx+1] * 0.587 + data[idx+2] * 0.114);
+          pixels.push({ x, dy, idx, brightness, r: data[idx], g: data[idx+1], b: data[idx+2], a: data[idx+3] });
+        }
+      }
+
+      // Sort by brightness with some randomness based on intensity
+      const sortThreshold = intensity * 0.7;
+      if (Math.random() < sortThreshold) {
+        pixels.sort((a, b) => (b.brightness - a.brightness) * intensity);
+      }
+
+      // Write back sorted pixels
+      let writeIdx = 0;
+      for (let x = 0; x < 64; x++) {
+        for (let dy = 0; dy < sliceHeight && y + dy < 64; dy++) {
+          if (writeIdx < pixels.length) {
+            const p = pixels[writeIdx];
+            const targetIdx = ((y + dy) * 64 + x) * 4;
+            data[targetIdx] = p.r;
+            data[targetIdx+1] = p.g;
+            data[targetIdx+2] = p.b;
+            data[targetIdx+3] = p.a;
+            writeIdx++;
+          }
+        }
+      }
+    }
+
+    // Add random displacement
+    if (intensity > 0.3) {
+      for (let i = 0; i < Math.floor(intensity * 20); i++) {
+        const rx = Math.floor(Math.random() * 64);
+        const ry = Math.floor(Math.random() * 64);
+        const shift = Math.floor((Math.random() - 0.5) * 20 * intensity);
+        const srcIdx = (ry * 64 + Math.max(0, Math.min(63, rx + shift))) * 4;
+        const dstIdx = (ry * 64 + rx) * 4;
+        data[dstIdx] = data[srcIdx];
+        data[dstIdx+1] = data[srcIdx+1];
+        data[dstIdx+2] = data[srcIdx+2];
+      }
+    }
+
+    ctx.putImageData(new ImageData(data, 64, 64), 0, 0);
+
+    if (elapsed < duration) {
+      requestAnimationFrame(glitchAnimate);
+    } else {
+      // Restore original
+      ctx.putImageData(new ImageData(originalData, 64, 64), 0, 0);
+      state.glitchActive = false;
+    }
+  }
+
+  requestAnimationFrame(glitchAnimate);
+}
+
+// ── AMBIENT ANIMATIONS ───────────────────────────────────
+let lastFrameTime = 0;
+let frameCount = 0;
+let fpsDisplay = 60;
+
+function ambientLoop(timestamp) {
+  state.animFrame++;
+
+  // FPS counter
+  frameCount++;
+  if (timestamp - lastFrameTime >= 1000) {
+    fpsDisplay = frameCount;
+    frameCount = 0;
+    lastFrameTime = timestamp;
+    document.getElementById('fps-counter').textContent = `${fpsDisplay} FPS | ${assets.length} ASSETS`;
+  }
+
+  // Chromatic aberration oscillation on preview
+  if (!state.reducedMotion && !state.glitchActive) {
+    const offset = Math.sin(state.animFrame * 0.02) * 0.5;
+    const canvas = document.getElementById('main-canvas');
+    canvas.style.transform = `translate(${offset}px, 0)`;
+  }
+
+  requestAnimationFrame(ambientLoop);
+}
+
+// ── DOWNLOAD: PNG ATLAS ──────────────────────────────────
+function downloadPNG() {
+  const atlasSize = 512;
+  const cols = 4;
+  const cellSize = atlasSize / cols; // 128px per cell
+  const atlas = document.createElement('canvas');
+  atlas.width = atlasSize;
+  atlas.height = atlasSize;
+  const actx = atlas.getContext('2d');
+  actx.imageSmoothingEnabled = false;
+
+  // Transparent background
+  actx.clearRect(0, 0, atlasSize, atlasSize);
+
+  assets.forEach((asset, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    actx.drawImage(
+      assetCanvases[idx],
+      0, 0, 64, 64,
+      col * cellSize, row * cellSize, cellSize, cellSize
+    );
+  });
+
+  // Trigger download
+  const link = document.createElement('a');
+  link.download = 'pixel-pulse-atlas.png';
+  link.href = atlas.toDataURL('image/png');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+// ── DOWNLOAD: SVG SPRITE SHEET ───────────────────────────
+function downloadSVG() {
+  // Build SVG with embedded PNG data URIs for raster assets
+  const cols = 4;
+  const cellSize = 128;
+  const svgWidth = cols * cellSize;
+  const svgHeight = Math.ceil(assets.length / cols) * cellSize;
+
+  let svgContent = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}">
+  <desc>PIXEL PULSE — Retro-Futuristic Arcade Kit Sprite Sheet</desc>
+  <defs>
+    <style>
+      .asset-label { font-family: monospace; font-size: 8px; fill: #00FFFF; }
+    </style>
+  </defs>\n`;
+
+  assets.forEach((asset, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = col * cellSize;
+    const y = row * cellSize;
+
+    // Convert asset canvas to data URI
+    const dataURI = assetCanvases[idx].toDataURL('image/png');
+
+    svgContent += `  <g id="${asset.id}" data-name="${asset.name}" data-category="${asset.cat}">\n`;
+    svgContent += `    <image xlink:href="${dataURI}" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" />\n`;
+    svgContent += `    <text class="asset-label" x="${x + 4}" y="${y + cellSize - 4}">${asset.name}</text>\n`;
+    svgContent += `  </g>\n`;
+  });
+
+  svgContent += '</svg>';
+
+  const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = 'pixel-pulse-spritesheet.svg';
+  link.href = url;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ── INITIALIZATION ───────────────────────────────────────
+function init() {
+  // Check reduced motion preference
+  state.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Generate all assets
+  generateAssets();
+
+  // Build UI
+  buildFilmstrip();
+  updatePreview();
+
+  // CRT power-on sequence
+  const overlay = document.getElementById('crt-overlay');
+  const cabinet = document.getElementById('cabinet');
+
+  if (!state.reducedMotion) {
+    overlay.classList.add('power-on');
+    setTimeout(() => {
+      cabinet.classList.add('scanlines-visible');
+    }, 800);
+    setTimeout(() => {
+      overlay.style.display = 'none';
+    }, 1600);
+  } else {
+    overlay.style.display = 'none';
+    cabinet.classList.add('scanlines-visible');
+  }
+
+  // Event listeners
+  // Category buttons
+  document.querySelectorAll('.cat-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCategory(btn.dataset.cat));
+  });
+
+  // Mobile category select
+  document.getElementById('mobile-cat-select').addEventListener('change', (e) => {
+    setCategory(e.target.value);
+  });
+
+  // Glitch button
+  document.getElementById('btn-glitch').addEventListener('click', triggerGlitchEffect);
+
+  // Download buttons
+  document.getElementById('btn-png').addEventListener('click', downloadPNG);
+  document.getElementById('btn-svg').addEventListener('click', downloadSVG);
+
+  // Keyboard navigation for filmstrip
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      const visibleIndices = getVisibleIndices();
+      const posInVisible = visibleIndices.indexOf(state.currentAsset);
+      if (posInVisible < visibleIndices.length - 1) {
+        selectAsset(visibleIndices[posInVisible + 1]);
+        scrollToThumb(state.currentAsset);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      const visibleIndices = getVisibleIndices();
+      const posInVisible = visibleIndices.indexOf(state.currentAsset);
+      if (posInVisible > 0) {
+        selectAsset(visibleIndices[posInVisible - 1]);
+        scrollToThumb(state.currentAsset);
+      }
+    } else if (e.key === 'g' || e.key === 'G') {
+      triggerGlitchEffect();
+    }
+  });
+
+  // Start ambient loop
+  requestAnimationFrame(ambientLoop);
+}
+
+function getVisibleIndices() {
+  return assets
+    .map((a, i) => i)
+    .filter(i => state.currentCategory === 'all' || assets[i].cat === state.currentCategory);
+}
+
+function scrollToThumb(idx) {
+  const thumb = document.querySelector(`.thumb[data-idx="${idx}"]`);
+  if (thumb) {
+    thumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
+}
+
+// Boot
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

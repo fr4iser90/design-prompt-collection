@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SonicShape — Analog Filter Bank Equalizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+--bg:#121212;--panel:#181818;--grid:#333;--ink:#fff;--accent:#D4AF37;--error:#FF3333;--dial:#444;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Mono',monospace}
+#app{display:flex;flex-direction:column;height:100vh;width:100vw}
+
+/* Chrome */
+#chrome{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--grid);flex-shrink:0}
+#brand{font-family:'Space Mono',monospace;font-weight:700;font-size:16px;letter-spacing:2px;color:var(--ink)}
+#bypass-btn{font-family:'Space Mono',monospace;font-size:11px;color:var(--ink);background:none;border:1px solid var(--grid);padding:4px 12px;cursor:pointer;text-transform:uppercase;letter-spacing:1px;transition:border-color .2s,color .2s}
+#bypass-btn.active{border-color:var(--accent);color:var(--accent)}
+
+/* Oscilloscope */
+#scope-wrap{flex:1;position:relative;min-height:0;border-bottom:1px solid var(--grid)}
+#scope-canvas{display:block;width:100%;height:100%}
+
+/* Rail */
+#rail-wrap{height:120px;flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;overflow-x:auto;overflow-y:hidden}
+#rail{position:relative;height:100%;display:flex;align-items:center;min-width:600px;padding:0 40px}
+#rail-track{position:absolute;top:50%;left:40px;right:40px;height:1px;background:var(--grid);transform:translateY(-0.5px)}
+
+/* Dials */
+.dial{position:absolute;width:40px;height:40px;border-radius:50%;cursor:grab;user-select:none;touch-action:none;z-index:2;
+background:radial-gradient(circle at 35% 35%,#666,#333 60%,#222);border:2px solid #555;
+transition:box-shadow .3s,border-color .3s;top:50%;transform:translate(-50%,-50%)}
+.dial:hover{border-color:#777}
+.dial.active{cursor:grabbing;border-color:var(--accent);box-shadow:0 0 12px 3px rgba(212,175,55,.5)}
+.dial.error{border-color:var(--error);box-shadow:0 0 12px 3px rgba(255,51,51,.5)}
+.dial-indicator{position:absolute;width:2px;height:12px;background:var(--ink);top:4px;left:50%;transform:translateX(-50%);pointer-events:none;border-radius:0}
+.dial-label{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:9px;color:#888;white-space:nowrap;pointer-events:none}
+.dial-value{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:9px;color:#aaa;white-space:nowrap;pointer-events:none}
+
+/* Readout bar */
+#readout{position:absolute;top:8px;right:20px;font-family:'JetBrains Mono',monospace;font-size:10px;color:#666;pointer-events:none;z-index:3;text-align:right;line-height:1.6}
+
+/* Snap flash */
+.snap-line{position:absolute;top:0;width:1px;height:100%;background:var(--ink);opacity:0;pointer-events:none;z-index:5}
+
+/* Noise overlay */
+#noise-overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;opacity:.03;z-index:1}
+
+@media(max-width:768px){
+#chrome{height:40px;padding:0 12px}
+#brand{font-size:13px}
+#rail-wrap{height:100px;justify-content:flex-start}
+#rail{min-width:550px}
+.dial{width:36px;height:36px}
+.dial-indicator{height:10px;top:3px}
+}
+@media(prefers-reduced-motion:reduce){
+.dial{transition:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="chrome">
+    <div id="brand">SonicShape</div>
+    <button id="bypass-btn">Bypass</button>
+  </div>
+  <div id="scope-wrap">
+    <canvas id="scope-canvas"></canvas>
+    <canvas id="noise-overlay"></canvas>
+    <div id="readout"></div>
+  </div>
+  <div id="rail-wrap">
+    <div id="rail">
+      <div id="rail-track"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+const FREQ_MIN=20,FREQ_MAX=20000,NUM_BANDS=5;
+const SNAP_FREQS=[100,250,500,1000,2000,4000,8000,10000];
+const SNAP_THRESH=5;
+const INITIAL_FREQS=[60,250,1000,4000,12000];
+const INITIAL_GAINS=[0,0,0,0,0];
+
+let bands=[];
+let bypassed=false;
+let loadProgress=0;
+let startTime=0;
+let snapFlashes=[];
+let ripples=[];
+let draggingIdx=-1;
+let dragStartX=0,dragStartFreq=0,dragStartY=0,dragStartGain=0;
+
+const canvas=document.getElementById('scope-canvas');
+const ctx=canvas.getContext('2d');
+const noiseCanvas=document.getElementById('noise-overlay');
+const noiseCtx=noiseCanvas.getContext('2d');
+const railEl=document.getElementById('rail');
+const readoutEl=document.getElementById('readout');
+const bypassBtn=document.getElementById('bypass-btn');
+
+// Frequency to x position (log scale)
+function freqToNorm(f){return(Math.log10(f)-Math.log10(FREQ_MIN))/(Math.log10(FREQ_MAX)-Math.log10(FREQ_MIN));}
+function normToFreq(n){return Math.pow(10,Math.log10(FREQ_MIN)+n*(Math.log10(FREQ_MAX)-Math.log10(FREQ_MIN)));}
+
+// Create dials
+function createDials(){
+  for(let i=0;i<NUM_BANDS;i++){
+    const b={freq:INITIAL_FREQS[i],gain:INITIAL_GAINS[i],el:null};
+    bands.push(b);
+    const dial=document.createElement('div');
+    dial.className='dial';
+    dial.setAttribute('tabindex','0');
+    dial.setAttribute('role','slider');
+    dial.setAttribute('aria-label','Band '+(i+1)+' frequency');
+    dial.setAttribute('aria-valuemin',FREQ_MIN);
+    dial.setAttribute('aria-valuemax',FREQ_MAX);
+
+    const ind=document.createElement('div');ind.className='dial-indicator';dial.appendChild(ind);
+    const lbl=document.createElement('div');lbl.className='dial-label';dial.appendChild(lbl);
+    const val=document.createElement('div');val.className='dial-value';dial.appendChild(val);
+
+    railEl.appendChild(dial);
+    b.el=dial;b.labelEl=lbl;b.valueEl=val;
+    updateDialPosition(b);
+
+    // Mouse/Touch events
+    dial.addEventListener('pointerdown',(e)=>{e.preventDefault();startDrag(i,e);});
+    dial.addEventListener('keydown',(e)=>handleKey(i,e));
+  }
+}
+
+function updateDialPosition(b){
+  const railRect=railEl.getBoundingClientRect();
+  const trackLeft=40;
+  const trackRight=railRect.width-40;
+  const trackW=trackRight-trackLeft;
+  const norm=freqToNorm(b.freq);
+  const x=trackLeft+norm*trackW;
+  b.el.style.left=x+'px';
+  b.labelEl.textContent=formatFreq(b.freq);
+  b.valueEl.textContent=b.gain.toFixed(1)+'dB';
+}
+
+function formatFreq(f){
+  if(f>=1000)return(f/1000).toFixed(1)+'kHz';
+  return Math.round(f)+'Hz';
+}
+
+// Drag logic
+function startDrag(idx,e){
+  draggingIdx=idx;
+  const b=bands[idx];
+  b.el.classList.add('active');
+  dragStartX=e.clientX;
+  dragStartY=e.clientY;
+  dragStartFreq=b.freq;
+  dragStartGain=b.gain;
+  document.setPointerCapture&&e.target.setPointerCapture(e.pointerId);
+  e.target.addEventListener('pointermove',onDrag);
+  e.target.addEventListener('pointerup',endDrag);
+}
+
+function onDrag(e){
+  if(draggingIdx<0)return;
+  const b=bands[draggingIdx];
+  const dx=e.clientX-dragStartX;
+  const dy=e.clientY-dragStartY;
+
+  // Horizontal = frequency
+  const railRect=railEl.getBoundingClientRect();
+  const trackLeft=40;
+  const trackW=railRect.width-80;
+  const startX=trackLeft+freqToNorm(dragStartFreq)*trackW;
+  let newX=startX+dx;
+  let norm=Math.max(0,Math.min(1,(newX-trackLeft)/trackW));
+  let newFreq=normToFreq(norm);
+
+  // Snapping
+  let snapped=false;
+  const pixPerNorm=trackW;
+  for(const sf of SNAP_FREQS){
+    const sn=freqToNorm(sf);
+    const snX=sn*pixPerNorm;
+    const curX=norm*pixPerNorm;
+    if(Math.abs(curX-snX)<SNAP_THRESH){
+      newFreq=sf;snapped=true;break;
+    }
+  }
+
+  b.freq=newFreq;
+  updateDialPosition(b);
+
+  // Vertical = gain
+  b.gain=dragStartGain-dy*0.1;
+  b.gain=Math.max(-24,Math.min(24,b.gain));
+  b.valueEl.textContent=b.gain.toFixed(1)+'dB';
+
+  // Error state
+  if(Math.abs(b.gain)>18){
+    b.el.classList.add('error');
+    b.el.classList.remove('active');
+  }else{
+    b.el.classList.remove('error');
+    b.el.classList.add('active');
+  }
+
+  // Ripple
+  if(ripples.length<3||(ripples.length>0&&Date.now()-ripples[ripples.length-1].t>100)){
+    ripples.push({freq:b.freq,t:Date.now(),amp:Math.abs(dy)*0.02});
+  }
+
+  if(snapped&&!b._wasSnapped){
+    triggerSnap(b.freq);
+    b._wasSnapped=true;
+  }
+  if(!snapped)b._wasSnapped=false;
+}
+
+function endDrag(e){
+  if(draggingIdx<0)return;
+  const b=bands[draggingIdx];
+  b.el.classList.remove('active');
+  setTimeout(()=>b.el.classList.remove('error'),500);
+  draggingIdx=-1;
+  if(e&&e.target){
+    e.target.removeEventListener('pointermove',onDrag);
+    e.target.removeEventListener('pointerup',endDrag);
+  }
+}
+
+function handleKey(idx,e){
+  const b=bands[idx];
+  const step=b.freq*0.1;
+  if(e.key==='ArrowRight'||e.key==='ArrowUp'){
+    e.preventDefault();b.freq=Math.min(FREQ_MAX,b.freq+step);updateDialPosition(b);
+  }else if(e.key==='ArrowLeft'||e.key==='ArrowDown'){
+    e.preventDefault();b.freq=Math.max(FREQ_MIN,b.freq-step);updateDialPosition(b);
+  }
+}
+
+function triggerSnap(freq){
+  const norm=freqToNorm(freq);
+  snapFlashes.push({norm:norm,t:Date.now()});
+}
+
+// Bypass
+bypassBtn.addEventListener('click',()=>{
+  bypassed=!bypassed;
+  bypassBtn.classList.toggle('active',bypassed);
+});
+
+// Canvas sizing
+function resize(){
+  const wrap=document.getElementById('scope-wrap');
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=wrap.clientWidth*dpr;
+  canvas.height=wrap.clientHeight*dpr;
+  canvas.style.width=wrap.clientWidth+'px';
+  canvas.style.height=wrap.clientHeight+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  noiseCanvas.width=wrap.clientWidth*dpr;
+  noiseCanvas.height=wrap.clientHeight*dpr;
+  noiseCanvas.style.width=wrap.clientWidth+'px';
+  noiseCanvas.style.height=wrap.clientHeight+'px';
+}
+
+// Compute EQ response curve
+function computeCurve(w,h){
+  const points=[];
+  const steps=Math.ceil(w);
+  for(let i=0;i<=steps;i++){
+    const norm=i/steps;
+    const freq=normToFreq(norm);
+    let db=0;
+    if(!bypassed){
+      for(const b of bands){
+        const bw=1.5;// octave width
+        const logDist=(Math.log2(freq)-Math.log2(b.freq))/bw;
+        db+=b.gain*Math.exp(-logDist*logDist*2);
+      }
+    }
+    // Map dB to y: 0dB = center, +24dB = top, -24dB = bottom
+    const yNorm=(db+24)/48;// 0 to 1
+    let y=h-yNorm*h;
+
+    // Idle noise jitter
+    const t=Date.now()*0.001;
+    y+=Math.sin(i*0.1+t*2)*0.8+Math.sin(i*0.05+t*1.3)*0.5;
+
+    // Ripple distortion
+    for(const r of ripples){
+      const age=(Date.now()-r.t)/200;
+      if(age<1){
+        const rNorm=freqToNorm(r.freq);
+        const dist=Math.abs(norm-rNorm);
+        const wave=Math.sin(dist*40-age*10)*r.amp*(1-age)*Math.exp(-dist*10);
+        y+=wave*5;
+      }
+    }
+
+    points.push({x:i,y:y});
+  }
+  return points;
+}
+
+// Draw smooth curve using Catmull-Rom
+function drawCurve(points,w,h){
+  if(points.length<2)return;
+  ctx.clearRect(0,0,w,h);
+
+  // Grid
+  ctx.strokeStyle='#333';
+  ctx.lineWidth=0.5;
+  const gridSpacing=100;
+  for(let x=0;x<w;x+=gridSpacing){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for(let y=0;y<h;y+=gridSpacing){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+
+  // Center line (0dB)
+  ctx.strokeStyle='#444';
+  ctx.lineWidth=0.5;
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Frequency markers
+  ctx.font="10px 'Space Mono'";
+  ctx.fillStyle='#555';
+  ctx.textAlign='center';
+  const marks=[20,100,1000,10000,20000];
+  const labels=['20','100','1k','10k','20k'];
+  for(let i=0;i<marks.length;i++){
+    const n=freqToNorm(marks[i]);
+    const x=n*w;
+    ctx.fillText(labels[i],x,h-6);
+    ctx.strokeStyle='#2a2a2a';ctx.lineWidth=0.5;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();
+  }
+
+  // Load animation clip
+  const clipX=loadProgress*w;
+
+  // Draw curve with glow
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0,0,clipX,h);
+  ctx.clip();
+
+  // Glow layer
+  ctx.shadowColor='rgba(255,255,255,0.4)';
+  ctx.shadowBlur=8;
+  ctx.strokeStyle='#FFFFFF';
+  ctx.lineWidth=2;
+  ctx.lineJoin='round';
+  ctx.lineCap='round';
+
+  // Build path with Catmull-Rom approximation (use quadratic bezier between midpoints)
+  ctx.beginPath();
+  ctx.moveTo(points[0].x,points[0].y);
+  for(let i=0;i<points.length-2;i++){
+    const xc=(points[i].x+points[i+1].x)/2;
+    const yc=(points[i].y+points[i+1].y)/2;
+    ctx.quadraticCurveTo(points[i].x,points[i].y,xc,yc);
+  }
+  const last=points[points.length-2];
+  const lastp=points[points.length-1];
+  ctx.quadraticCurveTo(last.x,last.y,lastp.x,lastp.y);
+  ctx.stroke();
+
+  // Red segments for error bands
+  for(const b of bands){
+    if(Math.abs(b.gain)>18){
+      ctx.shadowColor='rgba(255,51,51,0.5)';
+      ctx.strokeStyle='#FF3333';
+      ctx.lineWidth=2;
+      const bn=freqToNorm(b.freq);
+      const halfW=w*0.08;
+      ctx.beginPath();
+      for(let px=Math.max(0,(bn*w-halfW));px<Math.min(w,bn*w+halfW);px+=1){
+        const p=getPointAtX(points,px);
+        if(p===null)continue;
+        if(px===Math.max(0,(bn*w-halfW)))ctx.moveTo(px,p);
+        else ctx.lineTo(px,p);
+      }
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+
+  // Snap flashes
+  const now=Date.now();
+  snapFlashes=snapFlashes.filter(s=>now-s.t<200);
+  for(const s of snapFlashes){
+    const alpha=1-(now-s.t)/200;
+    ctx.strokeStyle=`rgba(255,255,255,${alpha})`;
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(s.norm*w,0);ctx.lineTo(s.norm*w,h);ctx.stroke();
+  }
+
+  // Clean old ripples
+  ripples=ripples.filter(r=>(Date.now()-r.t)/200<1);
+}
+
+function getPointAtX(points,x){
+  const idx=Math.round(x);
+  if(idx<0||idx>=points.length)return null;
+  return points[idx];
+}
+
+// Noise overlay
+function drawNoise(){
+  const w=noiseCanvas.width/(window.devicePixelRatio||1);
+  const h=noiseCanvas.height/(window.devicePixelRatio||1);
+  const dpr=window.devicePixelRatio||1;
+  noiseCtx.setTransform(dpr,0,0,dpr,0,0);
+  const imgData=noiseCtx.createImageData(Math.floor(w),Math.floor(h));
+  const d=imgData.data;
+  for(let i=0;i<d.length;i+=4){
+    const v=Math.random()*255;
+    d[i]=v;d[i+1]=v;d[i+2]=v;d[i+3]=255;
+  }
+  noiseCtx.putImageData(imgData,0,0);
+}
+
+let noiseFrame=0;
+function animate(ts){
+  if(!startTime)startTime=ts;
+  const elapsed=(ts-startTime)/1000;
+
+  // Load animation
+  if(loadProgress<1){
+    loadProgress=Math.min(1,elapsed/1.5);
+  }
+
+  const wrap=document.getElementById('scope-wrap');
+  const w=wrap.clientWidth;
+  const h=wrap.clientHeight;
+
+  const points=computeCurve(w,h);
+  drawCurve(points,w,h);
+
+  // Update noise every few frames
+  noiseFrame++;
+  if(noiseFrame%4===0)drawNoise();
+
+  // Update readout
+  let txt='';
+  for(let i=0;i<bands.length;i++){
+    txt+=`B${i+1}: ${formatFreq(bands[i].freq)} | ${bands[i].gain.toFixed(1)}dB\n`;
+  }
+  readoutEl.textContent=txt.trim();
+
+  requestAnimationFrame(animate);
+}
+
+// Init
+createDials();
+resize();
+window.addEventListener('resize',()=>{resize();bands.forEach(updateDialPosition);});
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Microfilm Reel Focus — Archivum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0A0A0A;color:#F5F5F0;font-family:'Courier Prime',monospace;-webkit-font-smoothing:antialiased}
+
+/* ── HEADER ── */
+#header{position:fixed;top:0;left:0;right:0;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid #88CCEE;z-index:100;background:#0A0A0A}
+#logo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:22px;letter-spacing:.15em;text-transform:uppercase;color:#F5F5F0}
+#reel-status{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#88CCEE}
+#reel-status .blink{animation:blink-cursor 1s step-end infinite}
+@keyframes blink-cursor{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── VIEWPORT ── */
+#viewport{position:fixed;top:60px;left:0;right:0;bottom:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+#viewport::-webkit-scrollbar{width:4px}
+#viewport::-webkit-scrollbar-track{background:#0A0A0A}
+#viewport::-webkit-scrollbar-thumb{background:#88CCEE}
+
+/* ── FILM STRIP ── */
+#film-strip{position:relative;max-width:800px;margin:0 auto;padding:50vh 0 50vh 0;will-change:transform,filter;opacity:0;filter:blur(20px);transform:translateX(60px)}
+#film-strip.loaded{transition:opacity 1s ease-out,filter 1s ease-out,transform 1s ease-out;opacity:1;filter:blur(0px);transform:translateX(0)}
+#film-strip.jitter{transform:translate(1px,1px)!important}
+
+/* ── SPROCKET RAILS ── */
+.sprocket-rail{position:absolute;top:0;bottom:0;width:28px;display:flex;flex-direction:column;align-items:center;padding-top:20px;gap:0}
+.sprocket-rail.left{left:-36px}
+.sprocket-rail.right{right:-36px}
+.sprocket-hole{width:14px;height:14px;border:1.5px solid rgba(245,245,240,.35);background:#0A0A0A;flex-shrink:0;margin-bottom:22px}
+
+/* ── FOCUS GATE ── */
+#focus-gate{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;max-width:860px;height:20vh;border:1px solid #88CCEE;box-shadow:inset 0 0 10px rgba(136,204,238,.25);pointer-events:none;z-index:50;overflow:hidden}
+#scanline{position:absolute;left:0;right:0;height:1px;background:rgba(136,204,238,.35);top:0;will-change:transform}
+.gate-label{position:absolute;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#88CCEE;opacity:.6}
+.gate-label.tl{top:4px;left:8px}
+.gate-label.tr{top:4px;right:8px}
+.gate-label.bl{bottom:4px;left:8px}
+.gate-label.br{bottom:4px;right:8px}
+
+/* ── FRAME BREAKS ── */
+.frame-break{width:100%;height:1px;background:#88CCEE;opacity:.4;margin:48px 0}
+
+/* ── TEXT BLOCKS ── */
+.text-block{padding:24px 32px;will-change:filter;transition:filter .1s linear}
+.text-block h2{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;letter-spacing:.15em;text-transform:uppercase;color:#88CCEE;margin-bottom:16px}
+.text-block p{font-family:'Courier Prime',monospace;font-size:18px;line-height:1.75;color:#F5F5F0;margin-bottom:14px}
+.text-block .meta{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#88CCEE;opacity:.7;margin-bottom:8px}
+
+/* ── GRAIN OVERLAY ── */
+#grain{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:200;opacity:.05}
+
+/* ── REDUCED MOTION ── */
+@media(prefers-reduced-motion:reduce){
+  #film-strip{transition:none!important;opacity:1!important;filter:none!important;transform:none!important}
+  .text-block{transition:none!important;filter:none!important}
+  #grain{display:none}
+  #scanline{display:none}
+  #film-strip.jitter{transform:none!important}
+  #reel-status .blink{animation:none}
+}
+.no-motion #film-strip{transition:none!important;opacity:1!important;filter:none!important;transform:none!important}
+.no-motion .text-block{transition:none!important;filter:none!important}
+.no-motion #grain{display:none}
+.no-motion #scanline{display:none}
+.no-motion #film-strip.jitter{transform:none!important}
+
+/* ── TOGGLE ── */
+#motion-toggle{position:fixed;bottom:16px;right:16px;z-index:300;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#88CCEE;background:#0A0A0A;border:1px solid #88CCEE;padding:8px 14px;cursor:pointer}
+#motion-toggle:hover{background:#88CCEE;color:#0A0A0A}
+
+/* ── MOBILE ── */
+@media(max-width:600px){
+  #header{padding:0 12px;height:50px}
+  #logo{font-size:16px}
+  #reel-status{font-size:10px}
+  #viewport{top:50px}
+  #film-strip{padding-left:8px;padding-right:8px}
+  .sprocket-rail{display:none}
+  .text-block{padding:16px 12px}
+  .text-block p{font-size:16px}
+  #focus-gate{width:96%;height:18vh}
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header id="header">
+  <div id="logo">Archivum</div>
+  <div id="reel-status">REEL 01 // STATUS: ACTIVE<span class="blink">_</span></div>
+</header>
+
+<!-- FOCUS GATE -->
+<div id="focus-gate">
+  <div id="scanline"></div>
+  <span class="gate-label tl">OPTICAL GATE</span>
+  <span class="gate-label tr">FOKUS</span>
+  <span class="gate-label bl">16MM</span>
+  <span class="gate-label br">SCAN</span>
+</div>
+
+<!-- SCROLLABLE VIEWPORT -->
+<div id="viewport">
+  <div id="film-strip">
+    <div class="sprocket-rail left" id="sprocket-left"></div>
+    <div class="sprocket-rail right" id="sprocket-right"></div>
+
+    <!-- FRAME 1 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 001 — Accession No. 4471-A</div>
+      <h2>The History of Analog Storage</h2>
+      <p>In the winter of 1889, George Eastman filed a patent for photographic film coated on a flexible transparent support. The invention that followed—the roll film—would become the substrate upon which an entire century of memory was inscribed. Before digital encoding reduced all information to binary certainty, there existed only emulsion: silver halide crystals suspended in gelatin, waiting to be struck by light.</p>
+      <p>The microfilm format emerged not from convenience but from desperation. As paper records multiplied beyond the capacity of any archive to house them, engineers turned to reduction photography—shrinking a page of text to a fraction of its original size, compressing decades of correspondence onto a single reel no wider than a finger.</p>
+    </div>
+
+    <!-- FRAME 2 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 002 — Accession No. 4471-B</div>
+      <h2>The Reader's Eye</h2>
+      <p>A microfilm reader is an optical instrument. It contains no processor, no memory, no operating system. It is a lens, a light source, and a mechanism for advancing film—one frame at a time, with mechanical precision. The operator sits before a screen and turns a wheel. Each turn advances the film by exactly one frame height. If the wheel stops between frames, the image splits across the gate, two moments overlapping in illegible collision.</p>
+      <p>This is the fundamental constraint: you cannot read what is not focused. The depth of field on a standard 16mm reader is less than two millimeters. Anything outside that plane is blur—shape without meaning, texture without content.</p>
+    </div>
+
+    <!-- FRAME 3 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 003 — Accession No. 4471-C</div>
+      <h2>Index of Lost Data</h2>
+      <p>The National Archives reports that approximately 3.7 billion pages of federal records exist solely on microfilm. Of these, an estimated 12% have never been digitized. They exist in darkness, wound tightly on reels stored in climate-controlled vaults beneath Washington, D.C. To read them requires a machine, an operator, and time measured in minutes per page.</p>
+      <p>We are building an archive where nothing is lost—but we are also building an archive where everything must be converted before it can be seen. The untranslated reel is invisible. Its contents might as well not exist.</p>
+    </div>
+
+    <!-- FRAME 4 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 004 — Accession No. 4471-D</div>
+      <h2>Emulsion and Memory</h2>
+      <p>Silver has a property that no digital storage medium possesses: it degrades honestly. A microfilm reel exposed to humidity will develop vinegar syndrome—the acetate base decomposes, releasing acetic acid, warping the film into a convex curve. There is no error correction. No redundancy check. The degradation is visible, chemical, irreversible.</p>
+      <p>Digital data, by contrast, fails silently. A bit flip goes undetected until the moment someone tries to read the file and finds something impossible—a photograph with a face made of geometry errors, a document missing its middle paragraph. The failure mode is invisibility itself.</p>
+    </div>
+
+    <!-- FRAME 5 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 005 — Accession No. 4471-E</div>
+      <h2>The Mechanics of Reading</h2>
+      <p>To operate a microfilm reader is to perform a small act of faith. You advance the film blindly—you cannot see what comes next until it passes through the gate. The mechanism demands patience. Rush the wheel, overshoot the frame, and you must reverse, re-advance, re-focus. The machine does not forgive haste.</p>
+      <p>This is not a flaw. It is a feature. The slowness forces attention. In a world where information arrives faster than thought, the microfilm reader imposes a rhythm: advance, focus, read, advance. One frame at a time. The speed of reading becomes the speed of the wheel.</p>
+    </div>
+
+    <!-- FRAME 6 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 006 — Accession No. 4471-F</div>
+      <h2>Scanner Light</h2>
+      <p>The illumination source in archival readers has shifted over decades. Carbon arc lamps gave way to tungsten halogen, then to cold-cathode fluorescent, and now to LED arrays calibrated to 5000K color temperature—the same spectrum used in forensic document analysis. The light is not neutral. It reveals certain wavelengths of ink while suppressing others, making faded entries legible that would otherwise vanish under ordinary illumination.</p>
+      <p>What you see on the screen is not the film. It is the film interpreted through a specific configuration of light, lens, and sensor. Every reading is already a translation.</p>
+    </div>
+
+    <!-- FRAME 7 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 007 — Accession No. 4471-G</div>
+      <h2>Depth of Field</h2>
+      <p>In optical terms, depth of field is the distance range within which objects appear acceptably sharp. On a microfilm reader, this range is brutally narrow—perhaps 1.5mm at the focal plane. Film that is even slightly warped from age falls outside this window. Text curves away from sharpness at the edges, readable only if the operator tilts the glass or applies pressure to flatten the emulsion against the gate.</p>
+      <p>The metaphor extends beyond optics. Information that exists just outside our attention is no less real—it simply requires a different focal mechanism to resolve. We choose what to sharpen. Everything else remains blur.</p>
+    </div>
+
+    <!-- FRAME 8 -->
+    <div class="frame-break"></div>
+    <div class="text-block">
+      <div class="meta">Frame 008 — Accession No. 4471-H</div>
+      <h2>Closing Transmission</h2>
+      <p>This document terminates at frame 008. The reel continues beyond this point—unscanned, unfocused, unread. Perhaps another operator will load it into their machine. Perhaps they will turn the wheel slowly, watching each line emerge from blur into clarity, then back into blur as it passes below the gate.</p>
+      <p style="color:#88CCEE;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-top:24px;">END OF REEL 01 — ARCHIVUM TRANSMISSION COMPLETE</p>
+    </div>
+
+    <div class="frame-break"></div>
+    <div style="height:30vh"></div>
+  </div>
+</div>
+
+<!-- GRAIN OVERLAY -->
+<canvas id="grain"></canvas>
+
+<!-- MOTION TOGGLE -->
+<button id="motion-toggle" aria-label="Toggle animations">Motion: On</button>
+
+<script>
+(function(){
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let motionEnabled = !prefersReduced;
+
+  const viewport = document.getElementById('viewport');
+  const filmStrip = document.getElementById('film-strip');
+  const grainCanvas = document.getElementById('grain');
+  const scanline = document.getElementById('scanline');
+  const motionToggle = document.getElementById('motion-toggle');
+  const sprocketLeft = document.getElementById('sprocket-left');
+  const sprocketRight = document.getElementById('sprocket-right');
+
+  // ── SPROCKETS ──
+  function buildSprockets(){
+    const count = 200;
+    [sprocketLeft, sprocketRight].forEach(rail => {
+      rail.innerHTML = '';
+      for(let i = 0; i < count; i++){
+        const hole = document.createElement('div');
+        hole.className = 'sprocket-hole';
+        rail.appendChild(hole);
+      }
+    });
+  }
+  buildSprockets();
+
+  // ── ENTRANCE ANIMATION ──
+  requestAnimationFrame(() => {
+    if(motionEnabled){
+      filmStrip.classList.add('loaded');
+    } else {
+      filmStrip.style.opacity = '1';
+      filmStrip.style.filter = 'none';
+      filmStrip.style.transform = 'none';
+    }
+  });
+
+  // ── FOCUS MECHANIC ──
+  const blocks = document.querySelectorAll('.text-block');
+  const vh = () => window.innerHeight;
+
+  function updateFocus(){
+    if(!motionEnabled) return;
+    const center = vh() / 2;
+    const maxDist = vh() * 0.5;
+
+    blocks.forEach(block => {
+      const rect = block.getBoundingClientRect();
+      const blockCenter = rect.top + rect.height / 2;
+      const dist = Math.abs(blockCenter - center);
+      const ratio = Math.min(dist / maxDist, 1);
+
+      let filter;
+      if(ratio < 0.12){
+        filter = 'blur(0px) contrast(1.2) brightness(1.1)';
+      } else if(ratio < 0.35){
+        const t = (ratio - 0.12) / 0.23;
+        const b = 3 * t;
+        const c = 1.2 - 0.2 * t;
+        const br = 1.1 - 0.2 * t;
+        filter = `blur(${b.toFixed(1)}px) contrast(${c.toFixed(2)}) brightness(${br.toFixed(2)})`;
+      } else {
+        const t = Math.min((ratio - 0.35) / 0.65, 1);
+        const b = 3 + 7 * t;
+        const c = 1.0 - 0.3 * t;
+        const br = 0.9 - 0.3 * t;
+        filter = `blur(${b.toFixed(1)}px) contrast(${c.toFixed(2)}) brightness(${br.toFixed(2)})`;
+      }
+      block.style.filter = filter;
+    });
+  }
+
+  let ticking = false;
+  viewport.addEventListener('scroll', () => {
+    if(!ticking){
+      requestAnimationFrame(() => {
+        updateFocus();
+        ticking = false;
+      });
+      ticking = true;
+    }
+  }, {passive: true});
+
+  updateFocus();
+
+  // ── SCANLINE ──
+  let scanY = 0;
+  function animateScanline(){
+    if(!motionEnabled){
+      scanline.style.display = 'none';
+      return;
+    }
+    scanline.style.display = 'block';
+    const gate = document.getElementById('focus-gate');
+    const gateH = gate.offsetHeight;
+    scanY += 0.5;
+    if(scanY > gateH) scanY = 0;
+    scanline.style.transform = `translateY(${scanY}px)`;
+    requestAnimationFrame(animateScanline);
+  }
+  animateScanline();
+
+  // ── GRAIN ──
+  const ctx = grainCanvas.getContext('2d');
+  function resizeGrain(){
+    grainCanvas.width = window.innerWidth;
+    grainCanvas.height = window.innerHeight;
+  }
+  resizeGrain();
+  window.addEventListener('resize', resizeGrain);
+
+  function renderGrain(){
+    if(!motionEnabled){
+      ctx.clearRect(0, 0, grainCanvas.width, grainCanvas.height);
+      return;
+    }
+    const w = grainCanvas.width;
+    const h = grainCanvas.height;
+    const imageData = ctx.createImageData(w, h);
+    const data = imageData.data;
+    const len = data.length;
+    for(let i = 0; i < len; i += 4){
+      const v = Math.random() * 255 | 0;
+      data[i] = v;
+      data[i+1] = v;
+      data[i+2] = v;
+      data[i+3] = 255;
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  // Throttle grain to ~10fps for performance
+  setInterval(renderGrain, 100);
+  renderGrain();
+
+  // ── JITTER ──
+  function scheduleJitter(){
+    if(!motionEnabled) return;
+    const delay = 3000 + Math.random() * 2000;
+    setTimeout(() => {
+      if(!motionEnabled) return;
+      filmStrip.classList.add('jitter');
+      setTimeout(() => {
+        filmStrip.classList.remove('jitter');
+      }, 100);
+      scheduleJitter();
+    }, delay);
+  }
+  if(motionEnabled) scheduleJitter();
+
+  // ── MOTION TOGGLE ──
+  motionToggle.addEventListener('click', () => {
+    motionEnabled = !motionEnabled;
+    motionToggle.textContent = motionEnabled ? 'Motion: On' : 'Motion: Off';
+    if(!motionEnabled){
+      document.body.classList.add('no-motion');
+      blocks.forEach(b => b.style.filter = 'none');
+      ctx.clearRect(0, 0, grainCanvas.width, grainCanvas.height);
+      scanline.style.display = 'none';
+      filmStrip.classList.remove('loaded');
+      filmStrip.style.opacity = '1';
+      filmStrip.style.filter = 'none';
+      filmStrip.style.transform = 'none';
+    } else {
+      document.body.classList.remove('no-motion');
+      updateFocus();
+      renderGrain();
+      animateScanline();
+      scheduleJitter();
+    }
+  });
+
+  if(prefersReduced){
+    motionEnabled = false;
+    motionToggle.textContent = 'Motion: Off';
+    document.body.classList.add('no-motion');
+    filmStrip.style.opacity = '1';
+    filmStrip.style.filter = 'none';
+    filmStrip.style.transform = 'none';
+  }
+})();
+</script>
+</body>
+</html>

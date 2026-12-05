@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brush &amp; Nap — Anisotropic Soft-Body Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@300&family=Ogg&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a121b}
+canvas{display:block;width:100vw;height:100vh}
+#overlay{position:fixed;bottom:2rem;left:2rem;pointer-events:none;z-index:10}
+#title{font-family:'Ogg',serif;font-size:clamp(1.6rem,4vw,3.2rem);color:#d4c5d8;letter-spacing:.05em;line-height:1.1}
+#subtitle{font-family:'Lora',serif;font-weight:300;font-size:clamp(.75rem,1.5vw,1.1rem);color:#5c3a5d;margin-top:.4rem;letter-spacing:.02em}
+@media(prefers-reduced-motion){#title,#subtitle{opacity:1!important}}
+</style>
+</head>
+<body>
+<div id="overlay"><div id="title">Brush &amp; Nap</div><div id="subtitle">Anisotropic Soft-Body Study</div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.155.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.155.0/examples/jsm/"}}</script>
+<script type="module">
+import*as THREE from'three';
+
+/* ── constants ─────────────────────────────────────────── */
+const BG=new THREE.Color(0x1a121b),BASE_COL=new THREE.Color(0x5c3a5d),HI_COL=new THREE.Color(0xd4c5d8);
+const CUSHION_W=2,CUSHION_H=2,CUSHION_D=.5,RADIUS=.15,SEG_X=64,SEG_Y=64,SEG_Z=16;
+const SPRING_K=120,DAMPING=8,MASS=1,BRUSH_RADIUS=.45,BRUSH_STRENGTH=.18;
+const REDUCED_MOTION=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ── renderer ──────────────────────────────────────────── */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.2;
+document.body.prepend(renderer.domElement);
+
+/* ── scene / camera ────────────────────────────────────── */
+const scene=new THREE.Scene();
+scene.background=BG;
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.1,50);
+camera.position.set(0,0,5);
+camera.lookAt(0,0,0);
+
+/* ── lights (for reference, not used by custom shader) ── */
+const dirLight=new THREE.DirectionalLight(0xd4c5d8,3);
+dirLight.position.set(5,5,5);scene.add(dirLight);
+scene.add(new THREE.AmbientLight(0x1a121b,.2));
+
+/* ── rounded box geometry ──────────────────────────────── */
+function makeRoundedBox(w,h,d,r,sx,sy,sz){
+  const hw=w/2-r,hh=h/2-r,hd=d/2-r;
+  const g=new THREE.BoxGeometry(w,h,d,sx,sy,sz);
+  const pos=g.attributes.position,nor=g.attributes.normal;
+  const v=new THREE.Vector3(),cv=new THREE.Vector3(),n=new THREE.Vector3();
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i);
+    cv.set(Math.max(-hw,Math.min(hw,v.x)),Math.max(-hh,Math.min(hh,v.y)),Math.max(-hd,Math.min(hd,v.z)));
+    n.subVectors(v,cv);
+    if(n.length()>1e-6){n.normalize().multiplyScalar(r);v.copy(cv).add(n);}else{continue;}
+    pos.setXYZ(i,v.x,v.y,v.z);nor.setXYZ(i,n.x/n.length(),n.y/n.length(),n.z/n.length());
+  }
+  pos.needsUpdate=true;nor.needsUpdate=true;g.computeBoundingSphere();return g;
+}
+
+const geo=makeRoundedBox(CUSHION_W,CUSHION_H,CUSHION_D,RADIUS,SEG_X,SEG_Y,SEG_Z);
+geo.deleteAttribute('uv');
+const vCount=geo.attributes.position.count;
+
+/* ── text displacement texture ─────────────────────────── */
+function createTextTex(){
+  const c=document.createElement('canvas');c.width=1024;c.height=512;
+  const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,1024,512);
+  x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+  x.font='bold 90px Georgia,serif';x.fillText('VELVET',512,195);
+  x.font='bold 56px Georgia,serif';x.fillText('& VOID',512,310);
+  const t=new THREE.CanvasTexture(c);t.flipY=false;return t;
+}
+const textTex=createTextTex();
+
+/* ── physics state arrays ──────────────────────────────── */
+const origPos=new Float32Array(vCount*3);
+const curDisp=new Float32Array(vCount*3);
+const velDisp=new Float32Array(vCount*3);
+origPos.set(geo.attributes.position.array);
+
+/* ── shader material ───────────────────────────────────── */
+const uniforms={
+  uTime:{value:0},uEntranceProgress:{value:REDUCED_MOTION?1:0},
+  uNapRotation:{value:new THREE.Vector2(0,0)},
+  uBaseColor:{value:BASE_COL},uHighlightColor:{value:HI_COL},
+  uLightDir:{value:new THREE.Vector3(5,5,5).normalize()},
+  uAmbientColor:{value:new THREE.Color(0x1a121b)},uAmbientIntensity:{value:.2},
+  uTextMap:{value:textTex},uCamPos:{value:camera.position.clone()},
+};
+
+const vertSrc=`
+attribute vec3 aNapDir;
+varying vec3 vWorldPos,vNormal,vTangent,vBitangent,vOrigPos,vViewDir;
+varying vec2 vUv;
+void main(){
+  vOrigPos=position;
+  vec4 wp=modelMatrix*vec4(position,1.);
+  vWorldPos=wp.xyz;
+  mat3 nm=transpose(inverse(mat3(modelMatrix)));
+  vNormal=normalize(nm*normal);
+  vec3 T=aNapDir+vec3(uNapRotation.x,uNapRotation.y,0.);
+  T=normalize((modelMatrix*vec4(T,0.)).xyz);
+  vec3 N=vNormal;
+  T=normalize(T-N*dot(T,N));
+  vTangent=T;vBitangent=normalize(cross(N,T));
+  vViewDir=normalize(cameraPosition-wp.xyz);
+  vUv=(position.xy+vec2(1.,1.))*.5;
+  gl_Position=projectionMatrix*viewMatrix*wp;
+}`;
+
+const fragSrc=`
+precision highp float;
+uniform float uTime,uEntranceProgress,uAmbientIntensity;
+uniform vec3 uBaseColor,uHighlightColor,uLightDir,uAmbientColor,uCamPos;
+uniform sampler2D uTextMap;
+varying vec3 vWorldPos,vNormal,vTangent,vBitangent,vOrigPos,vViewDir;
+varying vec2 vUv;
+
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 perm(vec4 x){return mod289(((x*34.)+10.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);const vec4 D=vec4(.5,.5,2.,1.);
+  vec3 i=floor(v+dot(v,C.yyy)),x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz),l=1.-g;
+  vec3 i1=min(g,l.zxy),i2=max(g,l.zxy);
+  vec3 x1=x0-i1+C.xxx,x2=x0-i2+C.yyy,x3=x0-D.xxx+i;
+  i=perm(i.zyx+vec4(D.www)+perm(i.xzy+vec4(C.xxx,C.yyy,C.xxx,0.)));
+  vec4 j=i-49.*floor(i*(1./49.));
+  vec4 p0=D.xxxx+j*D.yyyy,p1=D.zzzz+j;
+  vec4 a0=p0.xyzw+p1.xwww*D.zzzz,a1=p1.yzwz+p0.zzzz;
+  vec4 b0=vec4(a0.xy,p1.xz),b1=vec4(a0.zw,p1.yz);
+  vec4 e0,f0,g0;
+  e0=floor(b0)*C.y+C.xxx;f0=b0-e0;g0=e0-floor(e0*(1./68.))*68.+1.;
+  vec4 hh=abs(f0)-.5;
+  vec4 t1=step(hh,vec4(0.)),s=-t1+1.;
+  vec4 sh=floor(b0+.5),sf=sh-e0;
+  vec4 m0=max(.5-abs(sf),0.),m1=max(.5-abs(f0),0.);
+  vec4 mm=m0*m0*m0*m0,mn=m1*m1*m1*m1;
+  vec4 h0=t1*(mm*(2.*sf)-f0*m0)+(1.-t1)*(mn*(2.*f0)-sf*m1);
+  float n=70.*dot(h0,g0*g0*g0*g0);
+  return 1.1-.9*max(n*n,n*n*n*n);
+}
+
+vec3 aces(vec3 x){float a=2.51,b=.03,c=2.43,d=.59,e=.14;return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.,1.);}
+
+float ggx(float NoH,float a,float k){float a2=a*a;float d=NoH*NoH*(a2-1.)+1.;return a2/max(3.14159*k*pi*d*d,.001);}
+
+void main(){
+  vec3 N=normalize(vNormal),T=normalize(vTangent),B=normalize(vBitangent),V=normalize(vViewDir);
+  vec3 L=normalize(uLightDir);vec3 H=normalize(L+V);
+  float NoL=max(dot(N,L),0.),NoV=max(dot(N,V),.001),NoH=max(dot(N,H),0.);
+  float VoH=max(dot(V,H),0.);
+  float ToH=dot(T,H),BoH=dot(B,H),ToL=dot(T,L),BoL=dot(B,L),ToV=dot(T,V),BoV=dot(B,V);
+
+  /* anisotropic roughness */
+  float ax=.35,ay=.06,kS=1.;
+  float at=sqrt(max(ToH*ToH+BoH*BoH,.0001));
+  float D=ax*ay*ay/(pi*(ax*ax*at*at+ay*ay*(1.-at*at))*max(at,.001));
+  float NoT=dot(N,T),NoB=dot(N,B);
+  float VisS=.5/(max(NoL,max(NoV,(NoL*NoT+NoB*BoV)/max(NoL*NoV,.001)))+.5);
+
+  vec3 spec=uHighlightColor*D*VisS*NoL*3.;
+
+  /* velvet fresnel sheen */
+  float fres=pow(1.-NoV,4.)*.6+pow(1.-NoV,2.)*.25;
+  vec3 sheen=uHighlightColor*fres;
+
+  /* fiber noise */
+  float fiber=snoise(vOrigPos*40.)*.08+snoise(vOrigPos*80.)*.04;
+
+  /* base with nap-dependent brightness */
+  float ndl=dot(normalize(vTangent),L);
+  float napBright=mix(.7,1.3,smoothstep(-.3,.7,ndl));
+  vec3 base=uBaseColor*napBright+fiber*uBaseColor*.5;
+
+  /* hidden text reveal */
+  float textVal=texture2D(uTextMap,vUv).r;
+  float napAlign=max(dot(normalize(vTangent),L),0.);
+  float revealMask=smoothstep(.72,.92,napAlign);
+  float textGlow=textVal*revealMask;
+  base+=textGlow*uHighlightColor*.7;
+  spec+=textGlow*uHighlightColor*.4;
+
+  /* entrance wind */
+  float ep=uEntranceProgress;
+  float wave=smoothstep(ep*1.4-.3,ep*1.4,vUv.x);
+  float windNoise=snoise(vec3(vOrigPos*3.,uTime*2.))*(1.-ep)*.15;
+  base*=mix(.3,1.,wave)+windNoise;
+
+  vec3 col=base*(uAmbientColor*uAmbientIntensity+vec3(NoL)*.6)+sheen+spec;
+  col=aces(col*1.2);
+  col=pow(col,vec3(1./2.2));
+  gl_FragColor=vec4(col,1.);
+}`;
+
+const mat=new THREE.ShaderMaterial({uniforms,vertexShader:vertSrc,fragmentShader:fragSrc,side:THREE.FrontSide});
+
+/* ── mesh ──────────────────────────────────────────────── */
+const cushion=new THREE.Mesh(geo,mat);
+scene.add(cushion);
+
+/* ── compute nap direction attribute ───────────────────── */
+(function computeNap(){
+  const pos=geo.attributes.position,nor=geo.attributes.normal;
+  const nap=new Float32Array(vCount*3);
+  for(let i=0;i<vCount;i++){
+    const nx=nor.getX(i),ny=nor.getY(i),nz=nor.getZ(i);
+    let tx,ty,tz;
+    if(Math.abs(nx)<.9){tx=1;ty=0;tz=0;}else if(Math.abs(ny)<.9){tx=0;ty=1;tz=0;}else{tx=0;ty=0;tz=1;}
+    const d=tx*nx+ty*ny+tz*nz;
+    tx-=nx*d;ty-=ny*d;tz-=nz*d;
+    const len=Math.sqrt(tx*tx+ty*ty+tz*tz)||1;
+    nap[i*3]=tx/len;nap[i*3+1]=ty/len;nap[i*3+2]=tz/len;
+  }
+  geo.setAttribute('aNapDir',new THREE.BufferAttribute(nap,3));
+})();
+
+/* ── raycaster / interaction ───────────────────────────── */
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+const prevPointer=new THREE.Vector2();
+let isDragging=false,pointerDown=false;
+const dragForce=new THREE.Vector3();
+
+function updatePointer(e){
+  const x=e.clientX??e.touches?.[0]?.clientX??0;
+  const y=e.clientY??e.touches?.[0]?.clientY??0;
+  prevPointer.copy(pointer);
+  pointer.set((x/innerWidth)*2-1,-(y/innerHeight)*2+1);
+}
+
+renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;isDragging=true;updatePointer(e);prevPointer.copy(pointer);});
+window.addEventListener('pointerup',()=>{pointerDown=false;isDragging=false;});
+window.addEventListener('pointermove',e=>{updatePointer(e);});
+renderer.domElement.addEventListener('touchstart',e=>{e.preventDefault();pointerDown=true;isDragging=true;if(e.touches[0])updatePointer(e.touches[0]);},{passive:false});
+window.addEventListener('touchend',()=>{pointerDown=false;isDragging=false;});
+window.addEventListener('touchmove',e=>{if(e.touches[0])updatePointer(e.touches[0]);},{passive:true});
+
+/* ── resize ────────────────────────────────────────────── */
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+/* ── animation loop ────────────────────────────────────── */
+const clock=new THREE.Clock();
+let entranceStart=-1;
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  const elapsed=clock.getElapsedTime();
+  uniforms.uTime.value=elapsed;
+
+  /* entrance */
+  if(!REDUCED_MOTION&&entranceStart<0)entranceStart=elapsed;
+  if(entranceStart>=0){
+    uniforms.uEntranceProgress.value=Math.min((elapsed-entranceStart)/2,1);
+  }
+
+  /* breathing */
+  if(!REDUCED_MOTION){
+    const breathAmp=.02;
+    const posArr=geo.attributes.position.array;
+    for(let i=0;i<vCount;i++){
+      const i3=i*3;
+      const oy=origPos[i3+1],ox=origPos[i3];
+      const breath=Math.sin(elapsed*Math.PI+ox*2+oy*1.5)*breathAmp;
+      posArr[i3+1]=origPos[i3+1]+curDisp[i3+1]+breath;
+      posArr[i3]=origPos[i3]+curDisp[i3];
+      posArr[i3+2]=origPos[i3+2]+curDisp[i3+2];
+    }
+    geo.attributes.position.needsUpdate=true;
+  }
+
+  /* raycasting for brush interaction */
+  if(isDragging){
+    raycaster.setFromCamera(pointer,camera);
+    const hits=raycaster.intersectObject(cushion);
+    if(hits.length>0){
+      const hit=hits[0];
+      const localPoint=cushion.worldToLocal(hit.point.clone());
+      const mouseVel=new THREE.Vector2(pointer.x-prevPointer.x,pointer.y-prevPointer.y);
+      const forceMag=BRUSH_STRENGTH*Math.min(mouseVel.length()*20,.5);
+
+      const posArr=geo.attributes.position.array;
+      for(let i=0;i<vCount;i++){
+        const i3=i*3;
+        const vx=posArr[i3]-localPoint.x;
+        const vy=posArr[i3+1]-localPoint.y;
+        const vz=posArr[i3+2]-localPoint.z;
+        const dist=Math.sqrt(vx*vx+vy*vy+vz*vz);
+        if(dist<BRUSH_RADIUS){
+          const falloff=1-dist/BRUSH_RADIUS;
+          const f=falloff*falloff*forceMag;
+          velDisp[i3]+=mouseVel.x*f*3;
+          velDisp[i3+1]+=mouseVel.y*f*3;
+          velDisp[i3+2]-=f*2;
+        }
+      }
+
+      /* update nap rotation uniform */
+      uniforms.uNapRotation.value.x+=(mouseVel.x-uniforms.uNapRotation.value.x)*.1;
+      uniforms.uNapRotation.value.y+=(mouseVel.y-uniforms.uNapRotation.value.y)*.1;
+    }
+  }
+
+  /* spring-mass physics update */
+  const subSteps=3;const subDt=dt/subSteps;
+  for(let s=0;s<subSteps;s++){
+    for(let i=0;i<vCount*3;i++){
+      const springF=-SPRING_K*curDisp[i];
+      const dampF=-DAMPING*velDisp[i];
+      velDisp[i]+=(springF+dampF)*subDt;
+      curDisp[i]+=velDisp[i]*subDt;
+    }
+  }
+
+  /* update positions if not in breathing mode */
+  if(REDUCED_MOTION){
+    const posArr=geo.attributes.position.array;
+    for(let i=0;i<vCount;i++){
+      const i3=i*3;
+      posArr[i3]=origPos[i3]+curDisp[i3];
+      posArr[i3+1]=origPos[i3+1]+curDisp[i3+1];
+      posArr[i3+2]=origPos[i3+2]+curDisp[i3+2];
+    }
+    geo.attributes.position.needsUpdate=true;
+  }
+
+  /* gentle nap rotation decay */
+  if(!isDragging){
+    uniforms.uNapRotation.value.multiplyScalar(.97);
+  }
+
+  renderer.render(scene,camera);
+}
+
+animate();
+</script>
+</body>
+</html>

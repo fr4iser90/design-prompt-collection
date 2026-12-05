@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IsolatorOS — Substation Relay Lockout Protocol</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@700&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   IsolatorOS — Design Tokens
+   ============================================================ */
+:root{
+  --bg:#111111;
+  --yellow:#FFCC00;
+  --red:#E63946;
+  --offwhite:#F4F1EA;
+  --border:#333333;
+  --grid:#222222;
+  --muted:#666666;
+  --log:#888888;
+  --font-head:'Saira Condensed','Arial Narrow',sans-serif;
+  --font-mono:'IBM Plex Mono','Courier New',monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;border-radius:0!important;box-shadow:none!important;}
+
+html,body{
+  background:var(--bg);
+  color:var(--offwhite);
+  font-family:var(--font-mono);
+  font-size:14px;
+  line-height:1.5;
+  overflow-x:hidden;
+  min-height:100vh;
+}
+
+/* ============================================================
+   Hazard Stripe Utility
+   ============================================================ */
+.hazard-stripe{
+  background:repeating-linear-gradient(
+    -45deg,
+    var(--yellow),
+    var(--yellow) 10px,
+    var(--bg) 10px,
+    var(--bg) 20px
+  );
+}
+.hazard-thin{height:6px;}
+.hazard-thick{height:10px;}
+
+/* ============================================================
+   Entrance Animation — clip-path wipe
+   ============================================================ */
+#app{
+  opacity:0;
+  clip-path:inset(0 100% 0 0);
+}
+#app.reveal{
+  animation:wipeIn 1.5s cubic-bezier(0.25,0.1,0.25,1) forwards;
+}
+@keyframes wipeIn{
+  from{clip-path:inset(0 100% 0 0);opacity:1;}
+  to{clip-path:inset(0 0% 0 0);opacity:1;}
+}
+
+/* ============================================================
+   Screen Shake (Trip Event)
+   ============================================================ */
+@keyframes shake{
+  0%,100%{transform:translate(0,0);}
+  10%{transform:translate(-6px,3px);}
+  20%{transform:translate(5px,-4px);}
+  30%{transform:translate(-4px,5px);}
+  40%{transform:translate(6px,-2px);}
+  50%{transform:translate(-3px,4px);}
+  60%{transform:translate(4px,-5px);}
+  70%{transform:translate(-5px,2px);}
+  80%{transform:translate(3px,-3px);}
+  90%{transform:translate(-2px,4px);}
+}
+.shake{animation:shake 300ms linear;}
+
+/* ============================================================
+   Layout Shell
+   ============================================================ */
+#shell{
+  max-width:1000px;
+  margin:0 auto;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+}
+
+/* Top branding bar */
+#brand-bar{
+  text-align:center;
+  padding:12px 20px 8px;
+  border-bottom:1px solid var(--border);
+}
+#brand-bar h1{
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:28px;
+  letter-spacing:0.12em;
+  text-transform:uppercase;
+  color:var(--offwhite);
+}
+#brand-bar .sub{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted);
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  margin-top:2px;
+}
+
+/* Main content area */
+#content{
+  display:flex;
+  flex:1;
+  border-left:1px solid var(--border);
+  border-right:1px solid var(--border);
+}
+
+/* ============================================================
+   Status Rails
+   ============================================================ */
+.rail{
+  width:200px;
+  flex-shrink:0;
+  padding:16px 12px;
+  border-right:1px solid var(--border);
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+.rail:last-of-type{
+  border-right:none;
+  border-left:1px solid var(--border);
+}
+.rail-label{
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:13px;
+  letter-spacing:0.1em;
+  text-transform:uppercase;
+  color:var(--muted);
+  border-bottom:1px solid var(--border);
+  padding-bottom:6px;
+  margin-bottom:12px;
+}
+
+/* Telemetry */
+.telem-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  margin-bottom:10px;
+  font-size:13px;
+}
+.telem-label{color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:0.05em;}
+.telem-value{
+  font-family:var(--font-mono);
+  font-weight:700;
+  font-size:16px;
+  color:var(--offwhite);
+  transition:opacity 0.05s;
+}
+.telem-value.flicker{opacity:0.4;}
+.telem-unit{color:var(--muted);font-size:11px;margin-left:3px;}
+
+/* System Log */
+#log-container{
+  flex:1;
+  overflow-y:auto;
+  overflow-x:hidden;
+}
+.log-entry{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--log);
+  margin-bottom:4px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  opacity:0;
+  transform:translateX(20px);
+  animation:logSlideIn 0.3s ease-out forwards;
+}
+.log-entry .ts{
+  color:var(--muted);
+  font-weight:700;
+  margin-right:6px;
+}
+.log-entry.alert{color:var(--red);}
+.log-entry.warn{color:var(--yellow);}
+
+@keyframes logSlideIn{
+  to{opacity:1;transform:translateX(0);}
+}
+
+/* ============================================================
+   Main Control Panel
+   ============================================================ */
+#main-panel{
+  flex:1;
+  min-width:0;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:40px 20px;
+  /* Grid background */
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:20px 20px;
+  background-color:var(--bg);
+}
+
+/* Panel border states */
+#main-panel.state-idle{border:2px solid var(--border);}
+#main-panel.state-arming{border:3px solid var(--yellow);}
+#main-panel.state-armed{border:3px solid var(--yellow);}
+#main-panel.state-tripped{border:3px solid var(--red);}
+#main-panel.state-error{border:3px solid var(--red);}
+
+/* Border flash animations */
+@keyframes borderFlashSlow{
+  0%,49%{border-color:var(--yellow);}
+  50%,100%{border-color:var(--border);}
+}
+@keyframes borderFlashFast{
+  0%,24%{border-color:var(--yellow);}
+  25%,100%{border-color:var(--border);}
+}
+#main-panel.flash-slow{animation:borderFlashSlow 0.5s step-end infinite;}
+#main-panel.flash-fast{animation:borderFlashFast 0.125s step-end infinite;}
+#main-panel.flash-red-once{animation:borderFlashRedOnce 0.5s step-end 1;}
+@keyframes borderFlashRedOnce{
+  0%,49%{border-color:var(--red);}
+  50%,100%{border-color:var(--border);}
+}
+
+/* ============================================================
+   Status LED
+   ============================================================ */
+#led-wrapper{
+  margin-bottom:24px;
+  text-align:center;
+}
+#status-led{
+  width:28px;
+  height:28px;
+  border:2px solid var(--border);
+  display:inline-block;
+  background:var(--muted);
+}
+#led-label{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.08em;
+  margin-top:6px;
+}
+
+/* LED blink animations */
+@keyframes ledBlink1Hz{
+  0%,49%{background:var(--yellow);border-color:var(--yellow);}
+  50%,100%{background:var(--muted);border-color:var(--border);}
+}
+@keyframes ledBlink4Hz{
+  0%,12%{background:var(--yellow);border-color:var(--yellow);}
+  13%,100%{background:var(--muted);border-color:var(--border);}
+}
+@keyframes ledSolidYellow{
+  0%,100%{background:var(--yellow);border-color:var(--yellow);}
+}
+@keyframes ledSolidRed{
+  0%,100%{background:var(--red);border-color:var(--red);}
+}
+@keyframes ledFlashRed{
+  0%,49%{background:var(--red);border-color:var(--red);}
+  50%,100%{background:var(--muted);border-color:var(--border);}
+}
+#status-led.blink-1hz{animation:ledBlink1Hz 1s step-end infinite;}
+#status-led.blink-4hz{animation:ledBlink4Hz 0.25s step-end infinite;}
+#status-led.solid-yellow{animation:ledSolidYellow 0s;background:var(--yellow);border-color:var(--yellow);}
+#status-led.solid-red{animation:ledSolidRed 0s;background:var(--red);border-color:var(--red);}
+#status-led.flash-red{animation:ledFlashRed 0.5s step-end 3;}
+
+/* ============================================================
+   Toggle Switch
+   ============================================================ */
+#toggle-area{
+  text-align:center;
+  margin-bottom:20px;
+}
+#toggle-label{
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:18px;
+  letter-spacing:0.1em;
+  text-transform:uppercase;
+  color:var(--offwhite);
+  margin-bottom:12px;
+}
+#toggle-switch{
+  width:200px;
+  height:80px;
+  border:3px solid var(--border);
+  background:var(--bg);
+  cursor:pointer;
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  user-select:none;
+  -webkit-user-select:none;
+  transition:border-color 0.05s;
+  outline:none;
+}
+#toggle-switch:focus-visible{
+  outline:2px solid var(--offwhite);
+  outline-offset:3px;
+}
+#toggle-thumb{
+  width:180px;
+  height:50px;
+  background:var(--border);
+  border:2px solid var(--muted);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:16px;
+  letter-spacing:0.15em;
+  text-transform:uppercase;
+  color:var(--offwhite);
+  transition:transform 0.08s, background 0.08s, border-color 0.08s;
+  pointer-events:none;
+}
+#toggle-switch.pressed{
+  border-color:var(--yellow);
+}
+#toggle-switch.pressed #toggle-thumb{
+  background:var(--yellow);
+  border-color:var(--yellow);
+  color:var(--bg);
+  transform:translateY(3px);
+}
+#toggle-switch.spring-back #toggle-thumb{
+  animation:springBack 0.35s cubic-bezier(0.34,1.56,0.64,1) forwards;
+}
+@keyframes springBack{
+  0%{transform:translateY(3px);}
+  60%{transform:translateY(-3px);}
+  80%{transform:translateY(1px);}
+  100%{transform:translateY(0);}
+}
+#toggle-hint{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.05em;
+  margin-top:8px;
+}
+
+/* ============================================================
+   Progress Bar (Segmented)
+   ============================================================ */
+#progress-wrapper{
+  margin-bottom:20px;
+  text-align:center;
+}
+#progress-bar{
+  display:inline-flex;
+  gap:3px;
+}
+.seg{
+  width:16px;
+  height:24px;
+  border:1px solid var(--border);
+  background:var(--bg);
+  transition:background 0.08s, border-color 0.08s;
+}
+.seg.lit{
+  background:var(--yellow);
+  border-color:var(--yellow);
+}
+#progress-label{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.05em;
+  margin-top:6px;
+}
+
+/* ============================================================
+   Status Message
+   ============================================================ */
+#status-msg{
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:18px;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  min-height:28px;
+  text-align:center;
+  margin-bottom:16px;
+}
+#status-msg.error{color:var(--red);}
+#status-msg.armed-text{color:var(--yellow);}
+#status-msg.tripped-text{color:var(--red);}
+#status-msg.idle-text{color:var(--muted);}
+
+/* ============================================================
+   Reset Button
+   ============================================================ */
+#reset-btn{
+  display:none;
+  font-family:var(--font-head);
+  font-weight:700;
+  font-size:16px;
+  letter-spacing:0.1em;
+  text-transform:uppercase;
+  color:var(--offwhite);
+  background:var(--bg);
+  border:3px solid var(--red);
+  padding:12px 40px;
+  cursor:pointer;
+  outline:none;
+  min-width:44px;
+  min-height:44px;
+}
+#reset-btn:hover,#reset-btn:focus-visible{
+  background:var(--red);
+  color:var(--bg);
+}
+#reset-btn:focus-visible{
+  outline:2px solid var(--offwhite);
+  outline-offset:3px;
+}
+#reset-btn.visible{display:inline-block;}
+
+/* ============================================================
+   Mobile Ticker (hidden on desktop)
+   ============================================================ */
+#mobile-telemetry{display:none;}
+#mobile-log-ticker{display:none;}
+
+/* ============================================================
+   Responsive — Mobile (<768px)
+   ============================================================ */
+@media(max-width:767px){
+  #brand-bar h1{font-size:20px;}
+  #brand-bar .sub{font-size:10px;}
+
+  #content{flex-direction:column;border-left:none;border-right:none;}
+  .rail{display:none;}
+
+  #main-panel{
+    width:90%;
+    margin:0 auto;
+    padding:24px 16px;
+    min-height:auto;
+  }
+  #main-panel.state-idle{border-width:2px;}
+  #main-panel.state-arming,
+  #main-panel.state-armed,
+  #main-panel.state-tripped,
+  #main-panel.state-error{border-width:3px;}
+
+  #toggle-switch{width:150px;height:80px;}
+  #toggle-thumb{width:136px;height:50px;font-size:14px;}
+
+  .seg{width:12px;height:20px;}
+
+  #mobile-telemetry{
+    display:block;
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--offwhite);
+    text-align:center;
+    padding:8px 12px;
+    border-bottom:1px solid var(--border);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    letter-spacing:0.03em;
+  }
+  #mobile-telemetry .mt-val{font-weight:700;}
+
+  #mobile-log-ticker{
+    display:flex;
+    height:40px;
+    align-items:center;
+    border-top:1px solid var(--border);
+    overflow:hidden;
+    position:relative;
+    background:var(--bg);
+  }
+  #mobile-log-ticker .ticker-inner{
+    display:flex;
+    white-space:nowrap;
+    animation:tickerScroll 20s linear infinite;
+  }
+  #mobile-log-ticker .log-entry{
+    margin-right:30px;
+    font-size:11px;
+    transform:none;
+    opacity:1;
+    animation:none;
+  }
+  @keyframes tickerScroll{
+    0%{transform:translateX(100%);}
+    100%{transform:translateX(-100%);}
+  }
+
+  .hazard-thick{height:10px;}
+}
+
+/* ============================================================
+   Reduced Motion
+   ============================================================ */
+@media(prefers-reduced-motion:reduce){
+  #app.reveal{animation:none;clip-path:inset(0 0 0 0);opacity:1;}
+  .shake{animation:none;}
+  #status-led.blink-1hz,
+  #status-led.blink-4hz,
+  #status-led.flash-red{animation:none;background:var(--yellow);}
+  #main-panel.flash-slow,
+  #main-panel.flash-fast,
+  #main-panel.flash-red-once{animation:none;}
+  #toggle-switch.spring-back #toggle-thumb{animation:none;}
+  .log-entry{animation:none;opacity:1;transform:none;}
+  #mobile-log-ticker .ticker-inner{animation:none;}
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="shell">
+
+    <!-- Hazard stripe top -->
+    <div class="hazard-stripe hazard-thick"></div>
+
+    <!-- Brand Bar -->
+    <div id="brand-bar">
+      <h1>IsolatorOS</h1>
+      <div class="sub">Substation Relay Lockout Protocol &mdash; Circuit Isolation Control</div>
+    </div>
+
+    <!-- Mobile telemetry bar -->
+    <div id="mobile-telemetry">
+      VOLTAGE: <span class="mt-val" id="mt-voltage">--.-</span> kV &nbsp;&nbsp;|&nbsp;&nbsp; CURRENT: <span class="mt-val" id="mt-current">---.-</span> A &nbsp;&nbsp;|&nbsp;&nbsp; STATUS: <span class="mt-val" id="mt-status">IDLE</span>
+    </div>
+
+    <!-- Hazard stripe separator -->
+    <div class="hazard-stripe hazard-thin"></div>
+
+    <!-- Main Content Area -->
+    <div id="content">
+
+      <!-- Left Rail: Telemetry -->
+      <div class="rail" id="left-rail">
+        <div class="rail-label">Telemetry</div>
+        <div class="telem-row">
+          <span class="telem-label">Voltage</span>
+          <span><span class="telem-value" id="tel-voltage">--.-</span><span class="telem-unit">kV</span></span>
+        </div>
+        <div class="telem-row">
+          <span class="telem-label">Current</span>
+          <span><span class="telem-value" id="tel-current">---.-</span><span class="telem-unit">A</span></span>
+        </div>
+        <div class="telem-row">
+          <span class="telem-label">Frequency</span>
+          <span><span class="telem-value" id="tel-freq">--.--</span><span class="telem-unit">Hz</span></span>
+        </div>
+        <div class="telem-row">
+          <span class="telem-label">Power Factor</span>
+          <span><span class="telem-value" id="tel-pf">-.---</span><span class="telem-unit"></span></span>
+        </div>
+        <div class="telem-row">
+          <span class="telem-label">Temperature</span>
+          <span><span class="telem-value" id="tel-temp">--</span><span class="telem-unit">&deg;C</span></span>
+        </div>
+        <div class="telem-row">
+          <span class="telem-label">Breaker State</span>
+          <span><span class="telem-value" id="tel-breaker" style="color:var(--yellow)">CLOSED</span></span>
+        </div>
+      </div>
+
+      <!-- Main Control Panel -->
+      <div id="main-panel" class="state-idle">
+
+        <!-- Status LED -->
+        <div id="led-wrapper">
+          <div id="status-led" class="blink-1hz"></div>
+          <div id="led-label">System Status</div>
+        </div>
+
+        <!-- Status Message -->
+        <div id="status-msg" class="idle-text">SYSTEM IDLE</div>
+
+        <!-- Toggle Switch -->
+        <div id="toggle-area">
+          <div id="toggle-label">Main Breaker Control</div>
+          <div id="toggle-switch" tabindex="0" role="button" aria-label="Hold to arm circuit breaker, release to trip">
+            <div id="toggle-thumb">HOLD TO ARM</div>
+          </div>
+          <div id="toggle-hint">Hold spacebar or press-and-hold toggle for 3 seconds, then release</div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div id="progress-wrapper">
+          <div id="progress-bar">
+            <div class="seg" data-seg="0"></div>
+            <div class="seg" data-seg="1"></div>
+            <div class="seg" data-seg="2"></div>
+            <div class="seg" data-seg="3"></div>
+            <div class="seg" data-seg="4"></div>
+            <div class="seg" data-seg="5"></div>
+            <div class="seg" data-seg="6"></div>
+            <div class="seg" data-seg="7"></div>
+            <div class="seg" data-seg="8"></div>
+            <div class="seg" data-seg="9"></div>
+          </div>
+          <div id="progress-label">Arm Progress</div>
+        </div>
+
+        <!-- Reset Button -->
+        <button id="reset-btn" aria-label="Reset system to idle state">RESET SYSTEM</button>
+
+      </div>
+
+      <!-- Right Rail: System Log -->
+      <div class="rail" id="right-rail">
+        <div class="rail-label">System Log</div>
+        <div id="log-container"></div>
+      </div>
+
+    </div>
+
+    <!-- Hazard stripe bottom -->
+    <div class="hazard-stripe hazard-thick"></div>
+
+    <!-- Mobile Log Ticker -->
+    <div id="mobile-log-ticker">
+      <div class="ticker-inner" id="ticker-inner"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   IsolatorOS — State Machine Module
+   Separated from UI rendering logic.
+   ============================================================ */
+const States = Object.freeze({
+  IDLE: 'IDLE',
+  ARMING: 'ARMING',
+  ARMED: 'ARMED',
+  TRIPPED: 'TRIPPED',
+  ERROR: 'ERROR'
+});
+
+class StateMachine {
+  constructor() {
+    this._state = States.IDLE;
+    this._holdStart = null;
+    this._holdDuration = 3000; // ms required to arm
+    this._listeners = [];
+    this._errorTimer = null;
+  }
+
+  get state() { return this._state; }
+  get holdProgress() {
+    if (this._state !== States.ARMING || !this._holdStart) return 0;
+    return Math.min((Date.now() - this._holdStart) / this._holdDuration, 1);
+  }
+
+  onChange(fn) { this._listeners.push(fn); }
+  _emit(newState, detail) {
+    const prev = this._state;
+    this._state = newState;
+    this._listeners.forEach(fn => fn(newState, prev, detail));
+  }
+
+  /** Begin arming sequence (user pressed toggle) */
+  beginArm() {
+    if (this._state !== States.IDLE) return;
+    this._holdStart = Date.now();
+    this._emit(States.ARMING);
+  }
+
+  /** User released toggle */
+  releaseArm() {
+    if (this._state === States.ARMING) {
+      const elapsed = Date.now() - this._holdStart;
+      this._holdStart = null;
+      if (elapsed >= this._holdDuration) {
+        this._emit(States.ARMED);
+      } else {
+        this._emit(States.ERROR, { reason: 'HOLD TOO SHORT' });
+        this._errorTimer = setTimeout(() => {
+          this._errorTimer = null;
+          this._emit(States.IDLE);
+        }, 2000);
+      }
+    } else if (this._state === States.ARMED) {
+      this._emit(States.TRIPPED);
+    }
+  }
+
+  /** Update hold progress (called from render loop during ARMING) */
+  tick() {
+    if (this._state === States.ARMING && this._holdStart) {
+      const elapsed = Date.now() - this._holdStart;
+      if (elapsed >= this._holdDuration) {
+        this._emit(States.ARMED);
+      }
+    }
+  }
+
+  /** Reset from TRIPPED back to IDLE */
+  reset() {
+    if (this._state === States.TRIPPED) {
+      this._emit(States.IDLE);
+    }
+  }
+
+  destroy() {
+    if (this._errorTimer) clearTimeout(this._errorTimer);
+  }
+}
+
+/* ============================================================
+   IsolatorOS — UI Renderer Module
+   ============================================================ */
+class UIRenderer {
+  constructor(stateMachine) {
+    this.sm = stateMachine;
+    this.el = {};
+    this.telemetryInterval = null;
+    this.tickRAF = null;
+    this.logs = [];
+    this.maxLogs = 50;
+    this.voltageBase = 138.0;
+    this.currentBase = 450.0;
+    this.tripTime = null;
+
+    this._cacheElements();
+    this._bindEvents();
+    this._startTelemetry();
+
+    sm.onChange((next, prev, detail) => this._onStateChange(next, prev, detail));
+    this._render(States.IDLE);
+  }
+
+  _cacheElements() {
+    this.el.app = document.getElementById('app');
+    this.el.panel = document.getElementById('main-panel');
+    this.el.led = document.getElementById('status-led');
+    this.el.ledLabel = document.getElementById('led-label');
+    this.el.statusMsg = document.getElementById('status-msg');
+    this.el.toggleSwitch = document.getElementById('toggle-switch');
+    this.el.toggleThumb = document.getElementById('toggle-thumb');
+    this.el.toggleHint = document.getElementById('toggle-hint');
+    this.el.progressBar = document.getElementById('progress-bar');
+    this.el.progressLabel = document.getElementById('progress-label');
+    this.el.resetBtn = document.getElementById('reset-btn');
+    this.el.segments = document.querySelectorAll('.seg');
+    this.el.logContainer = document.getElementById('log-container');
+    this.el.tickerInner = document.getElementById('ticker-inner');
+    // Desktop telemetry
+    this.el.telVoltage = document.getElementById('tel-voltage');
+    this.el.telCurrent = document.getElementById('tel-current');
+    this.el.telFreq = document.getElementById('tel-freq');
+    this.el.telPf = document.getElementById('tel-pf');
+    this.el.telTemp = document.getElementById('tel-temp');
+    this.el.telBreaker = document.getElementById('tel-breaker');
+    // Mobile telemetry
+    this.el.mtVoltage = document.getElementById('mt-voltage');
+    this.el.mtCurrent = document.getElementById('mt-current');
+    this.el.mtStatus = document.getElementById('mt-status');
+  }
+
+  _bindEvents() {
+    const ts = this.el.toggleSwitch;
+    let isPressed = false;
+
+    // Mouse events
+    ts.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (isPressed) return;
+      isPressed = true;
+      this.sm.beginArm();
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (!isPressed) return;
+      isPressed = false;
+      this.sm.releaseArm();
+      this._springBack();
+    });
+
+    // Touch events
+    ts.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (isPressed) return;
+      isPressed = true;
+      this.sm.beginArm();
+    }, { passive: false });
+
+    document.addEventListener('touchend', () => {
+      if (!isPressed) return;
+      isPressed = false;
+      this.sm.releaseArm();
+      this._springBack();
+    });
+
+    // Keyboard
+    let keyHeld = false;
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !keyHeld) {
+        e.preventDefault();
+        keyHeld = true;
+        this.sm.beginArm();
+      }
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && keyHeld) {
+        e.preventDefault();
+        keyHeld = false;
+        this.sm.releaseArm();
+        this._springBack();
+      }
+    });
+
+    // Reset button
+    this.el.resetBtn.addEventListener('click', () => {
+      this.sm.reset();
+    });
+  }
+
+  _springBack() {
+    const ts = this.el.toggleSwitch;
+    ts.classList.remove('pressed');
+    ts.classList.add('spring-back');
+    setTimeout(() => ts.classList.remove('spring-back'), 350);
+  }
+
+  _onStateChange(next, prev, detail) {
+    const now = this._timestamp();
+
+    switch (next) {
+      case States.IDLE:
+        this.addLog('SYSTEM READY — AWAITING COMMAND', 'normal');
+        break;
+      case States.ARMING:
+        this.addLog('ARM SEQUENCE STARTED', 'warn');
+        break;
+      case States.ARMED:
+        this.addLog('BREAKER ARMED — RELEASE TO TRIP', 'warn');
+        break;
+      case States.TRIPPED:
+        this.addLog('BREAKER OPENED — CIRCUIT ISOLATED', 'alert');
+        this.triggerShake();
+        break;
+      case States.ERROR:
+        this.addLog('ERROR: ' + (detail?.reason || 'UNKNOWN'), 'alert');
+        break;
+    }
+
+    this._render(next);
+  }
+
+  _render(state) {
+    const p = this.el.panel;
+    const led = this.el.led;
+    const msg = this.el.statusMsg;
+    const ts = this.el.toggleSwitch;
+    const thumb = this.el.toggleThumb;
+
+    // Clear all state classes
+    p.className = '';
+    led.className = '';
+    msg.className = '';
+
+    // Remove border flash classes
+    p.classList.remove('flash-slow', 'flash-fast', 'flash-red-once');
+
+    switch (state) {
+      case States.IDLE:
+        p.classList.add('state-idle');
+        led.classList.add('blink-1hz');
+        msg.classList.add('idle-text');
+        msg.textContent = 'SYSTEM IDLE';
+        thumb.textContent = 'HOLD TO ARM';
+        ts.classList.remove('pressed');
+        this._clearSegments();
+        this.el.resetBtn.classList.remove('visible');
+        this.el.progressLabel.textContent = 'Arm Progress';
+        break;
+
+      case States.ARMING:
+        p.classList.add('state-arming', 'flash-slow');
+        led.classList.add('blink-4hz');
+        msg.classList.add('armed-text');
+        msg.textContent = 'ARMING... HOLD STEADY';
+        thumb.textContent = 'ARMING';
+        ts.classList.add('pressed');
+        this.el.progressLabel.textContent = 'Arming In Progress';
+        break;
+
+      case States.ARMED:
+        p.classList.add('state-armed');
+        led.classList.add('solid-yellow');
+        msg.classList.add('armed-text');
+        msg.textContent = 'ARMED — RELEASE TO TRIP';
+        thumb.textContent = 'RELEASE';
+        ts.classList.add('pressed');
+        this._fillAllSegments();
+        this.el.progressLabel.textContent = 'Arming Complete';
+        break;
+
+      case States.TRIPPED:
+        p.classList.add('state-tripped');
+        led.classList.add('solid-red');
+        msg.classList.add('tripped-text');
+        msg.textContent = 'CIRCUIT TRIPPED — LOCKOUT ACTIVE';
+        thumb.textContent = 'OFF';
+        ts.classList.remove('pressed');
+        this._clearSegments();
+        this.el.resetBtn.classList.add('visible');
+        this.el.progressLabel.textContent = 'System Locked Out';
+        break;
+
+      case States.ERROR:
+        p.classList.add('state-error', 'flash-red-once');
+        led.classList.add('flash-red');
+        msg.classList.add('error');
+        msg.textContent = 'ERROR: HOLD TOO SHORT';
+        thumb.textContent = 'HOLD TO ARM';
+        ts.classList.remove('pressed');
+        this._clearSegments();
+        this.el.progressLabel.textContent = 'Error — Retrying';
+        break;
+    }
+
+    // Start/stop tick loop for ARMING state
+    if (state === States.ARMING) {
+      this._startTickLoop();
+    } else {
+      this._stopTickLoop();
+    }
+  }
+
+  _startTickLoop() {
+    if (this.tickRAF) return;
+    const tick = () => {
+      if (this.sm.state !== States.ARMING) {
+        this._stopTickLoop();
+        return;
+      }
+      this.sm.tick();
+      const progress = this.sm.holdProgress;
+      this._updateSegments(progress);
+
+      // Adjust border flash frequency based on progress
+      const panel = this.el.panel;
+      panel.classList.remove('flash-slow', 'flash-fast');
+      if (progress > 0.7) {
+        panel.classList.add('flash-fast');
+      } else {
+        panel.classList.add('flash-slow');
+      }
+
+      this.tickRAF = requestAnimationFrame(tick);
+    };
+    this.tickRAF = requestAnimationFrame(tick);
+  }
+
+  _stopTickLoop() {
+    if (this.tickRAF) {
+      cancelAnimationFrame(this.tickRAF);
+      this.tickRAF = null;
+    }
+    const panel = this.el.panel;
+    panel.classList.remove('flash-slow', 'flash-fast');
+  }
+
+  _updateSegments(progress) {
+    const total = this.el.segments.length;
+    const lit = Math.floor(progress * total);
+    this.el.segments.forEach((seg, i) => {
+      if (i < lit) {
+        seg.classList.add('lit');
+      } else {
+        seg.classList.remove('lit');
+      }
+    });
+  }
+
+  _fillAllSegments() {
+    this.el.segments.forEach(seg => seg.classList.add('lit'));
+  }
+
+  _clearSegments() {
+    this.el.segments.forEach(seg => seg.classList.remove('lit'));
+  }
+
+  triggerShake() {
+    const shell = document.getElementById('shell');
+    shell.classList.add('shake');
+    setTimeout(() => shell.classList.remove('shake'), 300);
+  }
+
+  /* ---- Telemetry Simulation ---- */
+  _startTelemetry() {
+    this._updateTelemetry();
+    this.telemetryInterval = setInterval(() => this._updateTelemetry(), 500);
+  }
+
+  _updateTelemetry() {
+    const isTripped = this.sm.state === States.TRIPPED;
+    const noise = () => (Math.random() - 0.5) * 2;
+
+    let v, a, f, pf, temp;
+    if (isTripped) {
+      v = 0; a = 0; f = 0; pf = 0; temp = 22;
+    } else {
+      v = this.voltageBase + noise() * 0.5;
+      a = this.currentBase + noise() * 15;
+      f = 60.0 + noise() * 0.05;
+      pf = 0.95 + noise() * 0.01;
+      temp = 42 + noise() * 2;
+    }
+
+    const setVal = (el, val) => {
+      if (!el) return;
+      el.classList.add('flicker');
+      setTimeout(() => el.classList.remove('flicker'), 50);
+      el.textContent = val;
+    };
+
+    setVal(this.el.telVoltage, v.toFixed(1));
+    setVal(this.el.telCurrent, a.toFixed(1));
+    setVal(this.el.telFreq, f.toFixed(2));
+    setVal(this.el.telPf, pf.toFixed(3));
+    setVal(this.el.telTemp, Math.round(temp).toString());
+
+    if (this.el.telBreaker) {
+      this.el.telBreaker.textContent = isTripped ? 'OPEN' : 'CLOSED';
+      this.el.telBreaker.style.color = isTripped ? 'var(--red)' : 'var(--yellow)';
+    }
+
+    // Mobile
+    setVal(this.el.mtVoltage, v.toFixed(1));
+    setVal(this.el.mtCurrent, a.toFixed(1));
+    this.el.mtStatus.textContent = this.sm.state;
+  }
+
+  /* ---- Logging ---- */
+  _timestamp() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map(n => String(n).padStart(2, '0')).join(':');
+  }
+
+  addLog(message, type) {
+    const ts = this._timestamp();
+    const entry = { ts, message, type };
+    this.logs.unshift(entry);
+    if (this.logs.length > this.maxLogs) this.logs.pop();
+
+    // Desktop log
+    const div = document.createElement('div');
+    div.className = 'log-entry' + (type === 'alert' ? ' alert' : type === 'warn' ? ' warn' : '');
+    div.innerHTML = '<span class="ts">' + ts + '</span>' + message;
+    this.el.logContainer.prepend(div);
+
+    // Trim desktop log DOM
+    while (this.el.logContainer.children.length > this.maxLogs) {
+      this.el.logContainer.removeChild(this.el.logContainer.lastChild);
+    }
+
+    // Mobile ticker — keep last 5
+    this._updateTicker();
+  }
+
+  _updateTicker() {
+    const recent = this.logs.slice(0, 5);
+    this.el.tickerInner.innerHTML = recent.map(e => {
+      const cls = e.type === 'alert' ? ' alert' : e.type === 'warn' ? ' warn' : '';
+      return '<div class="log-entry' + cls + '"><span class="ts">' + e.ts + '</span>' + e.message + '</div>';
+    }).join('');
+  }
+}
+
+/* ============================================================
+   Initialization
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', () => {
+  const app = document.getElementById('app');
+
+  // Entrance animation
+  app.classList.add('reveal');
+
+  // Initialize state machine and UI
+  const sm = new StateMachine();
+  const ui = new UIRenderer(sm);
+
+  // Initial log after entrance animation completes
+  setTimeout(() => {
+    ui.addLog('SYSTEM INIT COMPLETE', 'normal');
+    ui.addLog('ALL PARAMETERS NOMINAL', 'normal');
+    ui.addLog('BREAKER STATUS: CLOSED', 'normal');
+  }, 1600);
+});
+</script>
+
+</body>
+</html>

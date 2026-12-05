@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Ink Bleed Circuit</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #f1faee; font-family: 'Space Grotesk', sans-serif; }
+canvas#gameCanvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+#hud { position: fixed; top: 16px; left: 16px; z-index: 10; pointer-events: none; }
+#hud .label { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #1a1a1a; letter-spacing: 0.5px; text-transform: uppercase; opacity: 0.7; }
+#hud .value { font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 700; color: #1a1a1a; }
+#hud .timer-row { margin-bottom: 8px; }
+#dryHint { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #1a1a1a; opacity: 0.5; text-align: center; pointer-events: none; transition: opacity 0.3s; }
+#dryBtn { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 20; width: 72px; height: 72px; border-radius: 50%; border: 3px solid #1a1a1a; background: rgba(230,57,70,0.15); color: #1a1a1a; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; letter-spacing: 1px; cursor: pointer; display: none; -webkit-tap-highlight-color: transparent; user-select: none; transition: background 0.1s, transform 0.1s; }
+#dryBtn:active { background: rgba(230,57,70,0.4); transform: translateX(-50%) scale(0.92); }
+#dryBtn.cooldown { opacity: 0.3; pointer-events: none; }
+#overlay { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(241,250,238,0.97); transition: opacity 0.4s; }
+#overlay.hidden { opacity: 0; pointer-events: none; }
+#overlay h1 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(32px, 6vw, 64px); color: #1a1a1a; letter-spacing: -1px; margin-bottom: 8px; }
+#overlay .subtitle { font-family: 'IBM Plex Mono', monospace; font-size: clamp(11px, 1.8vw, 14px); color: #e63946; margin-bottom: 32px; letter-spacing: 2px; text-transform: uppercase; }
+#overlay .instructions { font-family: 'IBM Plex Mono', monospace; font-size: clamp(10px, 1.4vw, 13px); color: #1a1a1a; opacity: 0.6; max-width: 420px; text-align: center; line-height: 1.7; margin-bottom: 36px; }
+#startBtn { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; padding: 14px 48px; border: 3px solid #1a1a1a; background: #1a1a1a; color: #f1faee; cursor: pointer; letter-spacing: 1px; transition: all 0.15s; }
+#startBtn:hover { background: #e63946; border-color: #e63946; }
+#resultOverlay { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(241,250,238,0.95); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+#resultOverlay.show { opacity: 1; pointer-events: auto; }
+#resultOverlay h2 { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: clamp(28px, 5vw, 48px); margin-bottom: 12px; }
+#resultOverlay .msg { font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: #1a1a1a; opacity: 0.7; margin-bottom: 28px; }
+#resultOverlay button { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 14px; padding: 12px 36px; border: 2px solid #1a1a1a; background: #1a1a1a; color: #f1faee; cursor: pointer; letter-spacing: 1px; }
+@media (pointer: coarse) {
+  #dryBtn { display: block; }
+  #dryHint { bottom: 110px; }
+}
+@media (max-width: 600px) {
+  #hud { top: 10px; left: 10px; }
+  #hud .label { font-size: 10px; }
+  #hud .value { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #overlay, #resultOverlay { transition: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="hud">
+  <div class="timer-row"><span class="label">Time</span><br><span class="value" id="timerVal">30.0</span></div>
+  <div><span class="label">Level</span><br><span class="value" id="levelVal">1</span></div>
+</div>
+<div id="dryHint">Press SPACE to dry ink</div>
+<button id="dryBtn">DRY</button>
+<div id="overlay">
+  <h1>Ink Bleed Circuit</h1>
+  <div class="subtitle">Capillary Logic Puzzle</div>
+  <div class="instructions">Draw wet ink paths from the Source node to the Target node.<br>Ink bleeds into paper — press SPACE to dry and freeze it.<br>Connect before time runs out. Don't let ink reach the edges!</div>
+  <button id="startBtn">START</button>
+</div>
+<div id="resultOverlay">
+  <h2 id="resultTitle"></h2>
+  <div class="msg" id="resultMsg"></div>
+  <button id="resultBtn"></button>
+</div>
+<script>
+(function() {
+'use strict';
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const timerEl = document.getElementById('timerVal');
+const levelEl = document.getElementById('levelVal');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const resultOverlay = document.getElementById('resultOverlay');
+const resultTitle = document.getElementById('resultTitle');
+const resultMsg = document.getElementById('resultMsg');
+const resultBtn = document.getElementById('resultBtn');
+const dryBtn = document.getElementById('dryBtn');
+const dryHint = document.getElementById('dryHint');
+
+// Sim resolution
+const SIM_SCALE = 4; // each sim pixel = 4 screen pixels
+let W, H, SW, SH;
+let paperTexture, inkState, inkDensity;
+// inkState: 0=empty, 1=wet, 2=solid
+let sourceNode, targetNode;
+let level = 1;
+let timer = 30;
+let gameState = 'menu'; // menu, playing, win, lose
+let isDrawing = false;
+let drawPos = { x: 0, y: 0 };
+let drawTarget = { x: 0, y: 0 };
+let lastDrawSim = null;
+let dryCooldown = 0;
+let frameCount = 0;
+let flashTimer = 0;
+let shakeTimer = 0;
+let winGlowPhase = 0;
+let failGlitchTimer = 0;
+let introAnim = 0;
+let introActive = false;
+let ripples = [];
+let wasteHit = false;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+  SW = Math.floor(W / SIM_SCALE);
+  SH = Math.floor(H / SIM_SCALE);
+  if (gameState === 'playing') {
+    generateLevel();
+  }
+}
+
+function generatePaperTexture() {
+  paperTexture = new Float32Array(SW * SH);
+  // Generate fiber-like noise using multiple octaves
+  for (let i = 0; i < SW * SH; i++) {
+    paperTexture[i] = 0.3 + Math.random() * 0.7;
+  }
+  // Smooth pass for fiber structure
+  const temp = new Float32Array(SW * SH);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 1; y < SH - 1; y++) {
+      for (let x = 1; x < SW - 1; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            sum += paperTexture[(y+dy)*SW + (x+dx)];
+          }
+        }
+        temp[y*SW+x] = sum / 9;
+      }
+    }
+    paperTexture.set(temp);
+  }
+  // Add directional fibers
+  for (let y = 0; y < SH; y++) {
+    for (let x = 0; x < SW; x++) {
+      const fiberNoise = Math.sin(x * 0.3 + y * 0.1) * 0.15 + Math.cos(y * 0.2) * 0.1;
+      paperTexture[y*SW+x] = Math.max(0, Math.min(1, paperTexture[y*SW+x] + fiberNoise));
+    }
+  }
+}
+
+function generateNodes() {
+  const margin = 0.15;
+  const minDist = 0.3;
+  let attempts = 0;
+  do {
+    sourceNode = {
+      sx: margin + Math.random() * (1 - 2*margin),
+      sy: margin + Math.random() * (1 - 2*margin)
+    };
+    targetNode = {
+      sx: margin + Math.random() * (1 - 2*margin),
+      sy: margin + Math.random() * (1 - 2*margin)
+    };
+    const dx = sourceNode.sx - targetNode.sx;
+    const dy = sourceNode.sy - targetNode.sy;
+    if (Math.sqrt(dx*dx + dy*dy) >= minDist) break;
+    attempts++;
+  } while (attempts < 50);
+}
+
+function generateLevel() {
+  inkState = new Uint8Array(SW * SH);
+  inkDensity = new Float32Array(SW * SH);
+  generatePaperTexture();
+  generateNodes();
+  timer = 30;
+  wasteHit = false;
+  failGlitchTimer = 0;
+  winGlowPhase = 0;
+  flashTimer = 0;
+  shakeTimer = 0;
+  ripples = [];
+  levelEl.textContent = level;
+}
+
+function getNodeScreenPos(node) {
+  return { x: node.sx * W, y: node.sy * H };
+}
+
+function getNodeRadius() {
+  return Math.max(12, Math.min(W, H) * 0.025);
+}
+
+function worldToSim(x, y) {
+  return { sx: Math.floor(x / SIM_SCALE), sy: Math.floor(y / SIM_SCALE) };
+}
+
+function addInk(simX, simY, radius, amount) {
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const nx = simX + dx;
+      const ny = simY + dy;
+      if (nx < 0 || nx >= SW || ny < 0 || ny >= SH) continue;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist <= radius) {
+        const idx = ny * SW + nx;
+        if (inkState[idx] !== 2) { // don't overwrite solid
+          inkState[idx] = 1;
+          inkDensity[idx] = Math.min(1, inkDensity[idx] + amount * (1 - dist/radius));
+        }
+      }
+    }
+  }
+}
+
+function diffuseStep() {
+  const newDensity = new Float32Array(inkDensity);
+  for (let y = 1; y < SH - 1; y++) {
+    for (let x = 1; x < SW - 1; x++) {
+      const idx = y * SW + x;
+      if (inkState[idx] !== 1) continue; // only diffuse wet ink
+      const density = inkDensity[idx];
+      if (density < 0.05) continue;
+      
+      const texResist = paperTexture[idx];
+      const bleedRate = 0.12 * (1 - texResist * 0.7);
+      
+      let totalSpread = 0;
+      const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+      for (const [ddx, ddy] of dirs) {
+        const nidx = (y+ddy)*SW + (x+ddx);
+        if (inkState[nidx] === 2) continue; // solid blocks
+        const spread = density * bleedRate * 0.25;
+        newDensity[nidx] += spread;
+        if (inkState[nidx] === 0 && spread > 0.02) {
+          inkState[nidx] = 1;
+        }
+        totalSpread += spread;
+      }
+      // Slight decay at edges
+      newDensity[idx] = Math.max(0, density - totalSpread * 0.1);
+    }
+  }
+  
+  // Check waste zone
+  const wasteMargin = Math.floor(Math.min(SW, SH) * 0.06);
+  for (let y = 0; y < SH; y++) {
+    for (let x = 0; x < SW; x++) {
+      if (x < wasteMargin || x >= SW - wasteMargin || y < wasteMargin || y >= SH - wasteMargin) {
+        if (inkState[y*SW+x] > 0 && inkDensity[y*SW+x] > 0.1) {
+          wasteHit = true;
+        }
+      }
+    }
+  }
+  
+  inkDensity = newDensity;
+}
+
+function dryAll() {
+  if (dryCooldown > 0) return;
+  let hasWet = false;
+  for (let i = 0; i < inkState.length; i++) {
+    if (inkState[i] === 1) {
+      inkState[i] = 2;
+      hasWet = true;
+    }
+  }
+  if (hasWet) {
+    flashTimer = 6;
+    dryCooldown = 30;
+  }
+}
+
+function checkWin() {
+  // BFS from source through solid ink
+  const srcSim = worldToSim(sourceNode.sx * W, sourceNode.sy * H);
+  const tgtSim = worldToSim(targetNode.sx * W, targetNode.sy * H);
+  const nodeR = Math.ceil(getNodeRadius() / SIM_SCALE) + 2;
+  
+  const visited = new Set();
+  const queue = [];
+  
+  // Seed from source area
+  for (let dy = -nodeR; dy <= nodeR; dy++) {
+    for (let dx = -nodeR; dx <= nodeR; dx++) {
+      const nx = srcSim.sx + dx;
+      const ny = srcSim.sy + dy;
+      if (nx < 0 || nx >= SW || ny < 0 || ny >= SH) continue;
+      if (dx*dx + dy*dy > nodeR*nodeR) continue;
+      const idx = ny * SW + nx;
+      if (inkState[idx] === 2) {
+        visited.add(idx);
+        queue.push(idx);
+      }
+    }
+  }
+  
+  if (queue.length === 0) return false;
+  
+  while (queue.length > 0) {
+    const idx = queue.shift();
+    const cx = idx % SW;
+    const cy = Math.floor(idx / SW);
+    
+    // Check if reached target
+    const tdx = cx - tgtSim.sx;
+    const tdy = cy - tgtSim.sy;
+    if (tdx*tdx + tdy*tdy <= nodeR*nodeR) return true;
+    
+    const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for (const [ddx, ddy] of dirs) {
+      const nx = cx + ddx;
+      const ny = cy + ddy;
+      if (nx < 0 || nx >= SW || ny < 0 || ny >= SH) continue;
+      const nidx = ny * SW + nx;
+      if (!visited.has(nidx) && inkState[nidx] === 2) {
+        visited.add(nidx);
+        queue.push(nidx);
+      }
+    }
+  }
+  return false;
+}
+
+function render() {
+  ctx.save();
+  
+  // Shake effect
+  if (shakeTimer > 0) {
+    const intensity = shakeTimer * 1.5;
+    ctx.translate(
+      (Math.random() - 0.5) * intensity,
+      (Math.random() - 0.5) * intensity
+    );
+    shakeTimer--;
+  }
+  
+  // Draw paper texture background
+  const imgData = ctx.createImageData(W, H);
+  const data = imgData.data;
+  
+  for (let sy = 0; sy < SH; sy++) {
+    for (let sx = 0; sx < SW; sx++) {
+      const idx = sy * SW + sx;
+      const tex = paperTexture[idx];
+      
+      // Base paper color with texture variation
+      let r = 241 - tex * 8;
+      let g = 250 - tex * 6;
+      let b = 238 - tex * 4;
+      
+      // Ink rendering
+      if (inkState[idx] > 0) {
+        const density = Math.min(1, inkDensity[idx]);
+        let inkR, inkG, inkB, alpha;
+        
+        if (inkState[idx] === 2) {
+          // Solid ink - opaque red
+          if (gameState === 'win' && winGlowPhase > 0) {
+            // Teal glow for win state
+            const glow = Math.sin(winGlowPhase * 0.1) * 0.3 + 0.7;
+            inkR = 42 * glow + 230 * (1-density);
+            inkG = 157 * glow + 57 * (1-density);
+            inkB = 143 * glow + 70 * (1-density);
+          } else {
+            inkR = 230;
+            inkG = 57;
+            inkB = 70;
+          }
+          alpha = density;
+        } else {
+          // Wet ink - translucent
+          inkR = 230;
+          inkG = 57;
+          inkB = 70;
+          alpha = density * 0.7;
+        }
+        
+        // Alpha blend with paper
+        r = r * (1 - alpha) + inkR * alpha;
+        g = g * (1 - alpha) + inkG * alpha;
+        b = b * (1 - alpha) + inkB * alpha;
+      }
+      
+      // Fill the SIM_SCALE x SIM_SCALE block
+      for (let py = 0; py < SIM_SCALE; py++) {
+        for (let px = 0; px < SIM_SCALE; px++) {
+          const fx = sx * SIM_SCALE + px;
+          const fy = sy * SIM_SCALE + py;
+          if (fx >= W || fy >= H) continue;
+          const pIdx = (fy * W + fx) * 4;
+          data[pIdx] = r;
+          data[pIdx+1] = g;
+          data[pIdx+2] = b;
+          data[pIdx+3] = 255;
+        }
+      }
+    }
+  }
+  
+  ctx.putImageData(imgData, 0, 0);
+  
+  // Flash overlay
+  if (flashTimer > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${flashTimer / 6 * 0.6})`;
+    ctx.fillRect(0, 0, W, H);
+    flashTimer--;
+  }
+  
+  // Waste zone indicator
+  if (failGlitchTimer > 0) {
+    const wm = Math.min(W, H) * 0.1;
+    ctx.strokeStyle = `rgba(230,57,70,${failGlitchTimer / 20})`;
+    ctx.lineWidth = 3 + Math.random() * 4;
+    ctx.strokeRect(wm/2, wm/2, W - wm, H - wm);
+    // Glitch lines
+    for (let i = 0; i < 5; i++) {
+      const gy = Math.random() * H;
+      ctx.fillStyle = `rgba(230,57,70,${Math.random() * 0.3})`;
+      ctx.fillRect(0, gy, W, 2 + Math.random() * 4);
+    }
+    failGlitchTimer--;
+  }
+  
+  // Draw nodes
+  const nodeR = getNodeRadius();
+  const srcPos = getNodeScreenPos(sourceNode);
+  const tgtPos = getNodeScreenPos(targetNode);
+  
+  // Node pulse
+  const pulse = Math.sin(frameCount * 0.05) * 0.2 + 0.8;
+  
+  // Source node
+  ctx.beginPath();
+  ctx.arc(srcPos.x, srcPos.y, nodeR * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(srcPos.x, srcPos.y, nodeR * 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#f1faee';
+  ctx.fill();
+  
+  // Target node
+  ctx.beginPath();
+  ctx.arc(tgtPos.x, tgtPos.y, nodeR * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(tgtPos.x, tgtPos.y, nodeR * 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = gameState === 'win' ? '#2a9d8f' : '#f1faee';
+  ctx.fill();
+  
+  // Labels
+  ctx.font = `${Math.max(10, nodeR * 0.6)}px 'IBM Plex Mono', monospace`;
+  ctx.fillStyle = '#1a1a1a';
+  ctx.textAlign = 'center';
+  ctx.fillText('SRC', srcPos.x, srcPos.y + nodeR + 16);
+  ctx.fillText('TGT', tgtPos.x, tgtPos.y + nodeR + 16);
+  
+  // Ripples
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i];
+    r.radius += 1.5;
+    r.alpha -= 0.04;
+    if (r.alpha <= 0) { ripples.splice(i, 1); continue; }
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(230,57,70,${r.alpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  
+  // Win traveling pulse
+  if (gameState === 'win') {
+    winGlowPhase += 0.15;
+    const t = (Math.sin(winGlowPhase) + 1) / 2;
+    const px = srcPos.x + (tgtPos.x - srcPos.x) * t;
+    const py = srcPos.y + (tgtPos.y - srcPos.y) * t;
+    ctx.beginPath();
+    ctx.arc(px, py, 8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(42,157,143,0.8)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(px, py, 16, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(42,157,143,0.3)';
+    ctx.fill();
+  }
+  
+  // Intro animation - ink drop
+  if (introActive) {
+    introAnim += 0.02;
+    if (introAnim < 1) {
+      const cx = W / 2;
+      const cy = H / 2;
+      const maxR = Math.min(W, H) * 0.3;
+      const r = maxR * easeOut(introAnim);
+      const alpha = 1 - introAnim;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(230,57,70,${alpha * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      introActive = false;
+    }
+  }
+  
+  ctx.restore();
+}
+
+function easeOut(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function update() {
+  if (gameState !== 'playing') return;
+  
+  frameCount++;
+  if (dryCooldown > 0) dryCooldown--;
+  
+  // Timer
+  timer -= 1/60;
+  timerEl.textContent = Math.max(0, timer).toFixed(1);
+  if (timer <= 0) {
+    triggerLose('Time expired!');
+    return;
+  }
+  
+  // Smooth drawing interpolation
+  if (isDrawing) {
+    const lerpSpeed = 0.3;
+    drawPos.x += (drawTarget.x - drawPos.x) * lerpSpeed;
+    drawPos.y += (drawTarget.y - drawPos.y) * lerpSpeed;
+    
+    const sim = worldToSim(drawPos.x, drawPos.y);
+    const brushR = Math.max(1, Math.floor(SIM_SCALE * 1.5));
+    addInk(sim.sx, sim.sy, brushR, 0.6);
+    
+    // Connect from last position
+    if (lastDrawSim) {
+      const dx = sim.sx - lastDrawSim.sx;
+      const dy = sim.sy - lastDrawSim.sy;
+      const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ix = Math.round(lastDrawSim.sx + dx * t);
+        const iy = Math.round(lastDrawSim.sy + dy * t);
+        addInk(ix, iy, brushR, 0.4);
+      }
+    }
+    lastDrawSim = sim;
+  }
+  
+  // Diffuse every 3 frames
+  if (frameCount % 3 === 0) {
+    diffuseStep();
+    if (wasteHit) {
+      triggerLose('Ink reached the waste zone!');
+      return;
+    }
+  }
+  
+  // Check win
+  if (checkWin()) {
+    triggerWin();
+  }
+}
+
+function triggerWin() {
+  gameState = 'win';
+  winGlowPhase = 0;
+  setTimeout(() => {
+    showResult('CIRCUIT COMPLETE', `Connected in ${(30 - timer).toFixed(1)}s`, 'NEXT LEVEL', () => {
+      level++;
+      startLevel();
+    });
+  }, 1500);
+}
+
+function triggerLose(msg) {
+  gameState = 'lose';
+  failGlitchTimer = 20;
+  shakeTimer = 12;
+  setTimeout(() => {
+    showResult('CIRCUIT FAILED', msg, 'RETRY', () => {
+      startLevel();
+    });
+  }, 800);
+}
+
+function showResult(title, msg, btnText, action) {
+  resultTitle.textContent = title;
+  resultTitle.style.color = gameState === 'win' ? '#2a9d8f' : '#e63946';
+  resultMsg.textContent = msg;
+  resultBtn.textContent = btnText;
+  resultBtn.onclick = () => {
+    resultOverlay.classList.remove('show');
+    action();
+  };
+  resultOverlay.classList.add('show');
+}
+
+function startLevel() {
+  gameState = 'playing';
+  generateLevel();
+  introActive = true;
+  introAnim = 0;
+}
+
+// Input handling
+function getPointerPos(e) {
+  if (e.touches) {
+    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  return { x: e.clientX, y: e.clientY };
+}
+
+function onPointerDown(e) {
+  if (gameState !== 'playing') return;
+  e.preventDefault();
+  isDrawing = true;
+  const pos = getPointerPos(e);
+  drawTarget.x = pos.x;
+  drawTarget.y = pos.y;
+  drawPos.x = pos.x;
+  drawPos.y = pos.y;
+  lastDrawSim = null;
+  ripples.push({ x: pos.x, y: pos.y, radius: 5, alpha: 0.6 });
+}
+
+function onPointerMove(e) {
+  if (gameState !== 'playing') return;
+  e.preventDefault();
+  const pos = getPointerPos(e);
+  drawTarget.x = pos.x;
+  drawTarget.y = pos.y;
+  if (isDrawing && frameCount % 8 === 0) {
+    ripples.push({ x: pos.x, y: pos.y, radius: 3, alpha: 0.3 });
+  }
+}
+
+function onPointerUp(e) {
+  isDrawing = false;
+  lastDrawSim = null;
+}
+
+canvas.addEventListener('pointerdown', onPointerDown);
+canvas.addEventListener('pointermove', onPointerMove);
+canvas.addEventListener('pointerup', onPointerUp);
+canvas.addEventListener('pointercancel', onPointerUp);
+canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (gameState === 'playing') dryAll();
+  }
+  if (e.code === 'KeyR') {
+    if (gameState === 'playing' || gameState === 'lose') {
+      startLevel();
+    }
+  }
+});
+
+dryBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  if (gameState === 'playing') dryAll();
+});
+
+startBtn.addEventListener('click', () => {
+  overlay.classList.add('hidden');
+  startLevel();
+});
+
+// Detect mobile
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  dryBtn.style.display = 'block';
+  dryHint.textContent = 'Tap DRY to freeze ink';
+}
+
+// Game loop
+function gameLoop() {
+  update();
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener('resize', resize);
+resize();
+generatePaperTexture();
+render();
+gameLoop();
+
+})();
+</script>
+</body>
+</html>

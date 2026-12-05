@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tsutsumu — Furoshiki Gift Wrapping</title>
+<link href="https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@400;700&family=Kosugi+Maru&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --washi: #E8D8C3;
+  --sumi: #4A3B32;
+  --indigo: #004B87;
+  --light: #F5F5F5;
+  --cloth-base: #C9B99A;
+  --cloth-fold: #B8A682;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  overflow-x: hidden;
+  background: var(--washi);
+  color: var(--sumi);
+  font-family: 'Kosugi Maru', sans-serif;
+}
+
+/* Header */
+.header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 32px;
+  background: linear-gradient(to bottom, var(--washi) 60%, transparent);
+  pointer-events: none;
+}
+.header > * { pointer-events: auto; }
+.wordmark {
+  font-family: 'Kaisei Decol', serif;
+  font-size: 28px; font-weight: 700;
+  color: var(--sumi);
+  letter-spacing: 2px;
+  user-select: none;
+}
+.wordmark span { color: var(--indigo); }
+.nav-links {
+  display: flex; gap: 20px;
+  font-size: 14px;
+}
+.nav-links a {
+  color: var(--sumi); text-decoration: none; opacity: 0.7;
+  transition: opacity 0.2s;
+}
+.nav-links a:hover { opacity: 1; }
+
+/* Layout */
+.app {
+  display: flex; flex-direction: column; align-items: center;
+  min-height: 100vh; padding-top: 70px;
+}
+.main-stage {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start;
+  gap: 32px; padding: 20px 32px; width: 100%; max-width: 1200px;
+}
+
+/* Canvas */
+.canvas-wrap {
+  position: relative;
+  flex: 1 1 500px; max-width: 640px;
+  aspect-ratio: 1 / 1;
+}
+#clothCanvas {
+  width: 100%; height: 100%;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 4px;
+}
+#clothCanvas:active { cursor: grabbing; }
+
+.state-label {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  font-family: 'Kosugi Maru', sans-serif;
+  font-size: 13px; color: var(--sumi); opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+/* Control Panel */
+.panel {
+  flex: 0 0 300px;
+  display: flex; flex-direction: column; gap: 16px;
+  padding: 24px;
+  background: rgba(74, 59, 50, 0.04);
+  border-radius: 8px;
+  border: 1px solid rgba(74, 59, 50, 0.08);
+}
+.panel h2 {
+  font-family: 'Kaisei Decol', serif;
+  font-size: 18px; font-weight: 400;
+  margin-bottom: 4px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 1px;
+  opacity: 0.6;
+}
+.field input, .field textarea {
+  font-family: 'Kosugi Maru', sans-serif;
+  font-size: 15px;
+  padding: 10px 14px;
+  border: 1px solid rgba(74,59,50,0.15);
+  border-radius: 6px;
+  background: var(--light);
+  color: var(--sumi);
+  outline: none;
+  transition: border-color 0.2s;
+}
+.field input:focus, .field textarea:focus {
+  border-color: var(--indigo);
+}
+.field textarea { resize: vertical; min-height: 80px; }
+
+.key-field {
+  display: none;
+  flex-direction: column; gap: 4px;
+  animation: fadeIn 0.3s ease;
+}
+.key-field.visible { display: flex; }
+
+.btn {
+  font-family: 'Kosugi Maru', sans-serif;
+  font-size: 14px;
+  padding: 10px 20px;
+  border: none; border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-primary {
+  background: var(--indigo); color: white;
+}
+.btn-primary:hover { background: #003a6b; }
+.btn-secondary {
+  background: transparent; color: var(--sumi);
+  border: 1px solid rgba(74,59,50,0.2);
+}
+.btn-secondary:hover { background: rgba(74,59,50,0.05); }
+
+.btn-row { display: flex; gap: 8px; }
+
+.error-msg {
+  font-size: 13px; color: #8B2500;
+  opacity: 0; transition: opacity 0.3s;
+  line-height: 1.4;
+}
+.error-msg.show { opacity: 1; }
+
+.status-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(74,59,50,0.06);
+}
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--sumi); opacity: 0.3;
+}
+.status-badge.active .status-dot { background: var(--indigo); opacity: 1; }
+
+/* Registry */
+.registry {
+  width: 100%; max-width: 1200px;
+  padding: 20px 32px 40px;
+}
+.registry h3 {
+  font-family: 'Kaisei Decol', serif;
+  font-size: 16px; font-weight: 400;
+  margin-bottom: 12px;
+  opacity: 0.7;
+}
+.registry-list {
+  display: flex; gap: 12px; flex-wrap: wrap;
+}
+.registry-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px;
+  background: rgba(74,59,50,0.04);
+  border-radius: 8px;
+  font-size: 14px;
+  border: 1px solid rgba(74,59,50,0.06);
+}
+.knot-icon {
+  width: 32px; height: 32px;
+}
+.registry-item .recipient { font-weight: bold; }
+.registry-item .privacy-tag {
+  font-size: 11px; padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(0,75,135,0.08);
+  color: var(--indigo);
+}
+
+/* Shake animation */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 50%, 90% { transform: translateX(-4px); }
+  30%, 70% { transform: translateX(4px); }
+}
+.shake { animation: shake 0.4s ease; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Instructions overlay */
+.instructions {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0.5;
+  font-size: 14px;
+  line-height: 1.6;
+  transition: opacity 0.5s;
+}
+.instructions.hidden { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shake { animation: none; }
+  @keyframes shake { /* disabled */ }
+}
+
+@media (max-width: 768px) {
+  .main-stage { padding: 12px 16px; gap: 16px; }
+  .canvas-wrap { flex: 1 1 100%; max-width: 100%; }
+  .panel { flex: 1 1 100%; }
+  .header { padding: 12px 16px; }
+  .wordmark { font-size: 22px; }
+  .registry { padding: 12px 16px 32px; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="wordmark"><span>包</span>Tsutsumu</div>
+  <nav class="nav-links">
+    <a href="#">My Gifts</a>
+    <a href="#">Settings</a>
+  </nav>
+</div>
+
+<div class="app">
+  <div class="main-stage">
+    <div class="canvas-wrap">
+      <canvas id="clothCanvas"></canvas>
+      <div class="instructions" id="instructions">
+        Drag the corners of the cloth<br>to wrap your gift message
+      </div>
+      <div class="state-label" id="stateLabel">Unwrapped</div>
+    </div>
+
+    <div class="panel">
+      <h2>Gift Details</h2>
+
+      <div class="field">
+        <label for="recipientInput">Recipient</label>
+        <input type="text" id="recipientInput" placeholder="Who is this gift for?">
+      </div>
+
+      <div class="field">
+        <label for="messageInput">Message</label>
+        <textarea id="messageInput" placeholder="Write your gift message..."></textarea>
+      </div>
+
+      <div class="field key-field" id="keyField">
+        <label for="keyInput">Privacy Key</label>
+        <input type="password" id="keyInput" placeholder="Enter key to seal or unseal">
+      </div>
+
+      <div class="error-msg" id="errorMsg">
+        The double knot resists. Enter the correct privacy key to untie.
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="wrapBtn">Wrap Gift</button>
+        <button class="btn btn-secondary" id="resetBtn">Reset Cloth</button>
+      </div>
+
+      <div style="margin-top: 8px;">
+        <div class="status-badge" id="statusBadge">
+          <div class="status-dot"></div>
+          <span id="statusText">Cloth flat — unwrapped</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="registry" id="registrySection" style="display:none;">
+    <h3>Wrapped Gifts</h3>
+    <div class="registry-list" id="registryList"></div>
+  </div>
+</div>
+
+<script>
+// ─── Cloth Physics Engine (Verlet Integration) ───────────────────────
+const canvas = document.getElementById('clothCanvas');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = rect.width;
+  H = rect.height;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// Grid setup
+const COLS = 12, ROWS = 12;
+const CLOTH_MARGIN = 0.12; // fraction of canvas
+
+class Point {
+  constructor(x, y, pinned = false) {
+    this.x = x; this.y = y;
+    this.oldX = x; this.oldY = y;
+    this.pinned = pinned;
+    this.restX = x; this.restY = y;
+    this.cornerType = null; // 'tl','tr','bl','br'
+  }
+}
+
+class Constraint {
+  constructor(p1, p2, length) {
+    this.p1 = p1; this.p2 = p2;
+    this.length = length;
+  }
+  solve() {
+    let dx = this.p2.x - this.p1.x;
+    let dy = this.p2.y - this.p1.y;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 0.0001) return;
+    let diff = (this.length - dist) / dist * 0.5;
+    let ox = dx * diff;
+    let oy = dy * diff;
+    if (!this.p1.pinned && !this.pinned(this.p1)) {
+      this.p1.x -= ox; this.p1.y -= oy;
+    }
+    if (!this.p2.pinned && !this.pinned(this.p2)) {
+      this.p2.x += ox; this.p2.y += oy;
+    }
+  }
+}
+
+let points = [];
+let constraints = [];
+let cornerIndices = {};
+let dragging = null; // { index, offsetX, offsetY }
+let clothState = 'flat'; // flat, tying, public, private
+let tieProgress = { tl: 0, tr: 0, bl: 0, br: 0 };
+let time = 0;
+let breezeEnabled = true;
+let knotTarget = null;
+let snapping = false;
+let snapTimer = 0;
+let gifts = [];
+
+function initCloth() {
+  points = [];
+  constraints = [];
+  cornerIndices = {};
+
+  const cw = W * (1 - 2 * CLOTH_MARGIN);
+  const ch = H * (1 - 2 * CLOTH_MARGIN);
+  const sx = W * CLOTH_MARGIN;
+  const sy = H * CLOTH_MARGIN;
+  const spacingX = cw / (COLS - 1);
+  const spacingY = ch / (ROWS - 1);
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = sx + c * spacingX;
+      const y = sy + r * spacingY;
+      const p = new Point(x, y);
+      const idx = r * COLS + c;
+
+      if (r === 0 && c === 0) p.cornerType = 'tl';
+      if (r === 0 && c === COLS - 1) p.cornerType = 'tr';
+      if (r === ROWS - 1 && c === 0) p.cornerType = 'bl';
+      if (r === ROWS - 1 && c === COLS - 1) p.cornerType = 'br';
+
+      if (p.cornerType) cornerIndices[p.cornerType] = idx;
+
+      points.push(p);
+    }
+  }
+
+  // Structural constraints
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const idx = r * COLS + c;
+      if (c < COLS - 1) {
+        constraints.push(new Constraint(points[idx], points[idx + 1], spacingX));
+      }
+      if (r < ROWS - 1) {
+        constraints.push(new Constraint(points[idx], points[idx + COLS], spacingY));
+      }
+      // Diagonal shear constraints for stability
+      if (c < COLS - 1 && r < ROWS - 1) {
+        const diagLen = Math.sqrt(spacingX * spacingX + spacingY * spacingY);
+        constraints.push(new Constraint(points[idx], points[idx + COLS + 1], diagLen));
+        constraints.push(new Constraint(points[idx + 1], points[idx + COLS], diagLen));
+      }
+    }
+  }
+
+  clothState = 'flat';
+  tieProgress = { tl: 0, tr: 0, bl: 0, br: 0 };
+  snapping = false;
+  updateUI();
+}
+
+function getPinnedFn() {
+  // Check if a point is being dragged
+  return function(p) {
+    if (dragging !== null) {
+      for (const key in cornerIndices) {
+        if (points[cornerIndices[key]] === p) return true;
+      }
+    }
+    return false;
+  };
+}
+
+function simulate(dt) {
+  const gravity = 0;
+  const damping = 0.97;
+  const pinnedCheck = getPinnedFn();
+
+  // Verlet integration
+  for (const p of points) {
+    if (p.pinned || pinnedCheck(p)) continue;
+
+    let vx = (p.x - p.oldX) * damping;
+    let vy = (p.y - p.oldY) * damping;
+
+    p.oldX = p.x;
+    p.oldY = p.y;
+
+    p.x += vx;
+    p.y += vy + gravity * dt * dt;
+
+    // Breeze effect when flat
+    if (breezeEnabled && clothState === 'flat') {
+      const bx = Math.sin(time * 1.5 + p.restX * 0.02 + p.restY * 0.015) * 0.15;
+      const by = Math.cos(time * 1.2 + p.restY * 0.02) * 0.1;
+      p.x += bx;
+      p.y += by;
+    }
+  }
+
+  // Snap-to-knot animation
+  if (snapping && knotTarget) {
+    snapTimer += dt;
+    const t = Math.min(snapTimer / 0.6, 1);
+    const ease = 1 - Math.pow(1 - t, 3); // ease out cubic
+
+    for (const key in knotTarget) {
+      const idx = cornerIndices[key];
+      const target = knotTarget[key];
+      const p = points[idx];
+      p.x += (target.x - p.x) * ease * 0.15;
+      p.y += (target.y - p.y) * ease * 0.15;
+    }
+
+    // Pull all points toward center proportionally
+    const cx = W / 2, cy = H / 2;
+    for (const p of points) {
+      if (pinnedCheck(p)) continue;
+      const pullStrength = ease * 0.03;
+      p.x += (cx - p.x) * pullStrength;
+      p.y += (cy - p.y) * pullStrength;
+    }
+
+    if (t >= 1) {
+      snapping = false;
+    }
+  }
+
+  // Solve constraints multiple iterations
+  for (let iter = 0; iter < 5; iter++) {
+    for (const c of constraints) {
+      c.solve();
+    }
+  }
+
+  // Boundary constraints
+  for (const p of points) {
+    if (pinnedCheck(p)) continue;
+    p.x = Math.max(5, Math.min(W - 5, p.x));
+    p.y = Math.max(5, Math.min(H - 5, p.y));
+  }
+}
+
+// ─── Rendering ────────────────────────────────────────────────────────
+function getClothColor(alpha) {
+  return `rgba(180, 160, 125, ${alpha})`;
+}
+
+function getFoldShade(r, c, tension) {
+  // Simulate fold shading based on local deformation
+  const base = 0.55 + tension * 0.15;
+  const pattern = Math.sin(c * 0.8) * 0.03 + Math.cos(r * 0.6) * 0.02;
+  return base + pattern;
+}
+
+function drawCloth() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw subtle background texture
+  ctx.fillStyle = '#E8D8C3';
+  ctx.fillRect(0, 0, W, H);
+
+  // Washi paper texture dots
+  ctx.globalAlpha = 0.03;
+  for (let i = 0; i < 200; i++) {
+    const tx = (Math.sin(i * 127.1) * 0.5 + 0.5) * W;
+    const ty = (Math.cos(i * 311.7) * 0.5 + 0.5) * H;
+    ctx.fillStyle = '#4A3B32';
+    ctx.fillRect(tx, ty, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  const opacity = clothState === 'private' ? 0.92 : 0.65;
+
+  // Draw filled quads
+  for (let r = 0; r < ROWS - 1; r++) {
+    for (let c = 0; c < COLS - 1; c++) {
+      const i0 = r * COLS + c;
+      const i1 = i0 + 1;
+      const i2 = (r + 1) * COLS + c;
+      const i3 = i2 + 1;
+
+      const p0 = points[i0], p1 = points[i1], p2 = points[i2], p3 = points[i3];
+
+      // Calculate local tension/stretch
+      const stretch = calcStretch(p0, p1, p2);
+      const shade = getFoldShade(r, c, stretch);
+
+      // Base cloth color with warm textile feel
+      const rr = Math.floor(180 * shade);
+      const gg = Math.floor(155 * shade);
+      const bb = Math.floor(115 * shade);
+
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.closePath();
+
+      ctx.fillStyle = `rgba(${rr}, ${gg}, ${bb}, ${opacity})`;
+      ctx.fill();
+
+      // Tension lines in indigo
+      if (stretch > 0.3) {
+        ctx.strokeStyle = `rgba(0, 75, 135, ${Math.min(stretch * 0.4, 0.5)})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Draw mesh lines (subtle textile weave)
+  ctx.strokeStyle = `rgba(74, 59, 50, 0.08)`;
+  ctx.lineWidth = 0.5;
+  for (let r = 0; r < ROWS; r++) {
+    ctx.beginPath();
+    for (let c = 0; c < COLS; c++) {
+      const p = points[r * COLS + c];
+      if (c === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  for (let c = 0; c < COLS; c++) {
+    ctx.beginPath();
+    for (let r = 0; r < ROWS; r++) {
+      const p = points[r * COLS + c];
+      if (r === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+
+  // Corner handles
+  for (const key in cornerIndices) {
+    const p = points[cornerIndices[key]];
+    const isHovered = dragging && dragging.index === cornerIndices[key];
+    const radius = isHovered ? 10 : 7;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = isHovered ? 'rgba(0, 75, 135, 0.7)' : 'rgba(0, 75, 135, 0.35)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 75, 135, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Pulse ring
+    if (!isHovered) {
+      const pulse = Math.sin(time * 3) * 0.3 + 0.7;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius + 4 * pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(0, 75, 135, ${0.15 * pulse})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // Encryption glow for private state
+  if (clothState === 'private') {
+    const cx = W / 2, cy = H / 2;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, W * 0.3);
+    const pulse = Math.sin(time * 2) * 0.1 + 0.2;
+    grad.addColorStop(0, `rgba(0, 75, 135, ${pulse})`);
+    grad.addColorStop(1, 'rgba(0, 75, 135, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Sealed label
+    ctx.font = '14px "Kosugi Maru", sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.textAlign = 'center';
+    ctx.fillText('🔒 Sealed', cx, cy + 5);
+  }
+
+  // Message tag for public state
+  if (clothState === 'public') {
+    const msg = document.getElementById('messageInput').value.trim();
+    const recip = document.getElementById('recipientInput').value.trim();
+    if (msg || recip) {
+      drawTag(msg, recip);
+    }
+  }
+}
+
+function calcStretch(p1, p2, p3) {
+  const dx1 = p2.x - p1.x, dy1 = p2.y - p1.y;
+  const dx2 = p3.x - p1.x, dy2 = p3.y - p1.y;
+  const area = Math.abs(dx1 * dy2 - dy1 * dx2) / 2;
+  const restArea = (W * (1 - 2 * CLOTH_MARGIN) / (COLS - 1)) * (H * (1 - 2 * CLOTH_MARGIN) / (ROWS - 1)) / 2;
+  return Math.abs(area - restArea) / restArea;
+}
+
+function drawTag(message, recipient) {
+  const cx = W / 2, cy = H * 0.75;
+  const tw = Math.min(220, W * 0.5);
+  const th = 60;
+
+  // Tag background
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.sin(time * 0.8) * 0.02);
+
+  // String
+  ctx.beginPath();
+  ctx.moveTo(0, -th/2 - 15);
+  ctx.quadraticCurveTo(5, -th/2 - 5, 0, -th/2);
+  ctx.strokeStyle = 'rgba(74, 59, 50, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Tag shape
+  const tagPath = new Path2D();
+  tagPath.moveTo(-tw/2, -th/2);
+  tagPath.lineTo(tw/2 - 10, -th/2);
+  tagPath.lineTo(tw/2, -th/2 + 10);
+  tagPath.lineTo(tw/2, th/2);
+  tagPath.lineTo(-tw/2, th/2);
+  tagPath.closePath();
+
+  ctx.fillStyle = 'rgba(245, 240, 230, 0.9)';
+  ctx.fill(tagPath);
+  ctx.strokeStyle = 'rgba(74, 59, 50, 0.2)';
+  ctx.lineWidth = 1;
+  ctx.stroke(tagPath);
+
+  // Hole
+  ctx.beginPath();
+  ctx.arc(0, -th/2 + 8, 3, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(74, 59, 50, 0.3)';
+  ctx.stroke();
+
+  // Text
+  ctx.fillStyle = '#4A3B32';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (recipient) {
+    ctx.font = 'bold 12px "Kosugi Maru", sans-serif';
+    ctx.fillText(`To: ${recipient}`, 0, -5);
+  }
+  if (message) {
+    ctx.font = '11px "Kosugi Maru", sans-serif';
+    const truncated = message.length > 30 ? message.substring(0, 27) + '...' : message;
+    ctx.fillText(truncated, 0, recipient ? 12 : 2);
+  }
+
+  ctx.restore();
+}
+
+// ─── Knot Detection ──────────────────────────────────────────────────
+function checkKnots() {
+  if (snapping) return;
+
+  const threshold = W * 0.15;
+  const cx = W / 2, cy = H / 2;
+
+  const corners = {};
+  for (const key in cornerIndices) {
+    const p = points[cornerIndices[key]];
+    corners[key] = {
+      distToCenter: Math.sqrt((p.x - cx) ** 2 + (p.y - cy) ** 2),
+      ...p
+    };
+  }
+
+  const nearCenter = Object.values(corners).filter(c => c.distToCenter < threshold).length;
+
+  // Check adjacent pairs meeting
+  const tlTr = distBetween('tl', 'tr') < threshold * 1.5;
+  const blBr = distBetween('bl', 'br') < threshold * 1.5;
+  const tlBl = distBetween('tl', 'bl') < threshold * 1.5;
+  const trBr = distBetween('tr', 'br') < threshold * 1.5;
+
+  if (nearCenter >= 4) {
+    triggerKnot('private');
+  } else if ((tlTr && blBr) || (tlBl && trBr)) {
+    triggerKnot('public');
+  }
+}
+
+function distBetween(a, b) {
+  const pa = points[cornerIndices[a]];
+  const pb = points[cornerIndices[b]];
+  return Math.sqrt((pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2);
+}
+
+function triggerKnot(type) {
+  if (clothState === type) return;
+
+  const cx = W / 2, cy = H / 2;
+  const spread = W * 0.06;
+
+  knotTarget = {
+    tl: { x: cx - spread, y: cy - spread },
+    tr: { x: cx + spread, y: cy - spread },
+    bl: { x: cx - spread, y: cy + spread },
+    br: { x: cx + spread, y: cy + spread },
+  };
+
+  snapping = true;
+  snapTimer = 0;
+  clothState = type;
+  breezeEnabled = false;
+
+  setTimeout(() => {
+    breezeEnabled = false;
+    updateUI();
+  }, 100);
+
+  updateUI();
+}
+
+// ─── Input Handling ──────────────────────────────────────────────────
+function getMousePos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left),
+    y: (clientY - rect.top)
+  };
+}
+
+function findNearestCorner(pos) {
+  let minDist = 30; // hit radius
+  let nearest = null;
+
+  for (const key in cornerIndices) {
+    const idx = cornerIndices[key];
+    const p = points[idx];
+    const dx = pos.x - p.x;
+    const dy = pos.y - p.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < minDist) {
+      minDist = d;
+      nearest = idx;
+    }
+  }
+  return nearest;
+}
+
+function onPointerDown(e) {
+  e.preventDefault();
+  const pos = getMousePos(e);
+  const idx = findNearestCorner(pos);
+
+  if (idx !== null) {
+    dragging = { index: idx };
+    document.getElementById('instructions').classList.add('hidden');
+    if (clothState !== 'flat') {
+      clothState = 'tying';
+      breezeEnabled = false;
+    }
+  }
+}
+
+function onPointerMove(e) {
+  e.preventDefault();
+  if (!dragging) return;
+
+  const pos = getMousePos(e);
+  const p = points[dragging.index];
+  p.x = pos.x;
+  p.y = pos.y;
+}
+
+function onPointerUp(e) {
+  if (dragging) {
+    dragging = null;
+    checkKnots();
+  }
+}
+
+canvas.addEventListener('mousedown', onPointerDown);
+canvas.addEventListener('mousemove', onPointerMove);
+window.addEventListener('mouseup', onPointerUp);
+
+canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+canvas.addEventListener('touchmove', onPointerMove, { passive: false });
+window.addEventListener('touchend', onPointerUp);
+
+// ─── UI Logic ────────────────────────────────────────────────────────
+const statusBadge = document.getElementById('statusBadge');
+const statusText = document.getElementById('statusText');
+const stateLabel = document.getElementById('stateLabel');
+const errorMsg = document.getElementById('errorMsg');
+const keyField = document.getElementById('keyField');
+const wrapBtn = document.getElementById('wrapBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+function updateUI() {
+  statusBadge.classList.remove('active');
+  errorMsg.classList.remove('show');
+
+  switch (clothState) {
+    case 'flat':
+      statusText.textContent = 'Cloth flat — unwrapped';
+      stateLabel.textContent = 'Unwrapped';
+      keyField.classList.remove('visible');
+      break;
+    case 'tying':
+      statusText.textContent = 'Tying in progress...';
+      stateLabel.textContent = 'Tying';
+      statusBadge.classList.add('active');
+      break;
+    case 'public':
+      statusText.textContent = 'Simple knot — Public';
+      stateLabel.textContent = 'Public ✓';
+      statusBadge.classList.add('active');
+      keyField.classList.remove('visible');
+      break;
+    case 'private':
+      statusText.textContent = 'Double knot — Sealed';
+      stateLabel.textContent = 'Sealed';
+      statusBadge.classList.add('active');
+      keyField.classList.add('visible');
+      break;
+  }
+}
+
+wrapBtn.addEventListener('click', () => {
+  const msg = document.getElementById('messageInput').value.trim();
+  const recip = document.getElementById('recipientInput').value.trim();
+
+  if (!recip && !msg) return;
+
+  if (clothState === 'flat') {
+    // Auto-trigger public knot as demo
+    triggerKnot('public');
+    addGift(recip || 'Anonymous', msg, 'public');
+  } else if (clothState === 'public') {
+    addGift(recip || 'Anonymous', msg, 'public');
+  } else if (clothState === 'private') {
+    const key = document.getElementById('keyInput').value;
+    if (key === 'open' || key.length >= 3) {
+      addGift(recip || 'Anonymous', msg, 'private');
+    } else {
+      showError();
+    }
+  }
+});
+
+resetBtn.addEventListener('click', () => {
+  initCloth();
+  document.getElementById('instructions').classList.remove('hidden');
+  breezeEnabled = true;
+});
+
+function showError() {
+  errorMsg.classList.add('show');
+  canvas.parentElement.classList.add('shake');
+  setTimeout(() => canvas.parentElement.classList.remove('shake'), 400);
+}
+
+function addGift(recipient, message, privacy) {
+  gifts.push({ recipient, message, privacy });
+  renderRegistry();
+}
+
+function renderRegistry() {
+  const section = document.getElementById('registrySection');
+  const list = document.getElementById('registryList');
+
+  if (gifts.length === 0) {
+    section.style.display = 'none';
+    return;
+  }
+
+  section.style.display = 'block';
+  list.innerHTML = '';
+
+  gifts.forEach(g => {
+    const item = document.createElement('div');
+    item.className = 'registry-item';
+
+    // Knot icon as SVG
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'knot-icon');
+    svg.setAttribute('viewBox', '0 0 32 32');
+    svg.setAttribute('aria-label', g.privacy === 'private' ? 'Double knot — sealed' : 'Simple bow — public');
+
+    if (g.privacy === 'public') {
+      // Simple bow
+      svg.innerHTML = `
+        <path d="M16 18 Q10 10 14 8 Q16 6 18 8 Q22 10 16 18Z" fill="none" stroke="#4A3B32" stroke-width="1.5"/>
+        <line x1="16" y1="18" x2="16" y2="24" stroke="#4A3B32" stroke-width="1.5"/>
+      `;
+    } else {
+      // Tight square knot
+      svg.innerHTML = `
+        <rect x="10" y="10" width="12" height="12" rx="2" fill="none" stroke="#004B87" stroke-width="1.5"/>
+        <line x1="10" y1="16" x2="22" y2="16" stroke="#004B87" stroke-width="1"/>
+        <line x1="16" y1="10" x2="16" y2="22" stroke="#004B87" stroke-width="1"/>
+      `;
+    }
+
+    item.appendChild(svg);
+
+    const info = document.createElement('div');
+    info.innerHTML = `<span class="recipient">${g.recipient}</span>`;
+    if (g.message) {
+      info.innerHTML += `<br><span style="font-size:12px;opacity:0.7">${g.privacy === 'private' ? '[sealed]' : g.message.substring(0, 25)}</span>`;
+    }
+    item.appendChild(info);
+
+    const tag = document.createElement('span');
+    tag.className = 'privacy-tag';
+    tag.textContent = g.privacy === 'private' ? 'Sealed' : 'Open';
+    item.appendChild(tag);
+
+    list.appendChild(item);
+  });
+}
+
+// ─── Animation Loop ──────────────────────────────────────────────────
+let lastTime = performance.now();
+
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  time += dt;
+
+  simulate(dt);
+  drawCloth();
+
+  requestAnimationFrame(loop);
+}
+
+// ─── Init ────────────────────────────────────────────────────────────
+function init() {
+  resizeCanvas();
+  initCloth();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  initCloth();
+});
+
+// Reduced motion check
+if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  breezeEnabled = false;
+}
+
+init();
+</script>
+</body>
+</html>

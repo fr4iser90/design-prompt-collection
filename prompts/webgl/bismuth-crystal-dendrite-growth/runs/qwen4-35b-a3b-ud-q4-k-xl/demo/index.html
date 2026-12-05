@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bismuth Dendrite Growth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #0F0F12; width: 100vw; height: 100vh; }
+  canvas { display: block; position: fixed; top: 0; left: 0; z-index: 0; }
+
+  #ui-overlay {
+    position: fixed; inset: 0; z-index: 10;
+    pointer-events: none;
+    display: flex; flex-direction: column;
+    justify-content: space-between;
+    padding: clamp(16px, 4vw, 40px);
+  }
+
+  .header { max-width: 520px; }
+  h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(28px, 5vw, 56px);
+    color: #E0E0E0;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  h1 em {
+    font-style: italic;
+    color: #FF6B35;
+  }
+  .subtitle {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(9px, 1.2vw, 12px);
+    color: rgba(224,224,224,0.4);
+    margin-top: 8px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .controls {
+    align-self: center;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(320px, 80vw);
+  }
+  .control-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: rgba(224,224,224,0.6);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .control-value {
+    color: #FF6B35;
+    font-weight: 700;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 2px;
+    background: rgba(224,224,224,0.15);
+    border-radius: 1px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #FF6B35;
+    cursor: pointer;
+    box-shadow: 0 0 12px rgba(255,107,53,0.5);
+    transition: box-shadow 0.2s;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #FF6B35;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 0 12px rgba(255,107,53,0.5);
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 20px rgba(255,107,53,0.8);
+  }
+
+  .rate-labels {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: rgba(224,224,224,0.25);
+    letter-spacing: 0.05em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* handled in JS */
+  }
+</style>
+</head>
+<body>
+
+<div id="ui-overlay">
+  <div class="header">
+    <h1>Bismuth <em>Dendrite</em> Growth</h1>
+    <div class="subtitle">Crystallographic Oxide Simulation</div>
+  </div>
+  <div class="controls">
+    <div class="control-label">
+      <span>Cooling Rate</span>
+      <span class="control-value" id="rate-display">0.50</span>
+    </div>
+    <input type="range" id="cooling-slider" min="0" max="1" step="0.01" value="0.5">
+    <div class="rate-labels">
+      <span>SLOW · SPARSE</span>
+      <span>FAST · DENSE</span>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const MAX_INSTANCES = 5000;
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// --- Renderer ---
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x0F0F12, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.prepend(renderer.domElement);
+
+// --- Scene & Camera ---
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0F0F12, 0.035);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2, 8);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.minDistance = 3;
+controls.maxDistance = 18;
+controls.target.set(0, 0, 0);
+controls.autoRotate = !prefersReducedMotion;
+controls.autoRotateSpeed = 0.3;
+
+// --- Lights (for reference, main lighting is in shader) ---
+const ambientLight = new THREE.AmbientLight(0x1a1a2e, 0.3);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0xffeedd, 0.8);
+dirLight.position.set(5, 8, 5);
+scene.add(dirLight);
+
+const pointLight = new THREE.PointLight(0xFF6B35, 0.6, 20);
+pointLight.position.set(-3, 4, -2);
+scene.add(pointLight);
+
+const pointLight2 = new THREE.PointLight(0x4466ff, 0.3, 15);
+pointLight2.position.set(3, -2, 4);
+scene.add(pointLight2);
+
+// --- L-System Branch Generation ---
+function generateBranches(coolingRate) {
+  const branches = [];
+  const t = coolingRate; // 0=slow, 1=fast
+
+  // Parameters based on cooling rate
+  const maxDepth = Math.floor(THREE.MathUtils.lerp(4, 6, t));
+  const branchAngleBase = THREE.MathUtils.lerp(0.6, 0.9, t);
+  const lengthScale = THREE.MathUtils.lerp(1.4, 0.5, t);
+  const thicknessScale = THREE.MathUtils.lerp(1.0, 0.35, t);
+  const childrenPerNode = Math.floor(THREE.MathUtils.lerp(2, 3, t));
+  const lengthDecay = THREE.MathUtils.lerp(0.72, 0.62, t);
+  const thicknessDecay = THREE.MathUtils.lerp(0.7, 0.55, t);
+  const jitter = THREE.MathUtils.lerp(0.1, 0.35, t);
+
+  // Bismuth tends toward right angles (90°) with some variation
+  function addBranch(origin, direction, length, thickness, depth, parentIdx) {
+    if (depth > maxDepth || branches.length >= MAX_INSTANCES) return;
+
+    const len = length * lengthScale * (0.85 + Math.random() * 0.3);
+    const thick = thickness * thicknessScale * (0.8 + Math.random() * 0.4);
+    if (len < 0.02 || thick < 0.005) return;
+
+    const end = new THREE.Vector3().copy(direction).multiplyScalar(len).add(origin);
+
+    // Store branch data
+    const idx = branches.length;
+    branches.push({
+      start: origin.clone(),
+      end: end.clone(),
+      thickness: thick,
+      depth: depth,
+      growthOrder: depth + Math.random() * 0.5
+    });
+
+    // Generate children
+    if (depth < maxDepth) {
+      const numChildren = depth === 0 ? childrenPerNode + 1 : childrenPerNode;
+      for (let i = 0; i < numChildren; i++) {
+        if (branches.length >= MAX_INSTANCES) break;
+
+        // Bismuth-like branching: prefer perpendicular directions
+        const childDir = new THREE.Vector3();
+
+        // Create rotation around the current direction
+        const angle = branchAngleBase + (Math.random() - 0.5) * jitter * 2;
+        const rotAxis = new THREE.Vector3(
+          Math.random() - 0.5,
+          Math.random() - 0.5,
+          Math.random() - 0.5
+        ).normalize();
+
+        childDir.copy(direction).applyAxisAngle(rotAxis, angle);
+
+        // Add bismuth's characteristic 90-degree preference
+        if (Math.random() < 0.6) {
+          const perp1 = new THREE.Vector3(0, 1, 0);
+          if (Math.abs(direction.dot(perp1)) > 0.9) perp1.set(1, 0, 0);
+          const perp = new THREE.Vector3().crossVectors(direction, perp1).normalize();
+          const perp2 = new THREE.Vector3().crossVectors(direction, perp).normalize();
+
+          const quadrant = Math.floor(Math.random() * 4);
+          const qAngle = (quadrant * Math.PI / 2) + (Math.random() - 0.5) * 0.3;
+          childDir.copy(direction)
+            .addScaledVector(perp, Math.cos(qAngle) * 0.7)
+            .addScaledVector(perp2, Math.sin(qAngle) * 0.7)
+            .normalize();
+        }
+
+        addBranch(
+          end,
+          childDir.normalize(),
+          len * lengthDecay,
+          thick * thicknessDecay,
+          depth + 1,
+          idx
+        );
+      }
+    }
+  }
+
+  // Start from center with multiple primary axes (bismuth has cubic symmetry)
+  const primaryAxes = [
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, 0, -1),
+  ];
+
+  const baseLen = THREE.MathUtils.lerp(1.8, 1.0, t);
+  const baseThick = THREE.MathUtils.lerp(0.15, 0.06, t);
+
+  for (const axis of primaryAxes) {
+    addBranch(
+      new THREE.Vector3(0, 0, 0),
+      axis.clone().normalize(),
+      baseLen,
+      baseThick,
+      0,
+      -1
+    );
+  }
+
+  return branches;
+}
+
+// --- Shader Material ---
+const vertexShader = `
+  uniform float uGrowth;
+  uniform float uTime;
+  uniform float uCoolingRate;
+
+  attribute vec3 aOffset;
+  attribute vec3 aDirection;
+  attribute float aThickness;
+  attribute float aLength;
+  attribute float aGrowthOrder;
+  attribute float aInstanceIndex;
+
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying vec3 vViewPos;
+  varying float vDepth;
+  varying float vNoise;
+
+  // Simplex-like noise
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 perm(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+  float noise3D(vec3 p) {
+    vec3 a = floor(p);
+    vec3 d = p - a;
+    d = d * d * (3.0 - 2.0 * d);
+
+    vec4 b = a.xxyy + vec4(0.0, 1.0, 0.0, 1.0);
+    vec4 k1 = perm(b.xyxy);
+    vec4 k2 = perm(k1.xyxy + b.zzww);
+
+    vec4 c = k2 + a.zzzz;
+    vec4 k3 = perm(c);
+    vec4 k4 = perm(c + 1.0);
+
+    vec4 o1 = fract(k3 * (1.0 / 41.0));
+    vec4 o2 = fract(k4 * (1.0 / 41.0));
+
+    vec4 o3 = o2.zwix + d.z * (o2.ywxw - o2.zwix);
+    vec4 o4 = o1.zwix + d.z * (o1.ywxw - o1.zwix);
+
+    vec2 ix = o1.xy + d.x * (o1.zw - o1.xy);
+    vec2 iy = o3.xy + d.x * (o3.zw - o3.xy);
+    vec2 iz = o2.xy + d.x * (o2.zw - o2.xy);
+
+    vec4 final = mix(mix(ix, iy, d.y), mix(iz, o4.xy, d.y), d.z);
+    return final.x + final.y;
+  }
+
+  void main() {
+    // Growth animation per instance
+    float growthDelay = aGrowthOrder * 0.15;
+    float instanceGrowth = clamp((uGrowth - growthDelay) * 2.0, 0.0, 1.0);
+    instanceGrowth = smoothstep(0.0, 1.0, instanceGrowth);
+
+    // Noise for organic irregularity
+    float noiseFreq = mix(1.5, 4.0, uCoolingRate);
+    float n = noise3D(aOffset * noiseFreq + uTime * 0.1);
+    vNoise = n;
+
+    // Displacement at tips
+    float tipNoise = noise3D(position * 3.0 + aOffset * 2.0 + uTime * 0.05);
+    float displacementStrength = mix(0.02, 0.06, uCoolingRate);
+
+    vec3 displaced = position;
+
+    // Scale by growth
+    float growScale = instanceGrowth;
+
+    // Apply thickness scaling
+    float thicknessMod = aThickness * growScale;
+    displaced.x *= thicknessMod * 10.0;
+    displaced.z *= thicknessMod * 10.0;
+
+    // Length scaling along Y
+    displaced.y *= aLength * growScale;
+
+    // Add noise displacement to vertices near the tip (y close to 1)
+    float tipFactor = smoothstep(0.3, 1.0, position.y);
+    displaced += normal * tipNoise * displacementStrength * tipFactor * growScale;
+
+    // Position in world space
+    vec3 worldOffset = aOffset * growScale;
+    vec3 worldPos = displaced + worldOffset;
+
+    // Orient along direction using a simple look-at approach
+    vec3 up = normalize(aDirection);
+    vec3 right = normalize(cross(up, vec3(0.0, 1.0, 0.0)));
+    if (length(right) < 0.01) right = normalize(cross(up, vec3(1.0, 0.0, 0.0)));
+    vec3 forward = normalize(cross(right, up));
+
+    mat3 orientMatrix = mat3(right, up, forward);
+    vec3 orientedPos = orientMatrix * displaced;
+
+    // Final position
+    vec3 finalPos = orientedPos + aOffset * growScale;
+
+    // Move toward center during growth
+    finalPos = mix(vec3(0.0), finalPos, growScale);
+
+    vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
+
+    // Transform normal
+    vNormal = normalize(normalMatrix * (orientMatrix * normal));
+    vWorldPos = (modelMatrix * vec4(finalPos, 1.0)).xyz;
+    vViewPos = -mvPosition.xyz;
+    vDepth = aGrowthOrder;
+
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const fragmentShader = `
+  uniform float uTime;
+  uniform float uGrowth;
+  uniform float uCoolingRate;
+  uniform vec3 uAccentColor;     // #FF6B35
+  uniform vec3 uInkColor;        // #E0E0E0
+  uniform vec3 uBgColor;         // #0F0F12
+
+  varying vec3 vNormal;
+  varying vec3 vWorldPos;
+  varying vec3 vViewPos;
+  varying float vDepth;
+  varying float vNoise;
+
+  // Hash functions for procedural detail
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
+  float hash3D(vec3 p) {
+    return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+  }
+
+  // Thin film interference approximation
+  vec3 thinFilmInterference(float cosTheta, float thickness) {
+    // Simulate light waves reflecting off thin oxide layer
+    float delta = thickness * cosTheta;
+
+    // Multiple interference orders create the rainbow effect
+    float r = 0.5 + 0.5 * cos(delta * 12.0 + 0.0);
+    float g = 0.5 + 0.5 * cos(delta * 12.0 + 2.094);
+    float b = 0.5 + 0.5 * cos(delta * 12.0 + 4.189);
+
+    return vec3(r, g, b);
+  }
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+
+    // Fresnel / view-dependent iridescence
+    float NdotV = max(dot(N, V), 0.0);
+    float fresnel = pow(1.0 - NdotV, 3.0);
+
+    // Thin film simulation - oxide thickness varies with noise and position
+    float oxideThickness = 0.5 + vNoise * 0.8 + vDepth * 0.3;
+    oxideThickness += sin(vWorldPos.x * 5.0 + uTime * 0.2) * 0.1;
+    oxideThickness += sin(vWorldPos.y * 7.0 - uTime * 0.15) * 0.08;
+
+    vec3 interference = thinFilmInterference(NdotV, oxideThickness);
+
+    // Blend accent color into interference pattern
+    vec3 accentHue = uAccentColor;
+
+    // Create the bismuth oxide color palette
+    vec3 warmColor = mix(accentHue, interference * accentHue, 0.6);
+    vec3 coolColor = mix(uInkColor * 0.8, interference * vec3(0.3, 0.4, 0.9), 0.5);
+
+    // Shift between warm and cool based on viewing angle
+    float colorShift = NdotV * 0.5 + fresnel * 0.5;
+    vec3 baseColor = mix(warmColor, coolColor, colorShift);
+
+    // Add more vivid colors at grazing angles
+    vec3 edgeColor = mix(
+      vec3(0.1, 0.6, 0.9),   // blue edge
+      vec3(0.9, 0.3, 0.1),   // orange edge
+      sin(oxideThickness * 6.0) * 0.5 + 0.5
+    );
+    baseColor = mix(baseColor, edgeColor, fresnel * 0.7);
+
+    // Procedural oxide variation
+    float oxNoise = hash3D(floor(vWorldPos * 8.0 + uTime * 0.02));
+    float oxNoise2 = hash3D(floor(vWorldPos * 16.0));
+    vec3 oxideVariation = vec3(oxNoise, oxNoise2, oxNoise * oxNoise2) * 0.15;
+    baseColor += oxideVariation;
+
+    // Basic lighting
+    vec3 lightDir1 = normalize(vec3(5.0, 8.0, 5.0) - vWorldPos);
+    vec3 lightDir2 = normalize(vec3(-3.0, 4.0, -2.0) - vWorldPos);
+
+    float diff1 = max(dot(N, lightDir1), 0.0);
+    float diff2 = max(dot(N, lightDir2), 0.0);
+
+    // Specular (Blinn-Phong)
+    vec3 halfDir1 = normalize(lightDir1 + V);
+    vec3 halfDir2 = normalize(lightDir2 + V);
+    float spec1 = pow(max(dot(N, halfDir1), 0.0), 64.0);
+    float spec2 = pow(max(dot(N, halfDir2), 0.0), 32.0);
+
+    // Ambient
+    vec3 ambient = uBgColor * 0.3 + vec3(0.05, 0.05, 0.08);
+
+    // Combine
+    vec3 litColor = baseColor * (ambient + diff1 * vec3(1.0, 0.95, 0.9) * 0.6 + diff2 * vec3(0.8, 0.7, 1.0) * 0.3);
+    litColor += spec1 * vec3(1.0, 0.9, 0.8) * 0.5;
+    litColor += spec2 * vec3(0.7, 0.8, 1.0) * 0.3;
+
+    // Iridescence boost at edges
+    litColor += fresnel * interference * 0.4;
+
+    // Subtle metallic sheen
+    float metallic = 0.3 + fresnel * 0.4;
+    litColor = mix(litColor, litColor * 1.3, metallic * 0.3);
+
+    // Tone mapping (simple Reinhard)
+    litColor = litColor / (litColor + vec3(1.0));
+
+    // Gamma correction
+    litColor = pow(litColor, vec3(1.0 / 2.2));
+
+    gl_FragColor = vec4(litColor, 1.0);
+  }
+`;
+
+// --- Create Instanced Mesh ---
+let instancedMesh = null;
+let currentBranches = [];
+
+const uniforms = {
+  uGrowth: { value: prefersReducedMotion ? 1.0 : 0.0 },
+  uTime: { value: 0 },
+  uCoolingRate: { value: 0.5 },
+  uAccentColor: { value: new THREE.Color('#FF6B35') },
+  uInkColor: { value: new THREE.Color('#E0E0E0') },
+  uBgColor: { value: new THREE.Color('#0F0F12') },
+};
+
+const material = new THREE.ShaderMaterial({
+  vertexShader,
+  fragmentShader,
+  uniforms,
+  side: THREE.DoubleSide,
+});
+
+function buildInstancedMesh(branches) {
+  // Dispose old mesh
+  if (instancedMesh) {
+    scene.remove(instancedMesh);
+    instancedMesh.geometry.dispose();
+    instancedMesh.dispose();
+  }
+
+  const count = branches.length;
+  if (count === 0) return;
+
+  // Base geometry: unit box that will be transformed per-instance via attributes
+  const baseGeo = new THREE.BoxGeometry(1, 1, 1, 1, 4, 1);
+
+  // Per-instance attributes
+  const offsets = new Float32Array(count * 3);
+  const directions = new Float32Array(count * 3);
+  const thicknesses = new Float32Array(count);
+  const lengths = new Float32Array(count);
+  const growthOrders = new Float32Array(count);
+  const instanceIndices = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const b = branches[i];
+    const mid = new THREE.Vector3().addVectors(b.start, b.end).multiplyScalar(0.5);
+
+    offsets[i * 3] = mid.x;
+    offsets[i * 3 + 1] = mid.y;
+    offsets[i * 3 + 2] = mid.z;
+
+    const dir = new THREE.Vector3().subVectors(b.end, b.start).normalize();
+    directions[i * 3] = dir.x;
+    directions[i * 3 + 1] = dir.y;
+    directions[i * 3 + 2] = dir.z;
+
+    thicknesses[i] = b.thickness;
+    lengths[i] = b.start.distanceTo(b.end);
+    growthOrders[i] = b.growthOrder;
+    instanceIndices[i] = i;
+  }
+
+  baseGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+  baseGeo.setAttribute('aDirection', new THREE.InstancedBufferAttribute(directions, 3));
+  baseGeo.setAttribute('aThickness', new THREE.InstancedBufferAttribute(thicknesses, 1));
+  baseGeo.setAttribute('aLength', new THREE.InstancedBufferAttribute(lengths, 1));
+  baseGeo.setAttribute('aGrowthOrder', new THREE.InstancedBufferAttribute(growthOrders, 1));
+  baseGeo.setAttribute('aInstanceIndex', new THREE.InstancedBufferAttribute(instanceIndices, 1));
+
+  instancedMesh = new THREE.InstancedMesh(baseGeo, material, count);
+
+  // Set identity matrices (actual positioning done in shader)
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    dummy.position.set(0, 0, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    instancedMesh.setMatrixAt(i, dummy.matrix);
+  }
+  instancedMesh.instanceMatrix.needsUpdate = true;
+  instancedMesh.frustumCulled = false;
+
+  scene.add(instancedMesh);
+}
+
+// Initial generation
+currentBranches = generateBranches(0.5);
+buildInstancedMesh(currentBranches);
+
+// --- Cooling Rate Slider ---
+const slider = document.getElementById('cooling-slider');
+const rateDisplay = document.getElementById('rate-display');
+
+let targetCoolingRate = 0.5;
+let currentCoolingRate = 0.5;
+let needsRebuild = false;
+let rebuildTimer = null;
+
+slider.addEventListener('input', (e) => {
+  targetCoolingRate = parseFloat(e.target.value);
+  rateDisplay.textContent = targetCoolingRate.toFixed(2);
+
+  // Debounce geometry rebuild
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(() => {
+    currentBranches = generateBranches(targetCoolingRate);
+    buildInstancedMesh(currentBranches);
+    // Re-trigger partial growth animation
+    if (!prefersReducedMotion) {
+      uniforms.uGrowth.value = 0.3;
+    }
+  }, 150);
+});
+
+// --- Entrance Animation ---
+let startTime = null;
+const entranceDuration = 2000; // ms
+
+if (!prefersReducedMotion) {
+  uniforms.uGrowth.value = 0.0;
+}
+
+// --- Resize ---
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+// --- Animation Loop ---
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  if (!startTime) startTime = timestamp;
+  const elapsed = timestamp - startTime;
+
+  // Update time uniform
+  uniforms.uTime.value = timestamp * 0.001;
+
+  // Entrance animation
+  if (!prefersReducedMotion && uniforms.uGrowth.value < 1.0) {
+    const progress = Math.min(elapsed / entranceDuration, 1.0);
+    // Ease-out cubic
+    const eased = 1 - Math.pow(1 - progress, 3);
+    uniforms.uGrowth.value = Math.min(uniforms.uGrowth.value + (eased - uniforms.uGrowth.value) * 0.05 + 0.005, 1.0);
+  }
+
+  // Smooth cooling rate interpolation
+  currentCoolingRate += (targetCoolingRate - currentCoolingRate) * 0.08;
+  uniforms.uCoolingRate.value = currentCoolingRate;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

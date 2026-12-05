@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decibel – Studio Soundproofing Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; font-family: 'Lato', sans-serif; background: #2c3e50; color: #ecf0f1; }
+
+#app { display: flex; flex-direction: column; height: 100vh; }
+
+/* Top Bar */
+#topbar {
+  height: 60px; min-height: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px;
+  border-bottom: 1px solid #34495e;
+  background: #2c3e50;
+}
+#wordmark {
+  font-family: 'Anton', sans-serif;
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #ecf0f1;
+  text-transform: uppercase;
+}
+.topbar-actions { display: flex; gap: 10px; }
+.btn {
+  font-family: 'Lato', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 16px;
+  border: 1px solid #34495e;
+  background: transparent;
+  color: #ecf0f1;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.btn:hover { border-color: #3498db; }
+.btn-primary { background: #3498db; border-color: #3498db; color: #fff; }
+.btn-primary:hover { background: #2980b9; border-color: #2980b9; }
+
+/* Main Layout */
+#main { display: flex; flex: 1; overflow: hidden; }
+
+/* Left Sidebar */
+#left-sidebar {
+  width: 250px; min-width: 250px;
+  border-right: 1px solid #34495e;
+  padding: 20px 16px;
+  overflow-y: auto;
+  background: #2c3e50;
+}
+.sidebar-title {
+  font-family: 'Anton', sans-serif;
+  font-size: 14px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+  color: #ecf0f1;
+}
+.panel-card {
+  border: 1px solid #34495e;
+  padding: 12px;
+  margin-bottom: 10px;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: border-color 0.15s;
+  user-select: none;
+}
+.panel-card:hover { border-color: #3498db; }
+.panel-card:active { cursor: grabbing; }
+.panel-preview {
+  width: 40px; height: 40px;
+  border: 1px solid #34495e;
+  background: #34495e;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.panel-preview-inner {
+  background: #e74c3c;
+  opacity: 0.7;
+}
+.panel-info { flex: 1; }
+.panel-name { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+.panel-dims { font-size: 11px; color: #7f8c8d; }
+
+/* Center Canvas */
+#canvas-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #2c3e50;
+}
+#room-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Right Sidebar */
+#right-sidebar {
+  width: 200px; min-width: 200px;
+  border-left: 1px solid #34495e;
+  padding: 20px 16px;
+  overflow-y: auto;
+  background: #2c3e50;
+}
+.metric-block { margin-bottom: 24px; }
+.metric-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #7f8c8d;
+  margin-bottom: 4px;
+}
+.metric-value {
+  font-family: 'Anton', sans-serif;
+  font-size: 36px;
+  line-height: 1.1;
+}
+.metric-unit {
+  font-family: 'Lato', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: #7f8c8d;
+}
+.rt-high { color: #e74c3c; }
+.rt-med { color: #f39c12; }
+.rt-low { color: #2ecc71; }
+.coverage-bar {
+  height: 6px;
+  background: #34495e;
+  margin-top: 8px;
+  position: relative;
+  overflow: hidden;
+}
+.coverage-fill {
+  height: 100%;
+  background: #3498db;
+  transition: width 0.3s;
+}
+.no-treatment {
+  font-size: 12px;
+  color: #7f8c8d;
+  font-style: italic;
+  margin-top: 4px;
+}
+.status-indicator {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.status-active { background: #2ecc71; }
+.status-warn { background: #e74c3c; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+/* Ghost element for dragging */
+#drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 1000;
+  border: 2px solid #3498db;
+  background: rgba(52, 152, 219, 0.2);
+  display: none;
+}
+#drag-ghost.error {
+  border-color: #e74c3c;
+  background: rgba(231, 76, 60, 0.3);
+}
+
+/* Error flash on canvas */
+.error-flash {
+  animation: shakeError 0.3s ease;
+}
+@keyframes shakeError {
+  0%,100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-warn { animation: none; }
+  @keyframes shakeError { 0%,100%{transform:none;} }
+}
+
+@media (max-width: 900px) {
+  #left-sidebar { width: 180px; min-width: 180px; padding: 12px 10px; }
+  #right-sidebar { width: 160px; min-width: 160px; padding: 12px 10px; }
+  .metric-value { font-size: 28px; }
+}
+@media (max-width: 600px) {
+  #main { flex-direction: column; }
+  #left-sidebar, #right-sidebar { width: 100%; min-width: unset; border: none; border-bottom: 1px solid #34495e; max-height: 120px; }
+  #right-sidebar { border-top: 1px solid #34495e; border-bottom: none; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div id="wordmark">Decibel</div>
+    <div class="topbar-actions">
+      <button class="btn" id="btn-new" aria-label="Create new room">New Room</button>
+      <button class="btn btn-primary" id="btn-export" aria-label="Export plan">Export Plan</button>
+    </div>
+  </div>
+  <div id="main">
+    <div id="left-sidebar">
+      <div class="sidebar-title">Panel Inventory</div>
+      <div class="panel-card" data-panel="standard" data-w="60" data-h="60" draggable="false">
+        <div class="panel-preview"><div class="panel-preview-inner" style="width:24px;height:24px;"></div></div>
+        <div class="panel-info">
+          <div class="panel-name">Standard Foam</div>
+          <div class="panel-dims">1×1 · 60×60px</div>
+        </div>
+      </div>
+      <div class="panel-card" data-panel="wide" data-w="120" data-h="60" draggable="false">
+        <div class="panel-preview"><div class="panel-preview-inner" style="width:32px;height:18px;"></div></div>
+        <div class="panel-info">
+          <div class="panel-name">Wide Panel</div>
+          <div class="panel-dims">2×1 · 120×60px</div>
+        </div>
+      </div>
+      <div class="panel-card" data-panel="corner" data-w="60" data-h="60" draggable="false">
+        <div class="panel-preview"><div class="panel-preview-inner" style="width:20px;height:20px;border-radius:0 50% 0 0;"></div></div>
+        <div class="panel-info">
+          <div class="panel-name">Corner Trap</div>
+          <div class="panel-dims">1×1 · 60×60px</div>
+        </div>
+      </div>
+    </div>
+    <div id="canvas-container">
+      <canvas id="room-canvas"></canvas>
+    </div>
+    <div id="right-sidebar">
+      <div class="sidebar-title">Acoustic Metrics</div>
+      <div class="metric-block">
+        <div class="metric-label"><span class="status-indicator status-warn" id="rt-status"></span>Reverb Time (RT60)</div>
+        <div class="metric-value rt-high" id="rt60-value">2.4<span class="metric-unit"> s</span></div>
+      </div>
+      <div class="metric-block">
+        <div class="metric-label">Coverage</div>
+        <div class="metric-value" id="coverage-value">0<span class="metric-unit">%</span></div>
+        <div class="coverage-bar"><div class="coverage-fill" id="coverage-fill" style="width:0%"></div></div>
+      </div>
+      <div class="metric-block">
+        <div class="metric-label">Panels Placed</div>
+        <div class="metric-value" id="panel-count">0</div>
+      </div>
+      <div class="no-treatment" id="no-treatment-msg">No Treatment Applied</div>
+    </div>
+  </div>
+</div>
+<div id="drag-ghost"></div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('room-canvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('canvas-container');
+  const ghost = document.getElementById('drag-ghost');
+
+  // State
+  let panels = [];
+  let waves = [];
+  let selectedPanelType = null;
+  let isDragging = false;
+  let dragOffset = { x: 0, y: 0 };
+  let currentDragSize = { w: 60, h: 60 };
+  let mouseOnCanvas = { x: 0, y: 0 };
+  let animProgress = 0;
+  let entranceComplete = false;
+  let entranceStart = 0;
+  let lastWaveTime = 0;
+  let errorFlash = 0;
+  let placedPanels = [];
+
+  // Room dimensions (in canvas coords)
+  let room = { x: 0, y: 0, w: 0, h: 0 };
+  let source = { x: 0, y: 0 };
+  const GRID = 10;
+  const WAVE_SPEED = 3;
+  const MAX_WAVES = 15;
+
+  function resize() {
+    const rect = container.getBoundingClientRect();
+    canvas.width = rect.width * devicePixelRatio;
+    canvas.height = rect.height * devicePixelRatio;
+    canvas.style.width = rect.width + 'px';
+    canvas.style.height = rect.height + 'px';
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+
+    // Room takes 80% of canvas with margins
+    const cw = rect.width;
+    const ch = rect.height;
+    const margin = 60;
+    room.x = margin;
+    room.y = margin;
+    room.w = cw - margin * 2;
+    room.h = ch - margin * 2;
+    source.x = room.x + room.w / 2;
+    source.y = room.y + room.h / 2;
+  }
+
+  // Snap to grid
+  function snap(v) { return Math.round(v / GRID) * GRID; }
+
+  // Check overlap
+  function overlaps(px, py, pw, ph) {
+    for (const p of placedPanels) {
+      if (px < p.x + p.w && px + pw > p.x && py < p.y + p.y + ph && py + ph > p.y) return true;
+    }
+    return false;
+  }
+
+  function inRoom(x, y, w, h) {
+    return x >= room.x && y >= room.y && x + w <= room.x + room.w && y + h <= room.y + room.h;
+  }
+
+  // Calculate coverage and RT60
+  function updateMetrics() {
+    const count = placedPanels.length;
+    let totalArea = 0;
+    for (const p of placedPanels) totalArea += p.w * p.h;
+    const roomArea = room.w * room.h;
+    const coverage = Math.min(100, (totalArea / roomArea) * 100);
+
+    // Simple RT60 model: base 2.4s, reduced by coverage
+    const rt60 = Math.max(0.2, 2.4 - (coverage / 100) * 2.2);
+
+    document.getElementById('panel-count').textContent = count;
+    document.getElementById('coverage-value').innerHTML = Math.round(coverage) + '<span class="metric-unit">%</span>';
+    document.getElementById('coverage-fill').style.width = coverage + '%';
+
+    const rtEl = document.getElementById('rt60-value');
+    rtEl.innerHTML = rt60.toFixed(2) + '<span class="metric-unit"> s</span>';
+
+    const statusEl = document.getElementById('rt-status');
+    if (rt60 > 1.5) {
+      rtEl.className = 'metric-value rt-high';
+      statusEl.className = 'status-indicator status-warn';
+    } else if (rt60 > 0.8) {
+      rtEl.className = 'metric-value rt-med';
+      statusEl.className = 'status-indicator status-active';
+    } else {
+      rtEl.className = 'metric-value rt-low';
+      statusEl.className = 'status-indicator status-active';
+    }
+
+    document.getElementById('no-treatment-msg').style.display = count === 0 ? 'block' : 'none';
+  }
+
+  // Wave class
+  class Wave {
+    constructor() {
+      this.radius = 0;
+      this.maxRadius = Math.max(room.w, room.h);
+      this.alive = true;
+      this.reflected = false;
+      this.opacity = 1;
+      this.segments = []; // For partial absorption arcs
+    }
+    update() {
+      this.radius += WAVE_SPEED;
+      this.opacity = Math.max(0, 1 - this.radius / this.maxRadius);
+      if (this.radius > this.maxRadius * 1.5) this.alive = false;
+    }
+  }
+
+  // Emit wave
+  function emitWave() {
+    if (waves.length < MAX_WAVES) {
+      waves.push(new Wave());
+    }
+  }
+
+  // Check if point is inside a panel
+  function pointInPanel(px, py) {
+    for (const p of placedPanels) {
+      if (px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h) return true;
+    }
+    return false;
+  }
+
+  // Draw functions
+  function drawGrid() {
+    ctx.strokeStyle = '#34495e';
+    ctx.lineWidth = 0.5;
+    ctx.globalAlpha = 0.3;
+    for (let x = room.x; x <= room.x + room.w; x += GRID * 5) {
+      ctx.beginPath();
+      ctx.moveTo(x, room.y);
+      ctx.lineTo(x, room.y + room.h);
+      ctx.stroke();
+    }
+    for (let y = room.y; y <= room.y + room.h; y += GRID * 5) {
+      ctx.beginPath();
+      ctx.moveTo(room.x, y);
+      ctx.lineTo(room.x + room.w, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawRoom(progress) {
+    const cx = room.x + room.w / 2;
+    const cy = room.y + room.h / 2;
+
+    ctx.strokeStyle = '#ecf0f1';
+    ctx.lineWidth = 2;
+
+    if (progress < 1) {
+      // Animate from corners
+      const p = progress;
+      // Top wall
+      ctx.beginPath();
+      ctx.moveTo(room.x, room.y);
+      ctx.lineTo(room.x + room.w * p, room.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(room.x + room.w, room.y);
+      ctx.lineTo(room.x + room.w * (1 - p), room.y);
+      ctx.stroke();
+      // Bottom wall
+      ctx.beginPath();
+      ctx.moveTo(room.x, room.y + room.h);
+      ctx.lineTo(room.x + room.w * p, room.y + room.h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(room.x + room.w, room.y + room.h);
+      ctx.lineTo(room.x + room.w * (1 - p), room.y + room.h);
+      ctx.stroke();
+      // Left wall
+      ctx.beginPath();
+      ctx.moveTo(room.x, room.y);
+      ctx.lineTo(room.x, room.y + room.h * p);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(room.x, room.y + room.h);
+      ctx.lineTo(room.x, room.y + room.h * (1 - p));
+      ctx.stroke();
+      // Right wall
+      ctx.beginPath();
+      ctx.moveTo(room.x + room.w, room.y);
+      ctx.lineTo(room.x + room.w, room.y + room.h * p);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(room.x + room.w, room.y + room.h);
+      ctx.lineTo(room.x + room.w, room.y + room.h * (1 - p));
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(room.x, room.y, room.w, room.h);
+    }
+  }
+
+  function drawSource() {
+    ctx.fillStyle = '#3498db';
+    ctx.beginPath();
+    ctx.arc(source.x, source.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ecf0f1';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawWaves() {
+    for (const wave of waves) {
+      if (!wave.alive || wave.opacity <= 0) continue;
+
+      // Draw arc segments, stopping at panels
+      const steps = 72;
+      const angleStep = (Math.PI * 2) / steps;
+
+      for (let i = 0; i < steps; i++) {
+        const angle = i * angleStep;
+        const nextAngle = (i + 1) * angleStep;
+        const midAngle = angle + angleStep / 2;
+
+        // Check if wave front hits a panel at this angle
+        const checkDist = wave.radius;
+        const cx = source.x + Math.cos(midAngle) * checkDist;
+        const cy = source.y + Math.sin(midAngle) * checkDist;
+
+        // Check panel absorption
+        let absorbed = pointInPanel(cx, cy);
+
+        // Check wall reflection (show reflected wave differently)
+        let nearWall = false;
+        if (cx <= room.x + 5 || cx >= room.x + room.w - 5 || cy <= room.y + 5 || cy >= room.y + room.h - 5) {
+          nearWall = true;
+        }
+
+        if (!absorbed) {
+          const alpha = wave.opacity * (nearWall ? 0.4 : 0.7);
+          ctx.strokeStyle = `rgba(52, 152, 219, ${alpha})`;
+          ctx.lineWidth = nearWall ? 2 : 1.5;
+          ctx.beginPath();
+          ctx.arc(source.x, source.y, wave.radius, angle, nextAngle);
+          ctx.stroke();
+        } else {
+          // Absorption zone - red fade
+          const alpha = wave.opacity * 0.6;
+          ctx.strokeStyle = `rgba(231, 76, 60, ${alpha})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(source.x, source.y, wave.radius, angle, nextAngle);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  function drawPlacedPanels() {
+    for (const p of placedPanels) {
+      ctx.fillStyle = 'rgba(231, 76, 60, 0.6)';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = '#e74c3c';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+      // Hatch pattern for foam texture
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y, p.w, p.h);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      for (let i = -p.h; i < p.w + p.h; i += 8) {
+        ctx.beginPath();
+        ctx.moveTo(p.x + i, p.y);
+        ctx.lineTo(p.x + i - p.h, p.y + p.h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawGhostPreview() {
+    if (!isDragging) return;
+    const gx = snap(mouseOnCanvas.x - currentDragSize.w / 2);
+    const gy = snap(mouseOnCanvas.y - currentDragSize.h / 2);
+
+    const valid = inRoom(gx, gy, currentDragSize.w, currentDragSize.h) && !overlaps(gx, gy, currentDragSize.w, currentDragSize.h);
+
+    ctx.fillStyle = valid ? 'rgba(52, 152, 219, 0.3)' : 'rgba(231, 76, 60, 0.3)';
+    ctx.fillRect(gx, gy, currentDragSize.w, currentDragSize.h);
+    ctx.strokeStyle = valid ? '#3498db' : '#e74c3c';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.strokeRect(gx, gy, currentDragSize.w, currentDragSize.h);
+    ctx.setLineDash([]);
+  }
+
+  function drawErrorFlash() {
+    if (errorFlash > 0) {
+      ctx.fillStyle = `rgba(231, 76, 60, ${errorFlash * 0.3})`;
+      ctx.fillRect(room.x, room.y, room.w, room.h);
+      errorFlash -= 0.05;
+    }
+  }
+
+  // Main render loop
+  function render(timestamp) {
+    if (!entranceStart) entranceStart = timestamp;
+
+    const cw = canvas.width / devicePixelRatio;
+    const ch = canvas.height / devicePixelRatio;
+
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Entrance animation
+    if (!entranceComplete) {
+      animProgress = Math.min(1, (timestamp - entranceStart) / 800);
+      if (animProgress >= 1) {
+        entranceComplete = true;
+        emitWave();
+      }
+    }
+
+    drawGrid();
+    drawRoom(entranceComplete ? 1 : animProgress);
+    drawWaves();
+    drawPlacedPanels();
+    drawGhostPreview();
+    drawErrorFlash();
+    drawSource();
+
+    // Emit waves periodically after entrance
+    if (entranceComplete && timestamp - lastWaveTime > 200) {
+      emitWave();
+      lastWaveTime = timestamp;
+    }
+
+    // Update waves
+    for (const wave of waves) {
+      wave.update();
+    }
+    waves = waves.filter(w => w.alive);
+
+    requestAnimationFrame(render);
+  }
+
+  // Drag handling
+  let activeCard = null;
+
+  document.querySelectorAll('.panel-card').forEach(card => {
+    card.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      activeCard = card;
+      isDragging = true;
+      currentDragSize.w = parseInt(card.dataset.w);
+      currentDragSize.h = parseInt(card.dataset.h);
+      selectedPanelType = card.dataset.panel;
+
+      ghost.style.display = 'block';
+      ghost.style.width = currentDragSize.w + 'px';
+      ghost.style.height = currentDragSize.h + 'px';
+      ghost.style.left = (e.clientX - currentDragSize.w / 2) + 'px';
+      ghost.style.top = (e.clientY - currentDragSize.h / 2) + 'px';
+    });
+
+    card.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      activeCard = card;
+      isDragging = true;
+      currentDragSize.w = parseInt(card.dataset.w);
+      currentDragSize.h = parseInt(card.dataset.h);
+      selectedPanelType = card.dataset.panel;
+
+      ghost.style.display = 'block';
+      ghost.style.width = currentDragSize.w + 'px';
+      ghost.style.height = currentDragSize.h + 'px';
+      ghost.style.left = (touch.clientX - currentDragSize.w / 2) + 'px';
+      ghost.style.top = (touch.clientY - currentDragSize.h / 2) + 'px';
+    });
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (isDragging) {
+      ghost.style.left = (e.clientX - currentDragSize.w / 2) + 'px';
+      ghost.style.top = (e.clientY - currentDragSize.h / 2) + 'px';
+    }
+    const rect = container.getBoundingClientRect();
+    mouseOnCanvas.x = e.clientX - rect.left;
+    mouseOnCanvas.y = e.clientY - rect.top;
+  });
+
+  document.addEventListener('touchmove', (e) => {
+    if (isDragging) {
+      const touch = e.touches[0];
+      ghost.style.left = (touch.clientX - currentDragSize.w / 2) + 'px';
+      ghost.style.top = (touch.clientY - currentDragSize.h / 2) + 'px';
+      const rect = container.getBoundingClientRect();
+      mouseOnCanvas.x = touch.clientX - rect.left;
+      mouseOnCanvas.y = touch.clientY - rect.top;
+    }
+  });
+
+  function placePanel(clientX, clientY) {
+    if (!isDragging || !activeCard) return;
+
+    const rect = container.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
+    const px = snap(mx - currentDragSize.w / 2);
+    const py = snap(my - currentDragSize.h / 2);
+
+    if (inRoom(px, py, currentDragSize.w, currentDragSize.h) && !overlaps(px, py, currentDragSize.w, currentDragSize.h)) {
+      placedPanels.push({ x: px, y: py, w: currentDragSize.w, h: currentDragSize.h, type: selectedPanelType });
+      updateMetrics();
+    } else {
+      errorFlash = 1;
+    }
+
+    isDragging = false;
+    activeCard = null;
+    ghost.style.display = 'none';
+    ghost.className = '';
+  }
+
+  document.addEventListener('mouseup', (e) => {
+    if (isDragging) placePanel(e.clientX, e.clientY);
+  });
+
+  document.addEventListener('touchend', (e) => {
+    if (isDragging && e.changedTouches.length) {
+      const t = e.changedTouches[0];
+      placePanel(t.clientX, t.clientY);
+    }
+  });
+
+  // Click to remove panel
+  canvas.addEventListener('click', (e) => {
+    if (isDragging) return;
+    const rect = container.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    for (let i = placedPanels.length - 1; i >= 0; i--) {
+      const p = placedPanels[i];
+      if (mx >= p.x && mx <= p.x + p.w && my >= p.y && my <= p.y + p.h) {
+        placedPanels.splice(i, 1);
+        updateMetrics();
+        break;
+      }
+    }
+  });
+
+  // Buttons
+  document.getElementById('btn-new').addEventListener('click', () => {
+    placedPanels = [];
+    waves = [];
+    updateMetrics();
+  });
+
+  document.getElementById('btn-export').addEventListener('click', () => {
+    const data = JSON.stringify({ panels: placedPanels, room }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'decibel-plan.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // Init
+  window.addEventListener('resize', resize);
+  resize();
+  updateMetrics();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

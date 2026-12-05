@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sodium Vapor CRT — Material Study</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { overflow: hidden; width: 100%; height: 100%; background: #0F0C0B; }
+canvas { display: block; }
+
+#ui {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 0 20px 32px; z-index: 10; pointer-events: none;
+  opacity: 0; transition: opacity 1.5s ease 1s;
+}
+#ui.visible { opacity: 1; }
+
+#readouts {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px; color: #1E1E1E;
+  letter-spacing: 0.05em; text-align: center;
+  margin-bottom: 14px; line-height: 1.8;
+  transition: color 0.6s, text-shadow 0.6s;
+  user-select: none;
+}
+#readouts.active {
+  color: rgba(255,170,60,0.7);
+  text-shadow: 0 0 12px rgba(255,140,0,0.25);
+}
+
+#label {
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 600; font-size: 10px;
+  text-transform: uppercase; letter-spacing: 0.15em;
+  color: #1E1E1E; margin-bottom: 10px;
+  transition: color 0.6s, text-shadow 0.6s;
+  user-select: none;
+}
+#label.active {
+  color: rgba(255,170,60,0.6);
+  text-shadow: 0 0 8px rgba(255,140,0,0.2);
+}
+
+#slider-wrap { width: min(40%, 400px); pointer-events: auto; }
+
+input[type=range] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 2px; background: #1E1E1E;
+  outline: none; border-radius: 1px; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #FF7A00; cursor: pointer;
+  box-shadow: 0 0 8px rgba(255,122,0,0.5), 0 0 20px rgba(255,122,0,0.15);
+  transition: box-shadow 0.3s;
+}
+input[type=range]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; border: none;
+  background: #FF7A00; cursor: pointer;
+  box-shadow: 0 0 8px rgba(255,122,0,0.5), 0 0 20px rgba(255,122,0,0.15);
+}
+input[type=range]:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 12px rgba(255,122,0,0.8), 0 0 30px rgba(255,122,0,0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ui { transition: none; }
+}
+@media (max-width: 600px) {
+  #slider-wrap { width: 70%; }
+  #readouts { font-size: 9px; }
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div id="readouts">
+    TEMP: <span id="r-temp">293</span>K &nbsp;&middot;&nbsp;
+    VOLTAGE: <span id="r-volt">0.0</span>kV &nbsp;&middot;&nbsp;
+    IONIZATION: <span id="r-ion">0.0</span>%
+  </div>
+  <div id="label">Warmup Cycle</div>
+  <div id="slider-wrap">
+    <input type="range" id="warmup" min="0" max="1" step="0.002" value="0">
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ─── state ─── */
+let warmup = 0, smoothWarmup = 0, entranceAlpha = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = new THREE.Clock();
+
+/* ─── scene / camera / renderer ─── */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0F0C0B);
+
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0.3, 5.2);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+
+/* ─── post-processing ─── */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.6, 0.9
+);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ─── lighting ─── */
+const rimL = new THREE.DirectionalLight(0x1E1E1E, 0.6);
+rimL.position.set(-3, 2, -2);
+scene.add(rimL);
+const rimR = new THREE.DirectionalLight(0x1E1E1E, 0.4);
+rimR.position.set(3, -1, -1);
+scene.add(rimR);
+
+/* ═══════════════════════════════════════
+   GLSL NOISE LIBRARY
+   ═══════════════════════════════════════ */
+const NOISE_GLSL = `
+vec3 mod289v3(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289v4(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute4(vec4 x){return mod289v4(((x*34.0)+10.0)*x);}
+vec4 taylorInvSqrt4(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);
+  const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));
+  vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);
+  vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);
+  vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;
+  vec3 x2=x0-i2+C.yyy;
+  vec3 x3=x0-D.yyy;
+  i=mod289v3(i);
+  vec4 p=permute4(permute4(permute4(
+    i.z+vec4(0.0,i1.z,i2.z,1.0))
+    +i.y+vec4(0.0,i1.y,i2.y,1.0))
+    +i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=1.0/7.0;
+  vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);
+  vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;
+  vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);
+  vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;
+  vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;
+  vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);
+  vec3 p1=vec3(a0.zw,h.y);
+  vec3 p2=vec3(a1.xy,h.z);
+  vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt4(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+  vec4 m=max(0.5-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);
+  m=m*m;
+  return 49.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+
+float fbm(vec3 p){
+  float v=0.0, a=0.5;
+  vec3 shift=vec3(100.0);
+  for(int i=0;i<4;i++){
+    v+=a*snoise(p);
+    p=p*2.0+shift;
+    a*=0.5;
+  }
+  return v;
+}
+`;
+
+/* ═══════════════════════════════════════
+   GLASS ENVELOPE
+   ═══════════════════════════════════════ */
+function createGlassProfile() {
+  const pts = [];
+  const R = 0.7, H = 1.2, capSeg = 16;
+  // bottom tip
+  pts.push(new THREE.Vector2(0.001, -H - 0.15));
+  // lower taper
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const r = 0.08 + (R - 0.08) * Math.pow(t, 0.6);
+    const y = -H - 0.15 + t * 0.55;
+    pts.push(new THREE.Vector2(r, y));
+  }
+  // cylindrical body
+  pts.push(new THREE.Vector2(R, -H + 0.4));
+  pts.push(new THREE.Vector2(R, H - 0.4));
+  // upper taper to dome
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const angle = t * Math.PI * 0.5;
+    const r = R * Math.cos(angle);
+    const y = H - 0.4 + 0.4 * Math.sin(angle);
+    pts.push(new THREE.Vector2(Math.max(r, 0.001), y));
+  }
+  // dome cap
+  for (let i = 1; i < capSeg; i++) {
+    const t = i / capSeg;
+    const angle = t * Math.PI;
+    const r = 0.001 + 0.12 * Math.sin(angle) * (1.0 - t * 0.5);
+    const y = H + 0.05 * Math.sin(angle);
+    pts.push(new THREE.Vector2(Math.max(r, 0.001), y));
+  }
+  return pts;
+}
+
+const glassGeo = new THREE.LatheGeometry(createGlassProfile(), 48);
+glassGeo.computeVertexNormals();
+
+const glassUniforms = {
+  uTime:       { value: 0 },
+  uWarmup:     { value: 0 },
+  uEntrance:   { value: 0 },
+};
+
+const glassMat = new THREE.ShaderMaterial({
+  uniforms: glassUniforms,
+  vertexShader: `${NOISE_GLSL}
+    uniform float uTime;
+    uniform float uWarmup;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    void main(){
+      vec3 pos = position;
+      float thermal = uWarmup * uWarmup;
+      float n = snoise(pos * 4.0 + uTime * 0.8) * 0.012 * thermal;
+      pos += normal * n;
+      vec4 wp = modelMatrix * vec4(pos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(normalMatrix * normal);
+      vViewDir = normalize(cameraPosition - wp.xyz);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: `${NOISE_GLSL}
+    uniform float uTime;
+    uniform float uWarmup;
+    uniform float uEntrance;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec3 vViewDir;
+    void main(){
+      float fresnel = pow(1.0 - max(dot(vNormal, vViewDir), 0.0), 3.5);
+      vec3 gasCol = mix(vec3(0.2,0.0,0.0), vec3(1.0,0.84,0.0), uWarmup);
+      float intensity = 0.02 + uWarmup * 0.5;
+      float edgeGlow = fresnel * (0.06 + uWarmup * 0.35);
+      vec3 col = gasCol * edgeGlow * intensity;
+      // subtle specular highlight
+      vec3 lightDir = normalize(vec3(1.0, 2.0, 3.0));
+      vec3 halfDir = normalize(lightDir + vViewDir);
+      float spec = pow(max(dot(vNormal, halfDir), 0.0), 80.0) * 0.15;
+      col += vec3(0.6, 0.65, 0.7) * spec * fresnel;
+      // refraction hint
+      float refractNoise = snoise(vWorldPos * 8.0 + uTime * 0.3) * 0.02 * uWarmup;
+      col += gasCol * abs(refractNoise) * uWarmup * 0.3;
+      float alpha = (fresnel * 0.35 + 0.03 + edgeGlow * 0.5) * uEntrance;
+      alpha = clamp(alpha, 0.0, 0.85);
+      gl_FragColor = vec4(col, alpha);
+    }`,
+  transparent: true,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+
+const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+scene.add(glassMesh);
+
+/* ═══════════════════════════════════════
+   VOLUMETRIC GAS (raymarched billboard)
+   ═══════════════════════════════════════ */
+const gasGeo = new THREE.PlaneGeometry(2.4, 3.6, 1, 1);
+const gasUniforms = {
+  uTime:     { value: 0 },
+  uWarmup:   { value: 0 },
+  uEntrance: { value: 0 },
+};
+
+const gasMat = new THREE.ShaderMaterial({
+  uniforms: gasUniforms,
+  vertexShader: `
+    varying vec2 vUv;
+    void main(){
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `${NOISE_GLSL}
+    uniform float uTime;
+    uniform float uWarmup;
+    uniform float uEntrance;
+    varying vec2 vUv;
+
+    float tubeRadius(float y){
+      float bodyHalf = 0.8;
+      if(abs(y) < bodyHalf) return 0.55;
+      float t = (abs(y) - bodyHalf) / 0.7;
+      if(t > 1.0) return 0.0;
+      return 0.55 * sqrt(max(1.0 - t*t, 0.0));
+    }
+
+    void main(){
+      vec2 centered = vUv - 0.5;
+      centered.x *= 0.65;
+
+      float worldY = centered.y * 3.6;
+      float worldX = centered.x * 2.4;
+
+      float maxR = tubeRadius(worldY);
+      if(maxR < 0.01){
+        gl_FragColor = vec4(0.0);
+        return;
+      }
+
+      // raymarching through gas volume
+      vec3 rd = vec3(0.0, 0.0, 1.0);
+      vec3 ro = vec3(worldX, worldY, -1.0);
+
+      vec3 accum = vec3(0.0);
+      float transmittance = 1.0;
+      const int STEPS = 20;
+      float dt = 2.0 / float(STEPS);
+
+      float speed = 0.15 + uWarmup * 1.8;
+      float turbScale = 1.5 + uWarmup * 3.0;
+      float turbAmp = 0.3 + uWarmup * 0.7;
+
+      for(int i = 0; i < STEPS; i++){
+        float t = float(i) * dt;
+        vec3 p = ro + rd * t;
+
+        float r = length(vec2(p.x, 0.0));
+        float localR = tubeRadius(p.y);
+        if(localR < 0.01) continue;
+
+        float insideDist = 1.0 - r / localR;
+        if(insideDist < 0.0) continue;
+
+        // noise sampling for density
+        vec3 np = p * turbScale + vec3(uTime * speed, uTime * speed * 0.7, uTime * speed * 0.3);
+        float n = fbm(np) * 0.5 + 0.5;
+        n = pow(n, 1.5 - uWarmup * 0.8);
+
+        // concentration near center and along axis
+        float axialBias = 1.0 - abs(p.y) / 1.6;
+        axialBias = max(axialBias, 0.0);
+        float radialBias = insideDist;
+
+        float density = n * radialBias * (0.3 + axialBias * 0.7) * turbAmp;
+        density *= (0.05 + uWarmup * 0.95);
+
+        // color gradient based on warmup + noise variation
+        vec3 coldCol = vec3(0.2, 0.0, 0.0);
+        vec3 midCol  = vec3(1.0, 0.48, 0.0);
+        vec3 hotCol  = vec3(1.0, 0.84, 0.0);
+
+        vec3 col;
+        if(uWarmup < 0.5){
+          col = mix(coldCol, midCol, uWarmup * 2.0);
+        } else {
+          col = mix(midCol, hotCol, (uWarmup - 0.5) * 2.0);
+        }
+        // noise-driven color variation
+        col = mix(col, col * vec3(1.2, 0.9, 0.6), n * 0.3);
+
+        float emission = density * (0.1 + uWarmup * 2.5);
+        accum += col * emission * transmittance * dt;
+        transmittance *= exp(-density * 0.5 * dt);
+      }
+
+      float alpha = clamp((1.0 - transmittance) * uEntrance * (0.3 + uWarmup * 0.7), 0.0, 1.0);
+      gl_FragColor = vec4(accum * uEntrance, alpha);
+    }`,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+
+const gasMesh = new THREE.Mesh(gasGeo, gasMat);
+gasMesh.position.z = 0.01;
+scene.add(gasMesh);
+
+/* ═══════════════════════════════════════
+   FILAMENT
+   ═══════════════════════════════════════ */
+class FilamentCurve extends THREE.Curve {
+  getPoint(t) {
+    const coils = 6;
+    const angle = t * Math.PI * 2 * coils;
+    const y = (t - 0.5) * 1.4;
+    const r = 0.06 + Math.sin(t * Math.PI) * 0.04;
+    return new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r);
+  }
+}
+
+const filGeo = new THREE.TubeGeometry(new FilamentCurve(), 120, 0.012, 6, false);
+const filUniforms = {
+  uWarmup:   { value: 0 },
+  uEntrance: { value: 0 },
+  uTime:     { value: 0 },
+};
+
+const filMat = new THREE.ShaderMaterial({
+  uniforms: filUniforms,
+  vertexShader: `
+    varying vec3 vNorm;
+    varying vec3 vView;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vNorm = normalize(normalMatrix * normal);
+      vView = normalize(cameraPosition - wp.xyz);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: `
+    uniform float uWarmup;
+    uniform float uEntrance;
+    uniform float uTime;
+    varying vec3 vNorm;
+    varying vec3 vView;
+    void main(){
+      float pulse = 1.0 + sin(uTime * 2.0) * 0.15 * (1.0 - uWarmup);
+      vec3 coldCol = vec3(0.3, 0.02, 0.0);
+      vec3 hotCol  = vec3(1.0, 0.9, 0.4);
+      vec3 col = mix(coldCol, hotCol, uWarmup) * pulse;
+      float emission = (0.15 + uWarmup * 3.0) * uEntrance;
+      float fresnel = pow(1.0 - max(dot(vNorm, vView), 0.0), 2.0);
+      col += vec3(1.0, 0.7, 0.3) * fresnel * uWarmup * 0.5;
+      gl_FragColor = vec4(col * emission, 1.0);
+    }`,
+});
+
+const filament = new THREE.Mesh(filGeo, filMat);
+scene.add(filament);
+
+/* ─── support rods ─── */
+const rodMat = new THREE.MeshStandardMaterial({
+  color: 0x1E1E1E, roughness: 0.6, metalness: 0.8,
+});
+for (let i = -1; i <= 1; i += 2) {
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.015, 2.0, 6),
+    rodMat
+  );
+  rod.position.set(i * 0.15, -0.6, 0);
+  scene.add(rod);
+}
+
+/* ─── base plate ─── */
+const baseMat = new THREE.MeshStandardMaterial({
+  color: 0x111111, roughness: 0.8, metalness: 0.5,
+});
+const base = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.35, 0.4, 0.12, 16),
+  baseMat
+);
+base.position.y = -1.55;
+scene.add(base);
+
+/* ─── getter pins ─── */
+const pinMat = new THREE.MeshStandardMaterial({
+  color: 0x222222, roughness: 0.4, metalness: 0.9,
+});
+for (let i = 0; i < 5; i++) {
+  const angle = (i / 5) * Math.PI * 2;
+  const pin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.01, 0.008, 0.3, 4),
+    pinMat
+  );
+  pin.position.set(Math.cos(angle) * 0.2, -1.75, Math.sin(angle) * 0.2);
+  scene.add(pin);
+}
+
+/* ─── group rotation ─── */
+const tubeGroup = new THREE.Group();
+tubeGroup.rotation.y = THREE.MathUtils.degToRad(20);
+// Re-parent meshes into group
+[glassMesh, gasMesh, filament].forEach(m => {
+  scene.remove(m);
+  tubeGroup.add(m);
+});
+scene.add(tubeGroup);
+
+/* ═══════════════════════════════════════
+   UI BINDINGS
+   ═══════════════════════════════════════ */
+const slider = document.getElementById('warmup');
+const readouts = document.getElementById('readouts');
+const label = document.getElementById('label');
+const rTemp = document.getElementById('r-temp');
+const rVolt = document.getElementById('r-volt');
+const rIon  = document.getElementById('r-ion');
+
+slider.addEventListener('input', e => {
+  warmup = parseFloat(e.target.value);
+});
+
+function updateReadouts(w) {
+  const temp = Math.round(293 + w * w * 2400);
+  const volt = (w * 12).toFixed(1);
+  const ion  = (Math.pow(w, 1.5) * 100).toFixed(1);
+  rTemp.textContent = temp;
+  rVolt.textContent = volt;
+  rIon.textContent  = ion;
+
+  const active = w > 0.05;
+  readouts.classList.toggle('active', active);
+  label.classList.toggle('active', active);
+}
+
+/* ═══════════════════════════════════════
+   ANIMATION LOOP
+   ═══════════════════════════════════════ */
+const startTime = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const elapsed = clock.getElapsedTime();
+  const sinceStart = (performance.now() - startTime) / 1000;
+
+  // entrance fade-in over 3 seconds
+  if (!reducedMotion) {
+    entranceAlpha = Math.min(sinceStart / 3.0, 1.0);
+  } else {
+    entranceAlpha = 1.0;
+  }
+
+  // smooth warmup interpolation
+  const lerpSpeed = reducedMotion ? 1.0 : 0.06;
+  smoothWarmup += (warmup - smoothWarmup) * lerpSpeed;
+
+  const w = smoothWarmup;
+  const time = reducedMotion ? 0 : elapsed;
+
+  // update uniforms
+  glassUniforms.uTime.value = time;
+  glassUniforms.uWarmup.value = w;
+  glassUniforms.uEntrance.value = entranceAlpha;
+
+  gasUniforms.uTime.value = time;
+  gasUniforms.uWarmup.value = w;
+  gasUniforms.uEntrance.value = entranceAlpha;
+
+  filUniforms.uTime.value = time;
+  filUniforms.uWarmup.value = w;
+  filUniforms.uEntrance.value = entranceAlpha;
+
+  // bloom response
+  bloom.strength = 0.3 + w * w * 3.5;
+  bloom.radius = 0.4 + w * 0.4;
+  bloom.threshold = Math.max(0.9 - w * 0.7, 0.05);
+
+  // tone mapping exposure
+  renderer.toneMappingExposure = 0.8 + w * 0.6;
+
+  // subtle camera sway
+  if (!reducedMotion) {
+    camera.position.x = Math.sin(elapsed * 0.15) * 0.08;
+    camera.position.y = 0.3 + Math.sin(elapsed * 0.1) * 0.04;
+    camera.lookAt(0, 0, 0);
+  }
+
+  // gas billboard faces camera (relative to group)
+  gasMesh.quaternion.copy(camera.quaternion);
+  const invGroup = new THREE.Quaternion();
+  tubeGroup.getWorldQuaternion(invGroup);
+  gasMesh.quaternion.premultiply(invGroup.invert());
+
+  updateReadouts(w);
+  composer.render();
+}
+
+// show UI after short delay
+setTimeout(() => document.getElementById('ui').classList.add('visible'), 500);
+
+/* ─── resize ─── */
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>

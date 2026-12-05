@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lattice City Fabric</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0F172A; }
+canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+
+#title {
+  position: fixed;
+  top: 2rem;
+  left: 2rem;
+  z-index: 10;
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.2rem, 3vw, 2.2rem);
+  text-transform: uppercase;
+  color: #38BDF8;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  pointer-events: none;
+  user-select: none;
+}
+
+#controls {
+  position: fixed;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  user-select: none;
+}
+
+#density-label {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: #334155;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+#density-value {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: #38BDF8;
+  min-width: 2.5em;
+  text-align: right;
+}
+
+#density-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: clamp(160px, 30vw, 300px);
+  height: 2px;
+  background: #334155;
+  outline: none;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+#density-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #38BDF8;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
+}
+
+#density-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #38BDF8;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Handled in JS */
+}
+</style>
+</head>
+<body>
+
+<div id="title">Lattice City Fabric</div>
+<div id="controls">
+  <span id="density-label">DENSITY</span>
+  <input type="range" id="density-slider" min="0" max="1" step="0.005" value="0.5">
+  <span id="density-value">0.50</span>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ─── Utility ───
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+// ─── Building Data Generator ───
+class CityGenerator {
+  constructor(seed = 42) {
+    this.rng = mulberry32(seed);
+    this.buildings = [];
+    this.gridSize = 20;
+    this.cellSize = 2.0;
+    this.generate();
+  }
+
+  generate() {
+    const half = (this.gridSize * this.cellSize) / 2;
+    for (let gx = 0; gx < this.gridSize; gx++) {
+      for (let gz = 0; gz < this.gridSize; gz++) {
+        const cellCenterX = gx * this.cellSize - half + this.cellSize / 2;
+        const cellCenterZ = gz * this.cellSize - half + this.cellSize / 2;
+        const numBuildings = 4 + Math.floor(this.rng() * 13); // 4-16
+
+        for (let b = 0; b < numBuildings; b++) {
+          const fw = 0.3 + this.rng() * 1.2;
+          const fd = 0.3 + this.rng() * 1.2;
+          const maxH = 0.5 + this.rng() * 8.0;
+          const ox = (this.rng() - 0.5) * (this.cellSize - fw - 0.1);
+          const oz = (this.rng() - 0.5) * (this.cellSize - fd - 0.1);
+
+          this.buildings.push({
+            x: cellCenterX + ox,
+            z: cellCenterZ + oz,
+            w: fw,
+            d: fd,
+            maxH: maxH,
+            seed: this.rng() * 100.0
+          });
+        }
+      }
+    }
+  }
+}
+
+// ─── Scene Manager ───
+class SceneManager {
+  constructor(container) {
+    this.container = container;
+    this.clock = new THREE.Clock();
+    this.targetDensity = 0.5;
+    this.currentDensity = 0.0;
+    this.entranceComplete = false;
+    this.entranceStart = null;
+    this.dummy = new THREE.Object3D();
+    this.tempMatrix = new THREE.Matrix4();
+    this.wireframeOpacity = 1.0;
+
+    this.initRenderer();
+    this.initScene();
+    this.initCamera();
+    this.initLights();
+    this.initGround();
+    this.initCity();
+    this.initWireframes();
+    this.initWindowLights();
+
+    if (!prefersReducedMotion) {
+      this.currentDensity = 0.0;
+    } else {
+      this.currentDensity = 0.5;
+      this.targetDensity = 0.5;
+      this.entranceComplete = true;
+    }
+
+    this.updateInstances();
+  }
+
+  initRenderer() {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setClearColor(0x0F172A, 1);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.container.appendChild(this.renderer.domElement);
+  }
+
+  initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x0F172A, 0.008);
+  }
+
+  initCamera() {
+    const aspect = window.innerWidth / window.innerHeight;
+    const frustum = 30;
+    this.camera = new THREE.OrthographicCamera(
+      -frustum * aspect, frustum * aspect,
+      frustum, -frustum, 0.1, 500
+    );
+    this.camera.position.set(50, 50, 50);
+    this.camera.lookAt(0, 0, 0);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.minZoom = 0.3;
+    this.controls.maxZoom = 5.0;
+    this.controls.maxPolarAngle = Math.PI / 2.2;
+    this.controls.target.set(0, 0, 0);
+  }
+
+  initLights() {
+    const hemiLight = new THREE.HemisphereLight(0x38BDF8, 0x0F172A, 0.5);
+    this.scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xFFFFFF, 1.5);
+    dirLight.position.set(50, 100, 50);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.left = -50;
+    dirLight.shadow.camera.right = 50;
+    dirLight.shadow.camera.top = 50;
+    dirLight.shadow.camera.bottom = -50;
+    dirLight.shadow.camera.near = 0.5;
+    dirLight.shadow.camera.far = 200;
+    dirLight.shadow.bias = -0.001;
+    this.scene.add(dirLight);
+  }
+
+  initGround() {
+    const gridSize = 50;
+    const groundGeo = new THREE.PlaneGeometry(gridSize * 2, gridSize * 2);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x0F172A,
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.01;
+    ground.receiveShadow = true;
+    this.scene.add(ground);
+
+    // Grid overlay
+    const gridHelper = new THREE.GridHelper(50, 50, 0x334155, 0x1E293B);
+    gridHelper.material.opacity = 0.4;
+    gridHelper.material.transparent = true;
+    this.scene.add(gridHelper);
+  }
+
+  initCity() {
+    this.cityGen = new CityGenerator(42);
+    const count = this.cityGen.buildings.length;
+
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.4,
+      metalness: 0.1,
+    });
+
+    this.buildingMesh = new THREE.InstancedMesh(geo, mat, count);
+    this.buildingMesh.castShadow = true;
+    this.buildingMesh.receiveShadow = true;
+    this.scene.add(this.buildingMesh);
+  }
+
+  initWireframes() {
+    const count = this.cityGen.buildings.length;
+    const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+    const wireMat = new THREE.LineBasicMaterial({
+      color: 0x38BDF8,
+      transparent: true,
+      opacity: 1.0,
+      depthTest: true
+    });
+
+    this.wireframeGroup = new THREE.Group();
+    const lineGeo = new THREE.BufferGeometry().copy(edgeGeo);
+
+    for (let i = 0; i < count; i++) {
+      const line = new THREE.LineSegments(lineGeo, wireMat.clone());
+      line.userData.index = i;
+      this.wireframeGroup.add(line);
+    }
+    this.scene.add(this.wireframeGroup);
+    this.wireframeMat = wireMat;
+  }
+
+  initWindowLights() {
+    const count = this.cityGen.buildings.length;
+    const planeGeo = new THREE.PlaneGeometry(0.15, 0.15);
+
+    this.windowUniforms = {
+      uTime: { value: 0.0 },
+      uColor: { value: new THREE.Color(0x38BDF8) }
+    };
+
+    const windowMat = new THREE.ShaderMaterial({
+      uniforms: this.windowUniforms,
+      vertexShader: `
+        attribute float aSeed;
+        varying float vSeed;
+        void main() {
+          vSeed = aSeed;
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        varying float vSeed;
+        void main() {
+          float flicker = sin(uTime * (1.5 + vSeed * 2.0) + vSeed * 6.2831) * 0.5 + 0.5;
+          float on = step(0.3, fract(vSeed * 13.71 + floor(uTime * 0.1)));
+          float intensity = flicker * on * 0.35;
+          gl_FragColor = vec4(uColor, intensity);
+        }
+      `,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    this.windowMesh = new THREE.InstancedMesh(planeGeo, windowMat, count);
+
+    const seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      seeds[i] = this.cityGen.buildings[i].seed;
+    }
+    planeGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+
+    this.scene.add(this.windowMesh);
+  }
+
+  setTargetDensity(d) {
+    this.targetDensity = Math.max(0, Math.min(1, d));
+  }
+
+  updateInstances() {
+    const buildings = this.cityGen.buildings;
+    const density = this.currentDensity;
+    const dummy = this.dummy;
+
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const h = Math.max(0.1, b.maxH * density);
+
+      dummy.position.set(b.x, h / 2, b.z);
+      dummy.scale.set(b.w, h, b.d);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      this.buildingMesh.setMatrixAt(i, dummy.matrix);
+
+      // Update wireframe
+      const wireLine = this.wireframeGroup.children[i];
+      wireLine.position.copy(dummy.position);
+      wireLine.scale.copy(dummy.scale);
+      wireLine.material.opacity = this.wireframeOpacity;
+    }
+
+    this.buildingMesh.instanceMatrix.needsUpdate = true;
+
+    // Update window lights
+    this.updateWindowLights(density);
+  }
+
+  updateWindowLights(density) {
+    const buildings = this.cityGen.buildings;
+    const dummy = this.dummy;
+
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      const h = Math.max(0.1, b.maxH * density);
+      // Place windows on the front face (+z side)
+      const wy = 0.3 + (h - 0.3) * 0.5;
+      if (wy > 0.2 && h > 0.5) {
+        dummy.position.set(b.x, wy, b.z + b.d / 2 + 0.01);
+        dummy.scale.set(1, 1, 1);
+        dummy.rotation.set(0, 0, 0);
+      } else {
+        dummy.position.set(b.x, -10, b.z); // hide below ground
+        dummy.scale.set(0.01, 0.01, 0.01);
+        dummy.rotation.set(0, 0, 0);
+      }
+      dummy.updateMatrix();
+      this.windowMesh.setMatrixAt(i, dummy.matrix);
+    }
+    this.windowMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  render(timestamp) {
+    const elapsed = this.clock.getElapsedTime();
+
+    if (!this.entranceComplete) {
+      if (this.entranceStart === null) this.entranceStart = elapsed;
+      const progress = Math.min((elapsed - this.entranceStart) / 2.0, 1.0);
+      const eased = easeOutCubic(progress);
+      this.currentDensity = eased * 0.5;
+      this.wireframeOpacity = 1.0 - eased * 0.5;
+
+      if (progress >= 1.0) {
+        this.entranceComplete = true;
+        this.targetDensity = 0.5;
+      }
+    } else {
+      // Lerp toward target
+      const diff = this.targetDensity - this.currentDensity;
+      if (Math.abs(diff) > 0.001) {
+        this.currentDensity += diff * 0.08;
+      } else {
+        this.currentDensity = this.targetDensity;
+      }
+      this.wireframeOpacity = Math.max(0, 1.0 - this.currentDensity);
+    }
+
+    this.updateInstances();
+    this.windowUniforms.uTime.value = elapsed;
+
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const aspect = w / h;
+    const frustum = 30;
+
+    this.camera.left = -frustum * aspect;
+    this.camera.right = frustum * aspect;
+    this.camera.top = frustum;
+    this.camera.bottom = -frustum;
+    this.camera.updateProjectionMatrix();
+
+    this.renderer.setSize(w, h);
+  }
+}
+
+// ─── UI Controller ───
+class UIController {
+  constructor(sceneManager) {
+    this.sceneManager = sceneManager;
+    this.slider = document.getElementById('density-slider');
+    this.valueDisplay = document.getElementById('density-value');
+
+    this.slider.addEventListener('input', () => {
+      const val = parseFloat(this.slider.value);
+      this.sceneManager.setTargetDensity(val);
+      this.valueDisplay.textContent = val.toFixed(2);
+    });
+  }
+}
+
+// ─── Bootstrap ───
+(function init() {
+  const container = document.body;
+  const sceneManager = new SceneManager(container);
+  const ui = new UIController(sceneManager);
+
+  window.addEventListener('resize', () => sceneManager.handleResize());
+
+  function animate(timestamp) {
+    requestAnimationFrame(animate);
+    sceneManager.render(timestamp);
+  }
+  animate(0);
+})();
+</script>
+</body>
+</html>

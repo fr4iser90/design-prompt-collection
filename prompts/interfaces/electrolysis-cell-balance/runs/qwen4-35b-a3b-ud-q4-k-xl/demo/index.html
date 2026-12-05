@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electrolysis Cell Balance — Instrument Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap"></noscript>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#1A1A1A;color:#FFF;font-family:'Barlow Condensed',sans-serif}
+.app{display:grid;grid-template-columns:25% 50% 25%;height:100vh;width:100vw;opacity:0;transition:opacity .2s ease}
+.app.loaded{opacity:1}
+.panel{padding:20px;display:flex;flex-direction:column;gap:16px;border-right:1px solid #333;overflow-y:auto}
+.panel:last-child{border-right:none;border-left:1px solid #333}
+.panel-header{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:14px;text-transform:uppercase;letter-spacing:.1em;color:#888;padding-bottom:8px;border-bottom:1px solid #333}
+.control-group{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid #333}
+.label{font-family:'Barlow Condensed',sans-serif;font-weight:400;font-size:14px;text-transform:uppercase;letter-spacing:.1em;color:#888}
+.value-display{font-family:'JetBrains Mono',monospace;font-size:24px;color:#FFF;line-height:1.2}
+.unit{font-family:'JetBrains Mono',monospace;font-size:12px;color:#888;margin-left:4px}
+.slider-container{position:relative;padding:10px 0}
+input[type="range"]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer}
+input[type="range"]:focus{outline:2px solid #00FFFF;outline-offset:2px}
+input[type="range"]::-webkit-slider-track{height:4px;background:#333;border:none}
+input[type="range"]::-moz-range-track{height:4px;background:#333;border:none}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:44px;background:#00FFFF;border:none;cursor:pointer;margin-top:-20px}
+input[type="range"]::-moz-range-thumb{width:20px;height:44px;background:#00FFFF;border:none;cursor:pointer}
+.tooltip{position:absolute;top:-30px;left:50%;transform:translateX(-50%);background:#000;color:#00FFFF;font-family:'JetBrains Mono',monospace;font-size:12px;padding:4px 8px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .1s ease;z-index:10;border:1px solid #333}
+.tooltip.visible{opacity:1}
+.toggle-btn{background:#1A1A1A;color:#FFF;border:1px solid #333;padding:12px 20px;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:14px;text-transform:uppercase;letter-spacing:.1em;cursor:pointer;transition:all .15s ease;min-height:44px}
+.toggle-btn:hover{border-color:#00FFFF;color:#00FFFF}
+.toggle-btn:focus{outline:2px solid #00FFFF;outline-offset:2px}
+.toggle-btn.active{background:#00FFFF;color:#1A1A1A;border-color:#00FFFF}
+.canvas-container{position:relative;display:flex;align-items:center;justify-content:center;background:#1A1A1A;overflow:hidden}
+#simCanvas{display:block;width:100%;height:100%}
+.alert-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:32px;text-transform:uppercase;letter-spacing:.15em;color:#FF0055;pointer-events:none;opacity:0;transition:opacity .05s ease;text-align:center}
+.alert-overlay.visible{opacity:1}
+.status-indicator{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;text-transform:uppercase;letter-spacing:.1em;padding:8px 12px;border:1px solid #333;text-align:center}
+.status-nominal{color:#00FFFF;border-color:#00FFFF}
+.status-critical{color:#FF0055;border-color:#FF0055;animation:pulse 1s infinite}
+.status-idle{color:#888;border-color:#333}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes shake{0%,100%{transform:translateX(0)}10%,30%,50%,70%,90%{transform:translateX(-2px)}20%,40%,60%,80%{transform:translateX(2px)}}
+.shake{animation:shake .2s ease}
+.data-row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid #333}
+.data-label{font-family:'Barlow Condensed',sans-serif;font-weight:400;font-size:14px;text-transform:uppercase;letter-spacing:.1em;color:#888}
+.data-value{font-family:'JetBrains Mono',monospace;font-size:18px;color:#FFF}
+.error-tint{background:rgba(255,0,85,.05)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}}
+@media(max-width:767px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;height:100vh}.panel{border-right:none;border-bottom:1px solid #333}.panel:last-child{border-left:none;border-top:1px solid #333}.canvas-container{min-height:40vh}.data-row.flow-rate{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<!-- LEFT PANEL: CONTROLS -->
+<div class="panel" role="region" aria-label="Simulation Controls">
+<div class="panel-header">Control Interface</div>
+<div class="control-group">
+<label for="loadSlider" class="label">Current Load</label>
+<div class="slider-container">
+<input type="range" id="loadSlider" min="0" max="100" value="50" step="0.1" aria-label="Current load percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+<div class="tooltip" id="sliderTooltip" role="tooltip">50.0 A</div>
+</div>
+<div class="value-display"><span id="ampsValue">50.0</span><span class="unit">A</span></div>
+</div>
+<div class="control-group">
+<label for="voltageInput" class="label">Voltage</label>
+<input type="number" id="voltageInput" min="0" max="24" value="12" step="0.1" aria-label="Cell voltage in volts" style="background:#1A1A1A;color:#FFF;border:1px solid #333;padding:8px;font-family:'JetBrains Mono',monospace;font-size:18px;width:100%">
+<div class="value-display"><span id="voltageValue">12.0</span><span class="unit">V</span></div>
+</div>
+<div class="control-group">
+<button class="toggle-btn active" id="runToggle" aria-label="Run or pause simulation" aria-pressed="true">Running</button>
+</div>
+<div class="control-group">
+<button class="toggle-btn" id="resetBtn" aria-label="Reset simulation to defaults">Reset System</button>
+</div>
+</div>
+<!-- CENTER PANEL: CANVAS -->
+<div class="canvas-container" role="img" aria-label="Electrolysis cell particle simulation visualization">
+<canvas id="simCanvas"></canvas>
+<div class="alert-overlay" id="alertOverlay">Pressure Alert<br><span style="font-size:18px;font-weight:400">Load Imbalance Detected</span></div>
+</div>
+<!-- RIGHT PANEL: DATA -->
+<div class="panel" id="dataPanel" role="region" aria-label="System Data Readouts">
+<div class="panel-header">System Telemetry</div>
+<div class="status-indicator status-nominal" id="statusIndicator" role="status" aria-live="polite">Nominal</div>
+<div class="data-row">
+<span class="data-label">Efficiency</span>
+<span class="data-value"><span id="efficiencyValue">94.2</span><span class="unit">%</span></span>
+</div>
+<div class="data-row">
+<span class="data-label">Temperature</span>
+<span class="data-value"><span id="tempValue">42.3</span><span class="unit">°C</span></span>
+</div>
+<div class="data-row flow-rate">
+<span class="data-label">Flow Rate</span>
+<span class="data-value"><span id="flowRateValue">1.24</span><span class="unit">L/min</span></span>
+</div>
+<div class="data-row">
+<span class="data-label">H+ Flux</span>
+<span class="data-value"><span id="hFluxValue">0.847</span><span class="unit">mol/s</span></span>
+</div>
+<div class="data-row">
+<span class="data-label">OH- Flux</span>
+<span class="data-value"><span id="ohFluxValue">0.845</span><span class="unit">mol/s</span></span>
+</div>
+<div class="data-row">
+<span class="data-label">Membrane Integrity</span>
+<span class="data-value"><span id="membraneValue">100</span><span class="unit">%</span></span>
+</div>
+</div>
+</div>
+<script>
+(function(){
+'use strict';
+
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+const app = document.getElementById('app');
+const loadSlider = document.getElementById('loadSlider');
+const sliderTooltip = document.getElementById('sliderTooltip');
+const ampsValue = document.getElementById('ampsValue');
+const voltageInput = document.getElementById('voltageInput');
+const voltageValue = document.getElementById('voltageValue');
+const runToggle = document.getElementById('runToggle');
+const resetBtn = document.getElementById('resetBtn');
+const alertOverlay = document.getElementById('alertOverlay');
+const statusIndicator = document.getElementById('statusIndicator');
+const dataPanel = document.getElementById('dataPanel');
+const efficiencyValue = document.getElementById('efficiencyValue');
+const tempValue = document.getElementById('tempValue');
+const flowRateValue = document.getElementById('flowRateValue');
+const hFluxValue = document.getElementById('hFluxValue');
+const ohFluxValue = document.getElementById('ohFluxValue');
+const membraneValue = document.getElementById('membraneValue');
+
+let isRunning = true;
+let isError = false;
+let lastTime = 0;
+let particles = [];
+const MAX_PARTICLES = 250;
+let dpr = window.devicePixelRatio || 1;
+let canvasWidth, canvasHeight;
+let membraneX;
+let tooltipTimeout;
+
+// Particle class
+class Particle {
+    constructor(side) {
+        this.side = side; // 'left' or 'right'
+        this.reset();
+    }
+    reset() {
+        if (this.side === 'left') {
+            this.x = Math.random() * canvasWidth * 0.1;
+            this.baseY = Math.random() * canvasHeight;
+        } else {
+            this.x = canvasWidth - Math.random() * canvasWidth * 0.1;
+            this.baseY = Math.random() * canvasHeight;
+        }
+        this.y = this.baseY;
+        this.vx = 0;
+        this.vy = 0;
+        this.size = 2 + Math.random() * 2;
+        this.alpha = 0.6 + Math.random() * 0.4;
+        this.jitterPhase = Math.random() * Math.PI * 2;
+        this.passed = false;
+        this.bounceCount = 0;
+    }
+    update(dt, loadPercent) {
+        const speed = (loadPercent / 100) * 150;
+        const direction = this.side === 'left' ? 1 : -1;
+        
+        this.vx = direction * speed * (0.8 + Math.random() * 0.4);
+        this.jitterPhase += dt * 3;
+        this.vy = Math.sin(this.jitterPhase) * 15 * (loadPercent / 100);
+        
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        
+        // Membrane interaction
+        const membraneDist = Math.abs(this.x - membraneX);
+        if (membraneDist < 5 && !this.passed) {
+            if (isError) {
+                // Bounce off membrane in error state
+                this.vx *= -0.7;
+                this.x = this.side === 'left' ? membraneX - 6 : membraneX + 6;
+                this.bounceCount++;
+            } else if (Math.random() < 0.3) {
+                // Pass through with some probability when balanced
+                this.passed = true;
+            } else {
+                // Slight deflection
+                this.vy += (Math.random() - 0.5) * 30;
+            }
+        }
+        
+        // Clamp vertical position
+        if (this.y < 0) this.y = 0;
+        if (this.y > canvasHeight) this.y = canvasHeight;
+        
+        // Reset if out of bounds
+        if (this.x < -20 || this.x > canvasWidth + 20) {
+            this.reset();
+        }
+    }
+    draw(ctx) {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0, 255, 255, ${this.alpha})`;
+        ctx.fill();
+    }
+}
+
+function initParticles() {
+    particles = [];
+    for (let i = 0; i < MAX_PARTICLES / 2; i++) {
+        particles.push(new Particle('left'));
+        particles.push(new Particle('right'));
+    }
+}
+
+function resizeCanvas() {
+    const container = canvas.parentElement;
+    const rect = container.getBoundingClientRect();
+    canvasWidth = rect.width;
+    canvasHeight = rect.height;
+    canvas.width = canvasWidth * dpr;
+    canvas.height = canvasHeight * dpr;
+    canvas.style.width = canvasWidth + 'px';
+    canvas.style.height = canvasHeight + 'px';
+    ctx.scale(dpr, dpr);
+    membraneX = canvasWidth / 2;
+}
+
+function drawMembrane(time) {
+    const pulseIntensity = Math.sin(time * 0.003) * 0.3 + 0.7;
+    
+    if (isError) {
+        const flash = Math.sin(time * 0.01) > 0 ? 1 : 0.3;
+        ctx.strokeStyle = `rgba(255, 0, 85, ${flash})`;
+        ctx.lineWidth = 3;
+    } else {
+        ctx.strokeStyle = `rgba(0, 255, 255, ${pulseIntensity})`;
+        ctx.lineWidth = 2;
+    }
+    
+    ctx.beginPath();
+    ctx.moveTo(membraneX, 0);
+    ctx.lineTo(membraneX, canvasHeight);
+    ctx.stroke();
+    
+    // Draw membrane glow
+    if (!isError) {
+        ctx.strokeStyle = `rgba(0, 255, 255, ${pulseIntensity * 0.3})`;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(membraneX, 0);
+        ctx.lineTo(membraneX, canvasHeight);
+        ctx.stroke();
+    }
+}
+
+function render(time) {
+    if (!lastTime) lastTime = time;
+    const dt = Math.min((time - lastTime) / 1000, 0.05); // Cap delta time
+    lastTime = time;
+    
+    const loadPercent = parseFloat(loadSlider.value);
+    
+    // Clear canvas
+    ctx.fillStyle = '#1A1A1A';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    
+    if (isRunning) {
+        // Update and draw particles
+        particles.forEach(p => {
+            p.update(dt, loadPercent);
+            p.draw(ctx);
+        });
+    } else {
+        // Draw frozen particles with reduced opacity
+        ctx.globalAlpha = 0.3;
+        particles.forEach(p => p.draw(ctx));
+        ctx.globalAlpha = 1;
+    }
+    
+    // Draw membrane
+    drawMembrane(time);
+    
+    requestAnimationFrame(render);
+}
+
+function updateData() {
+    const load = parseFloat(loadSlider.value);
+    const voltage = parseFloat(voltageInput.value) || 12;
+    
+    // Calculate derived values
+    const efficiency = Math.max(0, 100 - Math.pow(load - 50, 2) / 50);
+    const temperature = 25 + (load / 100) * 60;
+    const flowRate = (load / 100) * 2.5;
+    const hFlux = (load / 100) * 1.2 * (voltage / 12);
+    const ohFlux = hFlux * (0.98 + Math.random() * 0.04);
+    const membraneIntegrity = Math.max(0, 100 - Math.max(0, load - 80) * 5);
+    
+    ampsValue.textContent = load.toFixed(1);
+    voltageValue.textContent = voltage.toFixed(1);
+    efficiencyValue.textContent = efficiency.toFixed(1);
+    tempValue.textContent = temperature.toFixed(1);
+    flowRateValue.textContent = flowRate.toFixed(2);
+    hFluxValue.textContent = hFlux.toFixed(3);
+    ohFluxValue.textContent = ohFlux.toFixed(3);
+    membraneValue.textContent = membraneIntegrity.toFixed(0);
+    
+    // Check error state
+    const wasError = isError;
+    isError = load > 95;
+    
+    if (isError) {
+        statusIndicator.textContent = 'Critical';
+        statusIndicator.className = 'status-indicator status-critical';
+        alertOverlay.classList.add('visible');
+        dataPanel.classList.add('error-tint');
+        if (!wasError) {
+            app.classList.add('shake');
+            setTimeout(() => app.classList.remove('shake'), 200);
+        }
+    } else if (!isRunning) {
+        statusIndicator.textContent = 'Idle';
+        statusIndicator.className = 'status-indicator status-idle';
+        alertOverlay.classList.remove('visible');
+        dataPanel.classList.remove('error-tint');
+    } else {
+        statusIndicator.textContent = 'Nominal';
+        statusIndicator.className = 'status-indicator status-nominal';
+        alertOverlay.classList.remove('visible');
+        dataPanel.classList.remove('error-tint');
+    }
+}
+
+// Event listeners
+loadSlider.addEventListener('input', function() {
+    const val = parseFloat(this.value).toFixed(1);
+    sliderTooltip.textContent = val + ' A';
+    this.setAttribute('aria-valuenow', val);
+    updateData();
+});
+
+loadSlider.addEventListener('mouseenter', function() {
+    clearTimeout(tooltipTimeout);
+    tooltipTimeout = setTimeout(() => {
+        sliderTooltip.classList.add('visible');
+    }, 100);
+});
+
+loadSlider.addEventListener('mouseleave', function() {
+    clearTimeout(tooltipTimeout);
+    sliderTooltip.classList.remove('visible');
+});
+
+loadSlider.addEventListener('focus', function() {
+    sliderTooltip.classList.add('visible');
+});
+
+loadSlider.addEventListener('blur', function() {
+    sliderTooltip.classList.remove('visible');
+});
+
+voltageInput.addEventListener('input', updateData);
+
+runToggle.addEventListener('click', function() {
+    isRunning = !isRunning;
+    this.textContent = isRunning ? 'Running' : 'Paused';
+    this.classList.toggle('active', isRunning);
+    this.setAttribute('aria-pressed', isRunning);
+    updateData();
+});
+
+resetBtn.addEventListener('click', function() {
+    loadSlider.value = 50;
+    voltageInput.value = 12;
+    isRunning = true;
+    isError = false;
+    runToggle.textContent = 'Running';
+    runToggle.classList.add('active');
+    runToggle.setAttribute('aria-pressed', 'true');
+    initParticles();
+    updateData();
+});
+
+// ResizeObserver for high-DPI displays
+const resizeObserver = new ResizeObserver(() => {
+    resizeCanvas();
+});
+resizeObserver.observe(canvas.parentElement);
+
+// Initialize
+window.addEventListener('load', function() {
+    resizeCanvas();
+    initParticles();
+    updateData();
+    app.classList.add('loaded');
+    requestAnimationFrame(render);
+});
+
+})();
+</script>
+</body>
+</html>

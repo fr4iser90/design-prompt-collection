@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HoloLab — Laser Interference</title>
+<link href="https://fonts.googleapis.com/css2?family=Futura+PT:wght@700&family=IBM+Plex+Sans&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { overflow: hidden; background: #000; width: 100vw; height: 100vh; }
+canvas { display: block; position: fixed; top: 0; left: 0; z-index: 0; }
+#brand {
+  position: fixed; top: 2rem; left: 2rem; z-index: 10; pointer-events: none;
+  font-family: 'Futura PT', 'Futura', sans-serif; font-weight: 700;
+  font-size: 1.6rem; color: #fff; text-transform: uppercase; letter-spacing: 0.1em;
+  user-select: none;
+}
+#hint {
+  position: fixed; bottom: 2rem; right: 2rem; z-index: 10; pointer-events: none;
+  font-family: 'IBM Plex Sans', sans-serif; font-weight: 400;
+  font-size: 0.8rem; color: #666; user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* JS will check this and disable ambient drift */
+}
+</style>
+</head>
+<body>
+<div id="brand">HoloLab</div>
+<div id="hint">Drag Sources</div>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ── Renderer ─────────────────────────────────────────── */
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+/* ── Shader ───────────────────────────────────────────── */
+const vertexShader = `
+void main() {
+  gl_Position = vec4(position, 1.0);
+}`;
+
+const fragmentShader = `
+precision highp float;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec2 uSourceA;   // normalised 0-1 screen coords
+uniform vec2 uSourceB;
+
+#define PI  3.14159265359
+#define TAU 6.28318530718
+
+// wavelength in pixels – controls fringe spacing
+#define WAVELENGTH 18.0
+#define SPEED      2.5
+
+float wave(vec2 fragPos, vec2 src, float t) {
+  float d = length((fragPos - src) * uResolution);
+  float k = TAU / WAVELENGTH;
+  return sin(k * d - t * SPEED);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uResolution;
+  // flip Y so that source positions match mouse/screen coords
+  vec2 uvFlip = vec2(uv.x, 1.0 - uv.y);
+
+  float w1 = wave(uvFlip, uSourceA, uTime);
+  float w2 = wave(uvFlip, uSourceB, uTime);
+
+  float sum = w1 + w2;               // range [-2, 2]
+  float norm = sum * 0.5 + 0.5;      // range [0, 1]
+
+  // brightness curve – emphasise constructive peaks
+  float bright = smoothstep(0.15, 0.95, norm);
+
+  // colour contribution from each source weighted by its individual amplitude
+  float a1 = w1 * 0.5 + 0.5;        // 0-1 per-source
+  float a2 = w2 * 0.5 + 0.5;
+
+  // cyan for source A, magenta for source B
+  vec3 cyan    = vec3(0.0, 1.0, 1.0);
+  vec3 magenta = vec3(1.0, 0.0, 1.0);
+
+  // blend: where both are high → white; where only one is high → its hue
+  vec3 col = mix(vec3(0.0), cyan * a1 + magenta * a2, bright);
+
+  // push towards white at strong constructive interference
+  float constructive = smoothstep(0.6, 1.0, norm);
+  col = mix(col, vec3(1.0), constructive * 0.7);
+
+  // glow orbs around each source
+  float dA = length((uvFlip - uSourceA) * uResolution);
+  float dB = length((uvFlip - uSourceB) * uResolution);
+  float orbA = exp(-dA * dA / (12.0 * 12.0));
+  float orbB = exp(-dB * dB / (12.0 * 12.0));
+  col += cyan * orbA * 1.2 + magenta * orbB * 1.2;
+
+  // subtle outer glow
+  float glowA = exp(-dA * dA / (40.0 * 40.0)) * 0.3;
+  float glowB = exp(-dB * dB / (40.0 * 40.0)) * 0.3;
+  col += cyan * glowA + magenta * glowB;
+
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+const uniforms = {
+  uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+  uTime:       { value: 0 },
+  uSourceA:    { value: new THREE.Vector2(0.5, 0.5) },
+  uSourceB:    { value: new THREE.Vector2(0.5, 0.5) },
+};
+
+const material = new THREE.RawShaderMaterial({
+  vertexShader,
+  fragmentShader,
+  uniforms,
+  glslVersion: THREE.GLSL3,
+});
+
+// For GLSL3 we need to adjust the shader output
+material.fragmentShader = material.fragmentShader.replace(
+  'gl_FragColor = vec4(col, 1.0);',
+  'out_FragColor = vec4(col, 1.0);'
+).replace(
+  'precision highp float;',
+  'precision highp float;\nout vec4 out_FragColor;'
+);
+
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+scene.add(quad);
+
+/* ── Source state ─────────────────────────────────────── */
+// Default positions (normalised 0-1, y flipped for screen coords)
+const defaultA = { x: 0.3, y: 0.5 };
+const defaultB = { x: 0.7, y: 0.5 };
+
+let srcA = { x: 0.5, y: 0.5 };
+let srcB = { x: 0.5, y: 0.5 };
+
+// Entrance animation
+const entranceDuration = 1.5;
+let entranceStart = -1; // will be set on first frame
+let entranceDone = false;
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+// Ambient orbit parameters
+const orbitPeriodA = 12;
+const orbitPeriodB = 15;
+const orbitRadiusA = 0.04;
+const orbitRadiusB = 0.035;
+
+// Dragging
+let dragging = null; // 'A' or 'B'
+const dragThreshold = 50; // px radius for picking
+
+/* ── Input handling ───────────────────────────────────── */
+function getNormalised(e) {
+  const x = (e.clientX ?? e.touches?.[0]?.clientX) / window.innerWidth;
+  const y = 1.0 - (e.clientY ?? e.touches?.[0]?.clientY) / window.innerHeight;
+  return { x, y };
+}
+
+function hitTest(pos) {
+  const dx_a = (pos.x - srcA.x) * window.innerWidth;
+  const dy_a = (pos.y - srcA.y) * window.innerHeight;
+  const dx_b = (pos.x - srcB.x) * window.innerWidth;
+  const dy_b = (pos.y - srcB.y) * window.innerHeight;
+  const distA = Math.sqrt(dx_a * dx_a + dy_a * dy_a);
+  const distB = Math.sqrt(dx_b * dx_b + dy_b * dy_b);
+  if (distA < dragThreshold && distA <= distB) return 'A';
+  if (distB < dragThreshold) return 'B';
+  return null;
+}
+
+function onPointerDown(e) {
+  const pos = getNormalised(e);
+  const hit = hitTest(pos);
+  if (hit) {
+    dragging = hit;
+    e.preventDefault();
+  }
+}
+
+function onPointerMove(e) {
+  if (!dragging) return;
+  e.preventDefault();
+  const pos = getNormalised(e);
+  pos.x = Math.max(0, Math.min(1, pos.x));
+  pos.y = Math.max(0, Math.min(1, pos.y));
+  if (dragging === 'A') srcA = pos;
+  else srcB = pos;
+}
+
+function onPointerUp() { dragging = null; }
+
+renderer.domElement.addEventListener('mousedown', onPointerDown);
+renderer.domElement.addEventListener('mousemove', onPointerMove);
+window.addEventListener('mouseup', onPointerUp);
+
+renderer.domElement.addEventListener('touchstart', onPointerDown, { passive: false });
+renderer.domElement.addEventListener('touchmove', onPointerMove, { passive: false });
+window.addEventListener('touchend', onPointerUp);
+
+// Cursor
+renderer.domElement.addEventListener('mousemove', (e) => {
+  if (dragging) { renderer.domElement.style.cursor = 'grabbing'; return; }
+  const pos = getNormalised(e);
+  renderer.domElement.style.cursor = hitTest(pos) ? 'grab' : 'default';
+});
+
+/* ── Resize ───────────────────────────────────────────── */
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  uniforms.uResolution.value.set(w, h);
+}
+window.addEventListener('resize', onResize);
+
+/* ── Render loop ──────────────────────────────────────── */
+let lastTime = 0;
+let elapsed = 0;
+
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  if (entranceStart < 0) entranceStart = timestamp * 0.001;
+  const now = timestamp * 0.001;
+  const dt = now - lastTime;
+  lastTime = now;
+  elapsed = now;
+
+  uniforms.uTime.value = elapsed;
+
+  // Entrance animation
+  if (!entranceDone) {
+    let t = (now - entranceStart) / entranceDuration;
+    if (t >= 1) { t = 1; entranceDone = true; }
+    const e = easeOutCubic(t);
+    srcA.x = 0.5 + (defaultA.x - 0.5) * e;
+    srcA.y = 0.5 + (defaultA.y - 0.5) * e;
+    srcB.x = 0.5 + (defaultB.x - 0.5) * e;
+    srcB.y = 0.5 + (defaultB.y - 0.5) * e;
+  } else if (!reducedMotion && !dragging) {
+    // Ambient elliptical drift
+    const baseAx = defaultA.x + Math.sin(elapsed * TAU_PERIOD_A) * orbitRadiusA;
+    const baseAy = defaultA.y + Math.cos(elapsed * TAU_PERIOD_A * 0.7) * orbitRadiusA * 0.6;
+    const baseBx = defaultB.x + Math.sin(elapsed * TAU_PERIOD_B + 1.0) * orbitRadiusB;
+    const baseBy = defaultB.y + Math.cos(elapsed * TAU_PERIOD_B * 0.8 + 2.0) * orbitRadiusB * 0.7;
+
+    // Smoothly lerp current toward orbit target
+    srcA.x += (baseAx - srcA.x) * 0.02;
+    srcA.y += (baseAy - srcA.y) * 0.02;
+    srcB.x += (baseBx - srcB.x) * 0.02;
+    srcB.y += (baseBy - srcB.y) * 0.02;
+  }
+
+  // When dragging, keep the other source drifting
+  if (entranceDone && !reducedMotion) {
+    if (dragging === 'A') {
+      const baseBx = defaultB.x + Math.sin(elapsed * TAU_PERIOD_B + 1.0) * orbitRadiusB;
+      const baseBy = defaultB.y + Math.cos(elapsed * TAU_PERIOD_B * 0.8 + 2.0) * orbitRadiusB * 0.7;
+      srcB.x += (baseBx - srcB.x) * 0.02;
+      srcB.y += (baseBy - srcB.y) * 0.02;
+    } else if (dragging === 'B') {
+      const baseAx = defaultA.x + Math.sin(elapsed * TAU_PERIOD_A) * orbitRadiusA;
+      const baseAy = defaultA.y + Math.cos(elapsed * TAU_PERIOD_A * 0.7) * orbitRadiusA * 0.6;
+      srcA.x += (baseAx - srcA.x) * 0.02;
+      srcA.y += (baseAy - srcA.y) * 0.02;
+    }
+  }
+
+  uniforms.uSourceA.value.set(srcA.x, srcA.y);
+  uniforms.uSourceB.value.set(srcB.x, srcB.y);
+
+  renderer.render(scene, camera);
+}
+
+// Fix: define period constants properly
+const TAU_PERIOD_A = 1.0 / orbitPeriodA;
+const TAU_PERIOD_B = 1.0 / orbitPeriodB;
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

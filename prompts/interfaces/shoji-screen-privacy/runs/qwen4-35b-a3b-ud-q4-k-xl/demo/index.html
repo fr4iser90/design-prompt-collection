@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kumiko — Shoji Screen Privacy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@400;500&family=Noto+Sans+JP:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --paper:#F5F0E6;--lattice:#4B3821;--ink:#2C2C2C;--shadow:#1A1A1A;
+  --dnd-paper:#E8E2D5;--accent:#8A7B6D;
+  --font-main:'Noto Sans JP','Genjyu Gothic',sans-serif;
+  --font-mono:'M PLUS 1 Code',monospace;
+}
+html{font-size:16px}
+body{
+  font-family:var(--font-main);background:var(--shadow);color:var(--ink);
+  min-height:100vh;overflow-x:hidden;
+}
+.container{max-width:1200px;margin:0 auto;padding:24px 16px}
+
+/* Header */
+.header{text-align:center;padding:20px 0 28px;position:relative}
+.brand{
+  font-size:clamp(2rem,5vw,3.2rem);font-weight:300;color:var(--paper);
+  letter-spacing:.35em;text-transform:uppercase;margin-bottom:6px;
+}
+.tagline{
+  font-family:var(--font-mono);font-size:.72rem;color:var(--accent);
+  letter-spacing:.15em;
+}
+.header-rule{
+  width:60px;height:1px;background:var(--lattice);margin:14px auto 0;opacity:.5;
+}
+
+/* Grid */
+.grid{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:16px;
+  padding:8px;position:relative;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.4),inset 0 0 120px rgba(0,0,0,.2);
+  border-radius:4px;min-height:300px;
+}
+@media(max-width:900px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:540px){.grid{grid-template-columns:repeat(2,1fr);gap:12px}}
+
+/* Panel */
+.panel{
+  position:relative;aspect-ratio:3/4;border-radius:2px;cursor:pointer;
+  outline:none;transition:transform .3s ease,opacity .5s ease;
+}
+.panel:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.panel:hover{transform:translateY(-2px)}
+.panel.chat-open{z-index:10}
+.panel.dimmed{opacity:.35;pointer-events:none}
+
+/* Chat layer (behind paper) */
+.chat-layer{
+  position:absolute;inset:0;background:var(--paper);border-radius:2px;
+  display:flex;flex-direction:column;overflow:hidden;z-index:1;
+  opacity:0;transition:opacity .3s ease .15s;
+}
+.panel.chat-open .chat-layer{opacity:1}
+.chat-header{
+  padding:10px 12px;border-bottom:1px solid rgba(75,56,33,.15);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+}
+.chat-user-name{font-size:.85rem;font-weight:500;color:var(--ink)}
+.chat-status{font-family:var(--font-mono);font-size:.6rem;color:var(--accent);letter-spacing:.05em}
+.close-btn{
+  background:none;border:none;cursor:pointer;padding:4px;color:var(--ink);
+  display:flex;align-items:center;justify-content:center;opacity:.5;
+  transition:opacity .2s;
+}
+.close-btn:hover{opacity:1}
+.chat-messages{
+  flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;
+  scrollbar-width:thin;scrollbar-color:var(--accent) transparent;
+}
+.msg{max-width:85%;padding:6px 10px;border-radius:3px;font-size:.78rem;line-height:1.5}
+.msg.them{background:rgba(75,56,33,.07);align-self:flex-start;color:var(--ink)}
+.msg.me{background:rgba(75,56,33,.14);align-self:flex-end;color:var(--ink)}
+.msg-time{font-family:var(--font-mono);font-size:.55rem;color:var(--accent);margin-top:3px;display:block}
+.chat-input-area{
+  padding:8px;border-top:1px solid rgba(75,56,33,.12);display:flex;gap:6px;flex-shrink:0;
+}
+.chat-input{
+  flex:1;font-family:var(--font-mono);font-size:.72rem;padding:6px 8px;
+  border:1px solid rgba(75,56,33,.2);border-radius:2px;background:rgba(255,255,255,.5);
+  color:var(--ink);outline:none;transition:border-color .2s;
+}
+.chat-input:focus{border-color:var(--lattice)}
+.chat-send{
+  background:var(--lattice);border:none;border-radius:2px;padding:6px 10px;
+  cursor:pointer;color:var(--paper);display:flex;align-items:center;transition:opacity .2s;
+}
+.chat-send:hover{opacity:.8}
+
+/* Paper panel (shoji screen) */
+.paper-panel{
+  position:absolute;inset:0;z-index:2;
+  transition:transform .4s cubic-bezier(.4,0,.2,1);
+  will-change:transform;
+}
+.panel.chat-open .paper-panel{transform:translateX(100%)}
+
+/* Shadow figure behind paper */
+.shadow-figure{
+  position:absolute;width:50%;height:60%;top:20%;left:25%;
+  background:radial-gradient(ellipse,var(--ink) 0%,transparent 70%);
+  filter:blur(20px);opacity:0;transition:opacity .5s ease,filter .3s ease;
+  pointer-events:none;z-index:0;
+}
+.panel[data-presence="active"] .shadow-figure{
+  opacity:.25;animation:shadowMove 8s ease-in-out infinite;
+}
+.panel[data-presence="idle"] .shadow-figure{
+  opacity:.1;animation:shadowIdle 12s ease-in-out infinite;
+}
+.panel[data-presence="dnd"] .shadow-figure{opacity:0;animation:none}
+.panel:hover .shadow-figure{filter:blur(16px)}
+.panel[data-presence="active"]:hover .shadow-figure{opacity:.4}
+.panel[data-presence="idle"]:hover .shadow-figure{opacity:.2}
+
+@keyframes shadowMove{
+  0%,100%{transform:translate(0,0) scale(1)}
+  25%{transform:translate(8%,-5%) scale(1.05)}
+  50%{transform:translate(-4%,8%) scale(.95)}
+  75%{transform:translate(-8%,-3%) scale(1.02)}
+}
+@keyframes shadowIdle{
+  0%,100%{transform:translate(0,0)}
+  50%{transform:translate(2%,1%)}
+}
+
+/* Paper surface */
+.paper-surface{
+  position:absolute;inset:0;background:var(--paper);border-radius:2px;
+  transition:opacity .5s ease,background-color .5s ease;overflow:hidden;
+}
+.panel[data-presence="active"] .paper-surface{opacity:.6}
+.panel[data-presence="idle"] .paper-surface{opacity:.8}
+.panel[data-presence="dnd"] .paper-surface{opacity:1;background:var(--dnd-paper)}
+
+/* Kumiko lattice */
+.kumiko{
+  position:absolute;inset:0;pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg,transparent,transparent calc(25% - 1.5px),var(--lattice) calc(25% - 1.5px),var(--lattice) calc(25% + 1.5px),transparent calc(25% + 1.5px)),
+    repeating-linear-gradient(90deg,transparent,transparent calc(33.33% - 1.5px),var(--lattice) calc(33.33% - 1.5px),var(--lattice) calc(33.33% + 1.5px),transparent calc(33.33% + 1.5px));
+  transition:border-width .3s ease;
+}
+.panel[data-presence="dnd"] .kumiko{
+  background:
+    repeating-linear-gradient(0deg,transparent,transparent calc(25% - 2.5px),var(--lattice) calc(25% - 2.5px),var(--lattice) calc(25% + 2.5px),transparent calc(25% + 2.5px)),
+    repeating-linear-gradient(90deg,transparent,transparent calc(33.33% - 2.5px),var(--lattice) calc(33.33% - 2.5px),var(--lattice) calc(33.33% + 2.5px),transparent calc(33.33% + 2.5px));
+}
+.panel-border{
+  position:absolute;inset:0;border:3px solid var(--lattice);border-radius:2px;
+  pointer-events:none;transition:border-width .3s ease;z-index:1;
+}
+.panel[data-presence="dnd"] .panel-border{border-width:5px}
+
+/* Diamond accent in center of each cell */
+.kumiko-diamonds{
+  position:absolute;inset:0;pointer-events:none;z-index:1;
+}
+.diamond-cell{
+  position:absolute;
+  width:33.33%;height:25%;
+}
+.diamond-cell::after{
+  content:'';position:absolute;top:50%;left:50%;
+  width:8px;height:8px;background:var(--lattice);
+  transform:translate(-50%,-50%) rotate(45deg);opacity:.3;
+}
+
+/* Panel info */
+.panel-info{
+  position:absolute;bottom:0;left:0;right:0;padding:10px 8px;z-index:3;
+  background:linear-gradient(transparent,rgba(245,240,230,.9));
+  text-align:center;pointer-events:none;
+}
+.panel-name{font-size:.8rem;font-weight:500;color:var(--ink);margin-bottom:2px}
+.panel-role{font-family:var(--font-mono);font-size:.55rem;color:var(--accent);letter-spacing:.05em}
+.dnd-label{
+  font-family:var(--font-mono);font-size:.55rem;color:var(--ink);
+  letter-spacing:.1em;opacity:0;transition:opacity .3s;margin-top:2px;
+}
+.panel[data-presence="dnd"] .dnd-label{opacity:.7}
+
+/* DND toggle */
+.dnd-toggle{
+  position:absolute;top:6px;right:6px;z-index:4;
+  width:22px;height:22px;border-radius:50%;border:1.5px solid var(--lattice);
+  background:rgba(245,240,230,.8);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;transition:opacity .2s,background .2s;
+}
+.panel:hover .dnd-toggle,.dnd-toggle.active{opacity:1}
+.dnd-toggle.active{background:var(--lattice)}
+.dnd-toggle svg{width:12px;height:12px;color:var(--lattice);transition:color .2s}
+.dnd-toggle.active svg{color:var(--paper)}
+
+/* Error state */
+.error-stamp{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);
+  font-family:var(--font-mono);font-size:.7rem;color:#8B0000;
+  border:2px solid #8B0000;padding:4px 10px;opacity:0;
+  pointer-events:none;z-index:5;letter-spacing:.1em;
+}
+.panel.has-error .error-stamp{opacity:.7}
+.panel.has-error .paper-surface::after{
+  content:'';position:absolute;top:30%;left:10%;width:80%;height:2px;
+  background:linear-gradient(90deg,transparent,var(--lattice) 20%,var(--lattice) 80%,transparent);
+  opacity:.3;transform:rotate(2deg);
+}
+
+/* Empty state */
+.empty-state{
+  grid-column:1/-1;display:flex;align-items:center;justify-content:center;
+  min-height:400px;
+}
+.empty-screen{
+  width:200px;height:280px;position:relative;
+  border:4px solid var(--lattice);border-radius:2px;
+  background:var(--paper);opacity:.6;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+}
+.empty-screen .kumiko{opacity:.5}
+.invite-btn{
+  font-family:var(--font-main);font-size:.8rem;padding:8px 20px;
+  background:var(--lattice);color:var(--paper);border:none;border-radius:2px;
+  cursor:pointer;letter-spacing:.05em;transition:opacity .2s;z-index:2;position:relative;
+}
+.invite-btn:hover{opacity:.8}
+
+/* Peek cursor */
+.panel{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='4' fill='none' stroke='%234B3821' stroke-width='1.5'/%3E%3Ccircle cx='10' cy='10' r='1' fill='%234B3821'/%3E%3C/svg%3E") 10 10,pointer}
+.panel.chat-open{cursor:default}
+
+/* Reduced motion */
+@media(prefers-reduced-motion:reduce){
+  .shadow-figure{animation:none!important}
+  .panel[data-presence="active"] .shadow-figure{opacity:.2;transform:none}
+  .panel[data-presence="idle"] .shadow-figure{opacity:.08;transform:none}
+  .paper-panel{transition-duration:.01ms!important}
+  .panel{transition-duration:.01ms!important}
+}
+
+/* Scrollbar */
+.chat-messages::-webkit-scrollbar{width:4px}
+.chat-messages::-webkit-scrollbar-track{background:transparent}
+.chat-messages::-webkit-scrollbar-thumb{background:var(--accent);border-radius:2px}
+
+/* Footer */
+.footer{
+  text-align:center;padding:24px 0 12px;
+  font-family:var(--font-mono);font-size:.6rem;color:var(--accent);letter-spacing:.1em;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="header">
+    <h1 class="brand">Kumiko</h1>
+    <p class="tagline">quiet presence &middot; respectful collaboration</p>
+    <div class="header-rule"></div>
+  </header>
+  <main class="grid" id="teamGrid" role="grid" aria-label="Team presence screens"></main>
+  <footer class="footer">SHOJI SCREEN PRIVACY INTERFACE</footer>
+</div>
+
+<script>
+const teamMembers = [
+  {id:1,name:"Haruki Tanaka",role:"design lead",presence:"active",hasError:false,
+   messages:[{from:"them",text:"The lattice spacing looks right at 24px.",time:"09:14"},{from:"me",text:"Agreed. Let me check the mobile breakpoints.",time:"09:16"},{from:"them",text:"I pushed updated tokens to the shared library.",time:"09:20"}]},
+  {id:2,name:"Yuki Murakami",role:"engineer",presence:"active",hasError:false,
+   messages:[{from:"them",text:"Build is green. Deploying to staging now.",time:"08:45"},{from:"me",text:"Great, I'll run through the flows.",time:"08:50"}]},
+  {id:3,name:"Sato Nakamura",role:"research",presence:"idle",hasError:false,
+   messages:[{from:"them",text:"User testing results are compiled.",time:"Yesterday"},{from:"them",text:"Key finding: users prefer the quieter interface.",time:"Yesterday"}]},
+  {id:4,name:"Aiko Fujimoto",role:"product",presence:"dnd",hasError:false,
+   messages:[{from:"me",text:"Hey Aiko, do you have time for a review?",time:"10:30"}]},
+  {id:5,name:"Kenji Watanabe",role:"architecture",presence:"active",hasError:false,
+   messages:[{from:"them",text:"The room dimensions need to accommodate 6 panels minimum.",time:"11:00"},{from:"me",text:"Makes sense. What about the gutters?",time:"11:05"},{from:"them",text:"16px feels right based on the traditional proportions.",time:"11:08"}]},
+  {id:6,name:"Mika Hayashi",role:"content",presence:"idle",hasError:true,
+   messages:[{from:"them",text:"Draft copy is ready for review.",time:"13:20"}]},
+  {id:7,name:"Ryo Suzuki",role:"motion",presence:"active",hasError:false,
+   messages:[{from:"them",text:"Shadow animation timing is at 8 seconds per cycle.",time:"14:00"},{from:"me",text:"Can we make it feel more organic?",time:"14:05"},{from:"them",text:"Yes, adding slight randomness to the keyframes.",time:"14:10"}]},
+  {id:8,name:"Emi Kobayashi",role:"QA",presence:"idle",hasError:false,
+   messages:[{from:"them",text:"All accessibility checks passing.",time:"15:30"}]}
+];
+
+let openPanelId = null;
+let dndOverrides = {};
+
+function createPanel(member) {
+  const panel = document.createElement('div');
+  const effectivePresence = dndOverrides[member.id] !== undefined ? dndOverrides[member.id] : member.presence;
+  panel.className = 'panel';
+  if (member.hasError) panel.classList.add('has-error');
+  panel.setAttribute('data-presence', effectivePresence);
+  panel.setAttribute('data-id', member.id);
+  panel.setAttribute('tabindex', '0');
+  panel.setAttribute('role', 'gridcell');
+  panel.setAttribute('aria-label', `${member.name}, ${effectivePresence === 'dnd' ? 'do not disturb' : effectivePresence}`);
+
+  // Shadow figure
+  const shadow = document.createElement('div');
+  shadow.className = 'shadow-figure';
+  panel.appendChild(shadow);
+
+  // Chat layer
+  const chatLayer = document.createElement('div');
+  chatLayer.className = 'chat-layer';
+  chatLayer.innerHTML = `
+    <div class="chat-header">
+      <div>
+        <div class="chat-user-name">${member.name}</div>
+        <div class="chat-status">${effectivePresence.toUpperCase()} · ${member.role}</div>
+      </div>
+      <button class="close-btn" aria-label="Close chat" data-close="${member.id}">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+          <line x1="2" y1="2" x2="12" y2="12"/><line x1="12" y1="2" x2="2" y2="12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="chat-messages" data-chat-messages="${member.id}">
+      ${member.messages.map(m => `
+        <div class="msg ${m.from}">
+          ${m.text}
+          <span class="msg-time">${m.time}</span>
+        </div>
+      `).join('')}
+    </div>
+    <div class="chat-input-area">
+      <input class="chat-input" type="text" placeholder="Type a message..." aria-label="Message input" data-chat-input="${member.id}">
+      <button class="chat-send" aria-label="Send" data-chat-send="${member.id}">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M1 7h12M9 3l4 4-4 4"/>
+        </svg>
+      </button>
+    </div>
+  `;
+  panel.appendChild(chatLayer);
+
+  // Paper panel
+  const paperPanel = document.createElement('div');
+  paperPanel.className = 'paper-panel';
+
+  const paperSurface = document.createElement('div');
+  paperSurface.className = 'paper-surface';
+  paperPanel.appendChild(paperSurface);
+
+  // Kumiko lattice
+  const kumiko = document.createElement('div');
+  kumiko.className = 'kumiko';
+  paperPanel.appendChild(kumiko);
+
+  // Diamond accents
+  const diamonds = document.createElement('div');
+  diamonds.className = 'kumiko-diamonds';
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 3; col++) {
+      const cell = document.createElement('div');
+      cell.className = 'diamond-cell';
+      cell.style.left = (col * 33.33) + '%';
+      cell.style.top = (row * 25) + '%';
+      diamonds.appendChild(cell);
+    }
+  }
+  paperPanel.appendChild(diamonds);
+
+  const border = document.createElement('div');
+  border.className = 'panel-border';
+  paperPanel.appendChild(border);
+
+  // Error stamp
+  if (member.hasError) {
+    const stamp = document.createElement('div');
+    stamp.className = 'error-stamp';
+    stamp.textContent = 'ERROR';
+    paperPanel.appendChild(stamp);
+  }
+
+  // Panel info
+  const info = document.createElement('div');
+  info.className = 'panel-info';
+  info.innerHTML = `
+    <div class="panel-name">${member.name.split(' ')[0]}</div>
+    <div class="panel-role">${member.role}</div>
+    <div class="dnd-label">DND</div>
+  `;
+  paperPanel.appendChild(info);
+
+  // DND toggle
+  const dndBtn = document.createElement('button');
+  dndBtn.className = 'dnd-toggle' + (effectivePresence === 'dnd' ? ' active' : '');
+  dndBtn.setAttribute('aria-label', 'Toggle Do Not Disturb');
+  dndBtn.setAttribute('data-dnd', member.id);
+  dndBtn.innerHTML = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2" y1="6" x2="10" y2="6"/></svg>`;
+  paperPanel.appendChild(dndBtn);
+
+  panel.appendChild(paperPanel);
+  return panel;
+}
+
+function renderGrid() {
+  const grid = document.getElementById('teamGrid');
+  grid.innerHTML = '';
+  if (teamMembers.length === 0) {
+    const emptyState = document.createElement('div');
+    emptyState.className = 'empty-state';
+    emptyState.innerHTML = `
+      <div class="empty-screen">
+        <div class="kumiko"></div>
+        <button class="invite-btn">Invite Team</button>
+      </div>
+    `;
+    grid.appendChild(emptyState);
+    return;
+  }
+  teamMembers.forEach(member => {
+    grid.appendChild(createPanel(member));
+  });
+  updateDimming();
+}
+
+function openChat(id) {
+  const panels = document.querySelectorAll('.panel');
+  panels.forEach(p => {
+    const pid = parseInt(p.getAttribute('data-id'));
+    if (pid === id) {
+      p.classList.add('chat-open');
+      p.classList.remove('dimmed');
+    } else {
+      p.classList.remove('chat-open');
+      p.classList.add('dimmed');
+    }
+  });
+  openPanelId = id;
+  // Focus chat input
+  setTimeout(() => {
+    const input = document.querySelector(`[data-chat-input="${id}"]`);
+    if (input) input.focus();
+  }, 400);
+}
+
+function closeChat() {
+  const panels = document.querySelectorAll('.panel');
+  panels.forEach(p => {
+    p.classList.remove('chat-open', 'dimmed');
+  });
+  openPanelId = null;
+}
+
+function sendMessage(id) {
+  const input = document.querySelector(`[data-chat-input="${id}"]`);
+  if (!input || !input.value.trim()) return;
+  const text = input.value.trim();
+  const msgContainer = document.querySelector(`[data-chat-messages="${id}"]`);
+  const now = new Date();
+  const time = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+  const msgEl = document.createElement('div');
+  msgEl.className = 'msg me';
+  msgEl.innerHTML = `${text}<span class="msg-time">${time}</span>`;
+  msgContainer.appendChild(msgEl);
+  msgContainer.scrollTop = msgContainer.scrollHeight;
+  input.value = '';
+
+  // Simulate reply after delay
+  setTimeout(() => {
+    const member = teamMembers.find(m => m.id === id);
+    if (member) {
+      const replies = ["Understood.","On it.","Let me check and get back to you.","Sounds good.","I'll look into that."];
+      const reply = replies[Math.floor(Math.random() * replies.length)];
+      const replyEl = document.createElement('div');
+      replyEl.className = 'msg them';
+      replyEl.innerHTML = `${reply}<span class="msg-time">${time}</span>`;
+      msgContainer.appendChild(replyEl);
+      msgContainer.scrollTop = msgContainer.scrollHeight;
+    }
+  }, 1500 + Math.random() * 2000);
+}
+
+function toggleDND(id) {
+  const member = teamMembers.find(m => m.id === id);
+  if (!member) return;
+  const currentEffective = dndOverrides[id] !== undefined ? dndOverrides[id] : member.presence;
+  if (currentEffective === 'dnd') {
+    dndOverrides[id] = member.presence === 'dnd' ? 'active' : member.presence;
+  } else {
+    dndOverrides[id] = 'dnd';
+  }
+  renderGrid();
+  if (openPanelId === id) {
+    openChat(id);
+  }
+}
+
+function updateDimming() {
+  if (openPanelId) {
+    document.querySelectorAll('.panel').forEach(p => {
+      const pid = parseInt(p.getAttribute('data-id'));
+      if (pid !== openPanelId && !p.classList.contains('chat-open')) {
+        p.classList.add('dimmed');
+      }
+    });
+  }
+}
+
+// Event delegation
+document.getElementById('teamGrid').addEventListener('click', (e) => {
+  // Close button
+  const closeBtn = e.target.closest('[data-close]');
+  if (closeBtn) {
+    e.stopPropagation();
+    closeChat();
+    return;
+  }
+
+  // DND toggle
+  const dndToggle = e.target.closest('[data-dnd]');
+  if (dndToggle) {
+    e.stopPropagation();
+    toggleDND(parseInt(dndToggle.getAttribute('data-dnd')));
+    return;
+  }
+
+  // Send button
+  const sendBtn = e.target.closest('[data-chat-send]');
+  if (sendBtn) {
+    e.stopPropagation();
+    sendMessage(parseInt(sendBtn.getAttribute('data-chat-send')));
+    return;
+  }
+
+  // Click outside chat area to close
+  const panel = e.target.closest('.panel');
+  if (panel && panel.classList.contains('chat-open')) {
+    // If clicking on the chat layer but not a button/input, don't close
+    if (e.target.closest('.chat-layer') && !e.target.closest('.close-btn')) return;
+    closeChat();
+    return;
+  }
+
+  // Open panel
+  if (panel && !panel.classList.contains('chat-open')) {
+    openChat(parseInt(panel.getAttribute('data-id')));
+  }
+});
+
+// Keyboard support
+document.getElementById('teamGrid').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    const panel = e.target.closest('.panel');
+    if (panel && !panel.classList.contains('chat-open')) {
+      e.preventDefault();
+      openChat(parseInt(panel.getAttribute('data-id')));
+    }
+  }
+  if (e.key === 'Escape') {
+    closeChat();
+  }
+});
+
+// Chat input enter key
+document.getElementById('teamGrid').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('.chat-input')) {
+    const id = e.target.getAttribute('data-chat-input');
+    if (id) {
+      e.preventDefault();
+      sendMessage(parseInt(id));
+    }
+  }
+});
+
+renderGrid();
+</script>
+</body>
+</html>

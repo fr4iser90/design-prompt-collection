@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cinnabar & Co. — Textile Revision Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #F5F5F0;
+  --ink: #1A1A1A;
+  --accent: #8B0000;
+  --muted: #D3D3D3;
+  --flash: #FFFFFF;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-weight: 400;
+}
+
+/* ── Fabric Texture via CSS ── */
+.fabric-surface {
+  position: absolute;
+  inset: 0;
+  background-color: #C8B89A;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.06) 2px,
+      rgba(0,0,0,0.06) 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.05) 2px,
+      rgba(0,0,0,0.05) 3px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      transparent,
+      transparent 4px,
+      rgba(139,110,70,0.08) 4px,
+      rgba(139,110,70,0.08) 5px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 6px,
+      rgba(100,80,50,0.06) 6px,
+      rgba(100,80,50,0.06) 7px
+    );
+}
+
+.fabric-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 30% 40%, rgba(180,160,120,0.3) 0%, transparent 60%),
+    radial-gradient(ellipse at 70% 60%, rgba(100,80,50,0.15) 0%, transparent 50%);
+}
+
+/* ── Header ── */
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  z-index: 100;
+  background: var(--bg);
+  border-bottom: 1px solid var(--muted);
+}
+
+.brand {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: 24px;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.status-text {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: color 0.3s ease;
+}
+
+.status-text.active { color: var(--accent); }
+.status-text.accepted { color: var(--ink); }
+
+/* ── Main Split ── */
+.main-split {
+  display: flex;
+  position: absolute;
+  top: 60px;
+  left: 0;
+  right: 0;
+  bottom: 160px;
+}
+
+.pane {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.pane-left {
+  border-right: 1px solid var(--muted);
+  transform: translateX(-20px);
+  opacity: 0;
+  animation: slideInLeft 600ms cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+.pane-right {
+  opacity: 0;
+  animation: fadeInRight 800ms ease 200ms forwards;
+}
+
+@keyframes slideInLeft {
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes fadeInRight {
+  to { opacity: 1; }
+}
+
+.pane-label {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--ink);
+  background: rgba(245,245,240,0.85);
+  padding: 4px 12px;
+  z-index: 10;
+  letter-spacing: 0.03em;
+}
+
+/* ── Dye Overlay ── */
+.dye-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent);
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 100ms linear;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.dye-overlay-b {
+  position: absolute;
+  inset: 0;
+  background-color: #A00000;
+  mix-blend-mode: color;
+  opacity: 0;
+  transition: opacity 100ms linear;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ── Bleach Flash ── */
+.bleach-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--flash);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.bleach-flash.flashing {
+  animation: bleachAnim 200ms ease forwards;
+}
+
+@keyframes bleachAnim {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ── Accepted Badge ── */
+.accepted-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 300ms ease, transform 300ms ease;
+  pointer-events: none;
+}
+
+.accepted-badge.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.accepted-badge svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: white;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Controls Area ── */
+.controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border-top: 1px solid var(--muted);
+  background: var(--bg);
+  padding: 16px 24px;
+}
+
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 60%;
+  max-width: 500px;
+}
+
+.slider-label-row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  align-items: baseline;
+}
+
+.slider-label {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.slider-value {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--accent);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Custom Range Slider ── */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--muted);
+  border-radius: 0;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  margin-top: -6px;
+  transition: transform 150ms ease;
+  cursor: pointer;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 2px;
+  background: var(--muted);
+  border: none;
+  border-radius: 0;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: none;
+  transition: transform 150ms ease;
+  cursor: pointer;
+}
+
+input[type="range"]:hover::-moz-range-thumb,
+input[type="range"]:active::-moz-range-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ── Buttons ── */
+.btn-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.btn {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  padding: 10px 28px;
+  border: none;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: transform 150ms ease, opacity 150ms ease;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.btn-primary:hover {
+  background: #700000;
+}
+
+.btn-primary.stamping {
+  transform: scale(0.95);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--muted);
+}
+
+.btn-secondary:hover {
+  border-color: var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ── Error Message ── */
+.error-msg {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity 200ms ease;
+  height: 18px;
+  line-height: 18px;
+}
+
+.error-msg.visible {
+  opacity: 1;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2px); }
+  40% { transform: translateX(2px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+.shake {
+  animation: shake 300ms ease;
+}
+
+/* ── Success badge in header ── */
+.revision-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.revision-badge.visible { opacity: 1; }
+
+.revision-badge .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .pane-left { transform: none; opacity: 1; }
+  .pane-right { opacity: 1; }
+}
+
+/* ── Mobile ── */
+@media (max-width: 767px) {
+  .header {
+    height: 50px;
+    padding: 0 16px;
+  }
+
+  .brand {
+    font-size: 1.2rem;
+  }
+
+  .main-split {
+    flex-direction: column;
+    top: 50px;
+    bottom: 0;
+  }
+
+  .pane {
+    flex: none;
+    height: 50vh;
+  }
+
+  .pane-left {
+    border-right: none;
+    border-bottom: 1px solid var(--muted);
+  }
+
+  .controls {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: auto;
+    padding: 16px 20px 20px;
+    z-index: 200;
+    background: rgba(245, 245, 240, 0.88);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--muted);
+  }
+
+  .slider-group {
+    width: 100%;
+  }
+
+  .btn-row {
+    flex-direction: column;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .btn {
+    width: 100%;
+  }
+
+  .pane-label {
+    font-size: 15px;
+    bottom: 10px;
+    left: 10px;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="brand">Cinnabar & Co.</div>
+  <div class="revision-badge" id="revisionBadge">
+    <span class="dot"></span>
+    <span class="status-text accepted">Revision Accepted</span>
+  </div>
+  <div class="status-text" id="statusText">Ready</div>
+</header>
+
+<main class="main-split" id="mainSplit">
+  <!-- Left Pane: Raw Fabric -->
+  <div class="pane pane-left" id="paneLeft">
+    <div class="fabric-surface"></div>
+    <span class="pane-label">Raw</span>
+  </div>
+
+  <!-- Right Pane: Dyed Result -->
+  <div class="pane pane-right" id="paneRight">
+    <div class="fabric-surface"></div>
+    <div class="dye-overlay" id="dyeOverlayA"></div>
+    <div class="dye-overlay-b" id="dyeOverlayB"></div>
+    <div class="bleach-flash" id="bleachFlash"></div>
+    <div class="accepted-badge" id="acceptedBadge">
+      <svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
+    </div>
+    <span class="pane-label">Dyed</span>
+  </div>
+</main>
+
+<div class="controls" id="controlsArea">
+  <div class="slider-group">
+    <div class="slider-label-row">
+      <label for="immersionSlider" class="slider-label">Immersion Time</label>
+      <span class="slider-value" id="sliderValue">0%</span>
+    </div>
+    <input
+      type="range"
+      id="immersionSlider"
+      min="0"
+      max="100"
+      value="0"
+      aria-label="Immersion Time"
+      step="1"
+    >
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnSetColor" type="button">Set Color</button>
+    <button class="btn btn-secondary" id="btnBleach" type="button">Bleach</button>
+  </div>
+  <div class="error-msg" id="errorMsg">No dye applied</div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // DOM refs
+  const slider = document.getElementById('immersionSlider');
+  const sliderValueEl = document.getElementById('sliderValue');
+  const dyeOverlayA = document.getElementById('dyeOverlayA');
+  const dyeOverlayB = document.getElementById('dyeOverlayB');
+  const btnSetColor = document.getElementById('btnSetColor');
+  const btnBleach = document.getElementById('btnBleach');
+  const errorMsg = document.getElementById('errorMsg');
+  const bleachFlash = document.getElementById('bleachFlash');
+  const acceptedBadge = document.getElementById('acceptedBadge');
+  const statusText = document.getElementById('statusText');
+  const revisionBadge = document.getElementById('revisionBadge');
+
+  // State
+  let immersionTime = 0;
+  let isAccepted = false;
+  let errorTimeout = null;
+
+  function updateDye(value) {
+    const pct = value / 100;
+    // Multiply overlay: controls depth of crimson
+    dyeOverlayA.style.opacity = pct * 0.85;
+    // Color blend overlay: adds saturation shift, slightly delayed intensity
+    dyeOverlayB.style.opacity = Math.max(0, pct - 0.1) * 0.7;
+
+    sliderValueEl.textContent = value + '%';
+    immersionTime = value;
+
+    if (!isAccepted) {
+      if (value === 0) {
+        statusText.textContent = 'Ready';
+        statusText.className = 'status-text';
+      } else {
+        statusText.textContent = 'Dyeing…';
+        statusText.className = 'status-text active';
+      }
+    }
+  }
+
+  slider.addEventListener('input', function() {
+    if (isAccepted) return;
+    updateDye(parseInt(this.value, 10));
+  });
+
+  // Set Color
+  btnSetColor.addEventListener('click', function() {
+    if (isAccepted) return;
+
+    if (immersionTime === 0) {
+      // Error state
+      errorMsg.classList.add('visible');
+      btnSetColor.classList.add('shake');
+      setTimeout(function() {
+        btnSetColor.classList.remove('shake');
+      }, 300);
+
+      if (errorTimeout) clearTimeout(errorTimeout);
+      errorTimeout = setTimeout(function() {
+        errorMsg.classList.remove('visible');
+      }, 2000);
+      return;
+    }
+
+    // Stamp animation
+    btnSetColor.classList.add('stamping');
+    setTimeout(function() {
+      btnSetColor.classList.remove('stamping');
+    }, 150);
+
+    // Lock state
+    isAccepted = true;
+    slider.disabled = true;
+    acceptedBadge.classList.add('visible');
+    revisionBadge.classList.add('visible');
+    statusText.textContent = 'Revision Accepted';
+    statusText.className = 'status-text accepted';
+    statusText.style.display = 'none'; // hide old status since badge shows
+    errorMsg.classList.remove('visible');
+  });
+
+  // Bleach
+  btnBleach.addEventListener('click', function() {
+    if (isAccepted) return;
+
+    // Flash
+    bleachFlash.classList.remove('flashing');
+    // Force reflow
+    void bleachFlash.offsetWidth;
+    bleachFlash.classList.add('flashing');
+
+    setTimeout(function() {
+      bleachFlash.classList.remove('flashing');
+    }, 200);
+
+    // Animate slider back to 0
+    animateSliderTo(0, 300);
+  });
+
+  function animateSliderTo(target, duration) {
+    const start = parseInt(slider.value, 10);
+    const startTime = performance.now();
+
+    function tick(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Ease out quad
+      const eased = 1 - (1 - progress) * (1 - progress);
+      const current = Math.round(start + (target - start) * eased);
+
+      slider.value = current;
+      updateDye(current);
+
+      if (progress < 1) {
+        requestAnimationFrame(tick);
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+})();
+</script>
+</body>
+</html>

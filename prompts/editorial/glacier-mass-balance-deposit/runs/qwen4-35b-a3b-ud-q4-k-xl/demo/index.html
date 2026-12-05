@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mass Balance Ledger — Cryo-Chronicle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg-deep: #1a2332;
+  --blue-glacial: #48cae4;
+  --red-melt: #e63946;
+  --ink-snow: #f1faee;
+  --accent-ice: #90e0ef;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg-deep);
+  color: var(--ink-snow);
+  font-family: 'Cormorant Garamond', serif;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+/* Noise overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+/* Masthead */
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.8rem 2rem;
+  background: var(--bg-deep);
+  border-bottom: 1px solid rgba(144, 224, 239, 0.3);
+  font-family: 'Cormorant Garamond', serif;
+  font-variant: small-caps;
+  letter-spacing: 0.1em;
+  font-size: 1.1rem;
+  animation: mastheadIn 1s ease-out both;
+}
+
+.masthead .brand { font-weight: 600; }
+.masthead .edition {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  font-variant: normal;
+  letter-spacing: 0.05em;
+  color: var(--accent-ice);
+  text-transform: uppercase;
+}
+
+@keyframes mastheadIn {
+  from { transform: translateY(-100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Hero */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 4rem 2rem;
+  position: relative;
+}
+
+.hero h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 1.5rem;
+  animation: heroTitleIn 1.2s ease-out 0.3s both;
+}
+
+.hero .subtitle {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: clamp(0.8rem, 1.5vw, 1rem);
+  color: var(--accent-ice);
+  max-width: 600px;
+  line-height: 1.8;
+  animation: heroSubIn 1.2s ease-out 0.6s both;
+}
+
+.hero .scroll-hint {
+  position: absolute;
+  bottom: 3rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--accent-ice);
+  opacity: 0.6;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes heroTitleIn {
+  from { transform: translateY(30px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes heroSubIn {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 0.8; }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+
+/* Main ledger section */
+.ledger-section {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.ledger-wrapper {
+  position: relative;
+  width: 60%;
+  max-width: 700px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+
+.canvas-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#ledger-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Cumulative meter */
+.cumulative-meter {
+  position: absolute;
+  right: -20px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: rgba(144, 224, 239, 0.15);
+  border-radius: 2px;
+}
+
+.cumulative-meter .fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: var(--accent-ice);
+  border-radius: 2px;
+  transition: height 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.cumulative-meter .marker {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 9px;
+  height: 9px;
+  background: var(--accent-ice);
+  border-radius: 50%;
+  transition: bottom 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  box-shadow: 0 0 6px rgba(144, 224, 239, 0.4);
+}
+
+.cumulative-meter .value-label {
+  position: absolute;
+  left: 14px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.65rem;
+  color: var(--accent-ice);
+  white-space: nowrap;
+  transition: bottom 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+/* Narrative blocks container */
+.narrative-track {
+  position: relative;
+}
+
+.narrative-block {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: 4rem 2rem;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.narrative-block.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.narrative-content {
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  align-items: center;
+}
+
+.narrative-text {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.15rem;
+  line-height: 1.7;
+}
+
+.narrative-text .year-tag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  color: var(--accent-ice);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.narrative-text .balance-value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 500;
+  font-size: 1.4rem;
+  display: inline-block;
+  margin-top: 0.5rem;
+}
+
+.balance-positive { color: var(--blue-glacial); }
+.balance-negative { color: var(--red-melt); }
+
+.narrative-spacer {
+  /* Empty column for alternating layout */
+}
+
+.narrative-block:nth-child(odd) .narrative-content {
+  direction: rtl;
+}
+.narrative-block:nth-child(odd) .narrative-content > * {
+  direction: ltr;
+}
+
+/* Tooltip */
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  background: rgba(26, 35, 50, 0.95);
+  border: 1px solid var(--accent-ice);
+  padding: 0.5rem 0.8rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  color: var(--ink-snow);
+  border-radius: 3px;
+  z-index: 200;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.tooltip.show { opacity: 1; }
+
+/* Hidden accessible data table */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .ledger-wrapper {
+    width: 90%;
+  }
+  .narrative-content {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .narrative-block:nth-child(odd) .narrative-content {
+    direction: ltr;
+  }
+  .masthead {
+    padding: 0.6rem 1rem;
+    font-size: 0.95rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .narrative-block {
+    opacity: 1;
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <span class="brand">Cryo-Chronicle</span>
+  <span class="edition">Annual Report 2023</span>
+</header>
+
+<section class="hero">
+  <h1>Mass Balance Ledger</h1>
+  <p class="subtitle">A stratigraphic record of glacial accumulation and loss, measured in meters water-equivalent. Each layer represents one year. Blue builds. Red carves away.</p>
+  <span class="scroll-hint">↓ Scroll to deposit</span>
+</section>
+
+<div class="ledger-section">
+  <div class="ledger-wrapper">
+    <div class="canvas-container">
+      <canvas id="ledger-canvas"></canvas>
+    </div>
+    <div class="cumulative-meter">
+      <div class="fill" style="height: 0%"></div>
+      <div class="marker" style="bottom: 0%"></div>
+      <div class="value-label" style="bottom: 0%">0.00 m w.e.</div>
+    </div>
+  </div>
+</div>
+
+<div class="narrative-track" id="narrative-track"></div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<!-- Accessible data table -->
+<table class="sr-only" aria-label="Glacier mass balance data 2010-2023">
+  <caption>Annual glacier mass balance measurements in meters water-equivalent</caption>
+  <thead><tr><th>Year</th><th>Mass Balance (m w.e.)</th></tr></thead>
+  <tbody id="accessible-data"></tbody>
+</table>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────
+const DATA = [
+  { year: 2010, balance: 0.42, narrative: "A strong accumulation year. Snowfall at altitude exceeded ablation by nearly half a meter, compacting into dense firn that would survive multiple summer melt seasons." },
+  { year: 2011, balance: 0.18, narrative: "A modest gain. Winter precipitation was adequate but above-freezing spells in July thinned the surface, leaving only a residual positive budget." },
+  { year: 2012, balance: -0.31, narrative: "The first significant deficit in the record. An atmospheric blocking pattern diverted storm tracks northward, starving the glacier of accumulation while heat domes accelerated surface melt." },
+  { year: 2013, balance: 0.55, narrative: "Exceptional recovery. A late spring snowfall buried the previous year's erosion surface under fresh crystalline snow, preserving albedo through the melt season." },
+  { year: 2014, balance: -0.67, narrative: "The most severe negative year on record. Bare ice exposed by the prior deficit absorbed maximum solar radiation. Ablation stakes disappeared beneath meltwater channels by August." },
+  { year: 2015, balance: -0.12, narrative: "A marginal loss. Slightly cooler summers offered partial reprieve, but the thinning from consecutive deficits meant the glacier tongue remained below critical elevation thresholds." },
+  { year: 2016, balance: 0.38, narrative: "Renewed accumulation. El Niño-driven Pacific storms delivered heavy orographic snowfall. The upper basin gained mass rapidly, though terminus retreat continued unabated." },
+  { year: 2017, balance: 0.09, narrative: "Near equilibrium. A delicate balance between moderate accumulation and average ablation. The glacier held its breath, neither advancing nor retreating significantly." },
+  { year: 2018, balance: -0.45, narrative: "Accelerated loss. Record early snowmelt onset reduced albedo duration by three weeks. Supraglacial lake drainage events carved channels into the accumulation zone itself." },
+  { year: 2019, balance: -0.82, narrative: "Catastrophic ablation. The highest melt rate ever instrumented on this glacier. Heat waves persisted for 47 consecutive days. The mass balance deficit exceeded the total accumulation of the two prior years combined." },
+  { year: 2020, balance: -0.28, narrative: "Continued decline despite pandemic-era cooling. Reduced aerosol loading paradoxically increased solar transmission to the ice surface. The structural integrity of the firn pack deteriorated." },
+  { year: 2021, balance: 0.61, narrative: "Surprising rebound. An exceptionally cold late winter deposited extraordinary snow depths. Cold content in the accumulation zone allowed partial preservation through a normal summer." },
+  { year: 2022, balance: -0.53, narrative: "Another severe deficit year. The glacier's hypsometry—its area-elevation distribution—now favored ablation over accumulation. Recovery requires fundamentally different climate conditions." },
+  { year: 2023, balance: -0.71, narrative: "The ledger continues its red incision. Cumulative loss since 2010 now exceeds four meters water-equivalent. The bedrock beneath is revealed in places where ice once stood a hundred meters thick." }
+];
+
+// ─── STATE ───────────────────────────────────────────────────────────────
+let canvasW, canvasH, dpr;
+let layers = []; // { year, balance, targetHeight, currentHeight, yTop, yBottom, progress, active }
+let cumBalance = 0;
+let bedrockProgress = 0;
+let particles = [];
+let streaks = [];
+let animatingLayers = new Set();
+let needsRedraw = true;
+let layerRects = []; // For hit testing
+let hoveredLayer = -1;
+
+const BEDROCK_HEIGHT_RATIO = 0.08;
+const LAYER_SCALE = 0.35; // How much vertical space per unit of balance
+const ANIM_DURATION = 1000;
+const PARTICLE_COUNT = 40;
+
+// ─── CANVAS SETUP ────────────────────────────────────────────────────────
+const canvas = document.getElementById('ledger-canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+function resizeCanvas() {
+  const container = canvas.parentElement;
+  dpr = window.devicePixelRatio || 1;
+  canvasW = container.clientWidth;
+  canvasH = container.clientHeight;
+  canvas.width = canvasW * dpr;
+  canvas.height = canvasH * dpr;
+  canvas.style.width = canvasW + 'px';
+  canvas.style.height = canvasH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  recalcLayout();
+  needsRedraw = true;
+}
+
+function recalcLayout() {
+  const bedrockH = canvasH * BEDROCK_HEIGHT_RATIO * bedrockProgress;
+  let yCursor = canvasH - bedrockH;
+  layerRects = [];
+
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    const h = Math.abs(l.currentHeight);
+    if (l.balance >= 0) {
+      l.yBottom = yCursor;
+      l.yTop = yCursor - h;
+    } else {
+      l.yTop = yCursor - h;
+      l.yBottom = yCursor;
+    }
+    layerRects.push({ index: i, x: canvasW * 0.15, y: Math.min(l.yTop, l.yBottom), w: canvasW * 0.7, h: h });
+    yCursor = Math.min(l.yTop, l.yBottom);
+  }
+}
+
+// ─── IRREGULAR EDGE GENERATION ───────────────────────────────────────────
+function generateEdgePoints(y, width, segments, irregularity, seed) {
+  const points = [];
+  const step = width / segments;
+  for (let i = 0; i <= segments; i++) {
+    const x = canvasW * 0.15 + i * step;
+    const noise = (Math.sin(seed * 100 + i * 3.7) * 0.5 + Math.sin(seed * 50 + i * 7.3) * 0.3 + Math.cos(seed * 200 + i * 11.1) * 0.2);
+    points.push({ x, y: y + noise * irregularity });
+  }
+  return points;
+}
+
+function drawIrregularLayer(topY, bottomY, color, progress, balance, index) {
+  if (progress <= 0) return;
+  const x0 = canvasW * 0.15;
+  const x1 = canvasW * 0.85;
+  const w = x1 - x0;
+  const segments = 20;
+  const irregularity = balance >= 0 ? 3 : 6;
+
+  const actualBottom = bottomY;
+  const actualTop = bottomY + (topY - bottomY) * progress;
+
+  ctx.save();
+  ctx.beginPath();
+
+  if (balance >= 0) {
+    // Grow upward - slightly irregular top edge
+    const topPoints = generateEdgePoints(actualTop, w, segments, irregularity * progress, index + 1);
+    const botPoints = generateEdgePoints(actualBottom, w, segments, irregularity * 0.3, index + 2);
+
+    ctx.moveTo(botPoints[0].x, botPoints[0].y);
+    for (const p of botPoints) ctx.lineTo(p.x, p.y);
+    for (let i = topPoints.length - 1; i >= 0; i--) ctx.lineTo(topPoints[i].x, topPoints[i].y);
+    ctx.closePath();
+
+    // Gradient fill for depth
+    const grad = ctx.createLinearGradient(x0, actualTop, x0, actualBottom);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, shadeColor(color, -20));
+    ctx.fillStyle = grad;
+  } else {
+    // Carve downward - jagged edges
+    const topPoints = generateEdgePoints(actualTop, w, segments, irregularity * 0.5, index + 3);
+    const botPoints = generateEdgePoints(actualBottom, w, segments, irregularity * progress, index + 4);
+
+    ctx.moveTo(topPoints[0].x, topPoints[0].y);
+    for (const p of topPoints) ctx.lineTo(p.x, p.y);
+    for (let i = botPoints.length - 1; i >= 0; i--) ctx.lineTo(botPoints[i].x, botPoints[i].y);
+    ctx.closePath();
+
+    const grad = ctx.createLinearGradient(x0, actualTop, x0, actualBottom);
+    grad.addColorStop(0, shadeColor(color, -15));
+    grad.addColorStop(0.5, color);
+    grad.addColorStop(1, shadeColor(color, -30));
+    ctx.fillStyle = grad;
+  }
+
+  ctx.fill();
+
+  // Add texture lines within layer
+  ctx.globalAlpha = 0.1;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.5;
+  const layerH = Math.abs(actualBottom - actualTop);
+  for (let i = 0; i < 3; i++) {
+    const ly = actualTop + layerH * (i + 1) / 4;
+    ctx.beginPath();
+    const pts = generateEdgePoints(ly, w, 10, 2, index * 10 + i);
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function shadeColor(hex, percent) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const amt = Math.round(2.55 * percent);
+  const R = Math.max(0, Math.min(255, (num >> 16) + amt));
+  const G = Math.max(0, Math.min(255, ((num >> 8) & 0x00FF) + amt));
+  const B = Math.max(0, Math.min(255, (num & 0x0000FF) + amt));
+  return `rgb(${R},${G},${B})`;
+}
+
+// ─── BEDROCK ─────────────────────────────────────────────────────────────
+function drawBedrock() {
+  if (bedrockProgress <= 0) return;
+  const h = canvasH * BEDROCK_HEIGHT_RATIO * bedrockProgress;
+  const y = canvasH - h;
+  const x0 = canvasW * 0.1;
+  const x1 = canvasW * 0.9;
+
+  ctx.save();
+  ctx.fillStyle = '#3d4a5c';
+  ctx.fillRect(x0, y, x1 - x0, h);
+
+  // Mineral texture
+  ctx.globalAlpha = 0.3;
+  for (let i = 0; i < 50; i++) {
+    const px = x0 + Math.random() * (x1 - x0);
+    const py = y + Math.random() * h;
+    const size = 1 + Math.random() * 2;
+    ctx.fillStyle = Math.random() > 0.5 ? '#5a6a7a' : '#2d3a4c';
+    ctx.fillRect(px, py, size, size);
+  }
+
+  // Top edge irregularity
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  const segs = 30;
+  const w = x1 - x0;
+  for (let i = 0; i <= segs; i++) {
+    const x = x0 + (w * i) / segs;
+    const ny = y + Math.sin(i * 2.3) * 2 + Math.cos(i * 5.1) * 1.5;
+    if (i === 0) ctx.moveTo(x, ny);
+    else ctx.lineTo(x, ny);
+  }
+  ctx.lineTo(x1, y + 3);
+  ctx.lineTo(x0, y + 3);
+  ctx.closePath();
+  ctx.fillStyle = '#4a5a6c';
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ─── PARTICLES ───────────────────────────────────────────────────────────
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    particles.push(createParticle());
+  }
+}
+
+function createParticle() {
+  const topLayerIdx = layers.length - 1;
+  let spawnY = canvasH * 0.5;
+  if (topLayerIdx >= 0 && layers[topLayerIdx]) {
+    spawnY = layers[topLayerIdx].yTop + Math.random() * 20;
+  }
+  return {
+    x: canvasW * 0.2 + Math.random() * canvasW * 0.6,
+    y: spawnY,
+    vy: 0.3 + Math.random() * 0.7,
+    vx: (Math.random() - 0.5) * 0.2,
+    life: 1,
+    decay: 0.003 + Math.random() * 0.005,
+    size: 1 + Math.random() * 2
+  };
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.y += p.vy;
+    p.x += p.vx;
+    p.life -= p.decay;
+
+    // Leave streak occasionally
+    if (Math.random() < 0.1 && p.life > 0.3) {
+      streaks.push({ x: p.x, y: p.y, life: 0.5, maxLife: 0.5 });
+    }
+
+    if (p.life <= 0 || p.y > canvasH) {
+      particles[i] = createParticle();
+    }
+  }
+
+  // Update streaks
+  for (let i = streaks.length - 1; i >= 0; i--) {
+    streaks[i].life -= 0.008;
+    if (streaks[i].life <= 0) streaks.splice(i, 1);
+  }
+}
+
+function drawParticles() {
+  // Draw streaks
+  for (const s of streaks) {
+    const alpha = (s.life / s.maxLife) * 0.15;
+    ctx.fillStyle = `rgba(26, 35, 50, ${alpha})`;
+    ctx.fillRect(s.x - 0.5, s.y, 1, 4);
+  }
+
+  // Draw particles
+  for (const p of particles) {
+    const alpha = p.life * 0.4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(144, 224, 239, ${alpha})`;
+    ctx.fill();
+  }
+}
+
+// ─── YEAR LABELS ON CANVAS ───────────────────────────────────────────────
+function drawYearLabels() {
+  ctx.font = `500 ${10}px 'IBM Plex Mono', monospace`;
+  ctx.textAlign = 'right';
+
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l.progress <= 0.1) continue;
+    const midY = (l.yTop + l.yBottom) / 2;
+    const h = Math.abs(l.yBottom - l.yTop);
+    if (h < 12) continue;
+
+    ctx.globalAlpha = Math.min(1, l.progress) * 0.7;
+    ctx.fillStyle = '#f1faee';
+    ctx.fillText(l.year.toString(), canvasW * 0.13, midY + 4);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ─── MAIN RENDER ─────────────────────────────────────────────────────────
+function render() {
+  ctx.clearRect(0, 0, canvasW, canvasH);
+
+  // Bedrock
+  drawBedrock();
+
+  // Layers
+  let yCursor = canvasH - canvasH * BEDROCK_HEIGHT_RATIO * bedrockProgress;
+
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l.progress <= 0) continue;
+
+    const targetH = Math.abs(l.targetHeight) * l.progress;
+    const color = l.balance >= 0 ? '#48cae4' : '#e63946';
+
+    if (l.balance >= 0) {
+      drawIrregularLayer(yCursor - targetH, yCursor, color, l.progress, l.balance, i);
+      yCursor -= targetH;
+    } else {
+      // Negative layers carve - draw from yCursor going up but representing loss
+      drawIrregularLayer(yCursor, yCursor + targetH, color, l.progress, l.balance, i);
+      yCursor += targetH * 0.3; // Partial offset for visual effect
+    }
+
+    l.yTop = yCursor;
+    l.yBottom = yCursor + (l.balance >= 0 ? targetH : -targetH);
+  }
+
+  // Year labels
+  drawYearLabels();
+
+  // Particles
+  updateParticles();
+  drawParticles();
+}
+
+// ─── ANIMATION LOOP ──────────────────────────────────────────────────────
+let lastTime = 0;
+function animate(time) {
+  const dt = time - lastTime;
+  lastTime = time;
+
+  // Animate bedrock
+  if (bedrockProgress < 1) {
+    bedrockProgress = Math.min(1, bedrockProgress + dt * 0.0008);
+    needsRedraw = true;
+  }
+
+  // Animate layers
+  for (const idx of animatingLayers) {
+    const l = layers[idx];
+    if (!l.animStart) l.animStart = time;
+    const elapsed = time - l.animStart;
+    const t = Math.min(1, elapsed / ANIM_DURATION);
+    // Ease out cubic
+    l.progress = 1 - Math.pow(1 - t, 3);
+    needsRedraw = true;
+    if (t >= 1) {
+      l.progress = 1;
+      animatingLayers.delete(idx);
+    }
+  }
+
+  // Continuous particle animation
+  if (particles.length > 0) needsRedraw = true;
+
+  if (needsRedraw) {
+    render();
+    needsRedraw = false;
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// ─── SCROLL LOGIC ────────────────────────────────────────────────────────
+function setupNarrativeBlocks() {
+  const track = document.getElementById('narrative-track');
+  track.innerHTML = '';
+
+  DATA.forEach((d, i) => {
+    const block = document.createElement('div');
+    block.className = 'narrative-block';
+    block.dataset.index = i;
+
+    const sign = d.balance >= 0 ? '+' : '';
+    const colorClass = d.balance >= 0 ? 'balance-positive' : 'balance-negative';
+
+    block.innerHTML = `
+      <div class="narrative-content">
+        <div class="narrative-text">
+          <span class="year-tag">${d.year}</span>
+          <p>${d.narrative}</p>
+          <span class="balance-value ${colorClass}">${sign}${d.balance.toFixed(2)} m w.e.</span>
+        </div>
+        <div class="narrative-spacer"></div>
+      </div>
+    `;
+    track.appendChild(block);
+  });
+
+  // Populate accessible table
+  const tbody = document.getElementById('accessible-data');
+  DATA.forEach(d => {
+    const row = document.createElement('tr');
+    row.innerHTML = `<td>${d.year}</td><td>${d.balance >= 0 ? '+' : ''}${d.balance.toFixed(2)}</td>`;
+    tbody.appendChild(row);
+  });
+}
+
+function observeNarrativeBlocks() {
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      const block = entry.target;
+      const idx = parseInt(block.dataset.index);
+
+      if (entry.isIntersecting && entry.intersectionRatio > 0.3) {
+        block.classList.add('visible');
+        activateLayer(idx);
+      } else {
+        block.classList.remove('visible');
+      }
+    });
+  }, { threshold: [0, 0.3, 0.6, 1.0] });
+
+  document.querySelectorAll('.narrative-block').forEach(block => {
+    observer.observe(block);
+  });
+}
+
+function activateLayer(index) {
+  if (index < 0 || index >= DATA.length) return;
+  if (layers[index] && layers[index].active) return;
+
+  const d = DATA[index];
+  const targetH = Math.abs(d.balance) * canvasH * LAYER_SCALE;
+
+  if (!layers[index]) {
+    layers[index] = {
+      year: d.year,
+      balance: d.balance,
+      targetHeight: targetH,
+      currentHeight: 0,
+      progress: 0,
+      active: true,
+      animStart: null,
+      yTop: 0,
+      yBottom: 0
+    };
+  }
+
+  layers[index].active = true;
+  layers[index].animStart = performance.now();
+  animatingLayers.add(index);
+  needsRedraw = true;
+
+  // Update cumulative
+  cumBalance += d.balance;
+  updateCumulativeMeter();
+}
+
+function updateCumulativeMeter() {
+  const fill = document.querySelector('.cumulative-meter .fill');
+  const marker = document.querySelector('.cumulative-meter .marker');
+  const label = document.querySelector('.cumulative-meter .value-label');
+
+  // Map cumulative to percentage (range: -5 to +5 roughly)
+  const maxCum = 5;
+  const pct = Math.max(0, Math.min(100, ((cumBalance + maxCum) / (maxCum * 2)) * 100));
+
+  fill.style.height = pct + '%';
+  marker.style.bottom = pct + '%';
+  label.style.bottom = pct + '%';
+  label.textContent = `${cumBalance >= 0 ? '+' : ''}${cumBalance.toFixed(2)} m w.e.`;
+}
+
+// ─── TOOLTIP / HOVER ─────────────────────────────────────────────────────
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  let found = -1;
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l.progress < 0.1) continue;
+    const lr = layerRects[i];
+    if (!lr) continue;
+    if (mx >= lr.x && mx <= lr.x + lr.w && my >= lr.y && my <= lr.y + lr.h) {
+      found = i;
+      break;
+    }
+  }
+
+  if (found >= 0) {
+    const l = layers[found];
+    const sign = l.balance >= 0 ? '+' : '';
+    tooltip.textContent = `${l.year}: ${sign}${l.balance.toFixed(2)} m w.e.`;
+    tooltip.style.left = (e.clientX + 12) + 'px';
+    tooltip.style.top = (e.clientY - 30) + 'px';
+    tooltip.classList.add('show');
+    canvas.style.cursor = 'crosshair';
+  } else {
+    tooltip.classList.remove('show');
+    canvas.style.cursor = 'default';
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  tooltip.classList.remove('show');
+  canvas.style.cursor = 'default';
+});
+
+// ─── INIT ────────────────────────────────────────────────────────────────
+function init() {
+  resizeCanvas();
+  setupNarrativeBlocks();
+  initParticles();
+  observeNarrativeBlocks();
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  // Recalculate target heights
+  layers.forEach((l, i) => {
+    if (l) l.targetHeight = Math.abs(DATA[i].balance) * canvasH * LAYER_SCALE;
+  });
+  needsRedraw = true;
+});
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Bioluminescent Firefly Pulse</title>
+<link href="https://fonts.googleapis.com/css2?family=Gill+Sans+MT:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#001122;font-family:'Gill Sans MT','Gill Sans',Tahoma,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:0;left:0;width:100%;pointer-events:none;z-index:10;padding:16px 20px;display:flex;justify-content:space-between;align-items:flex-start}
+@media(max-width:600px){#hud{flex-direction:column;align-items:center;gap:6px}}
+.hud-section{display:flex;align-items:center;gap:8px}
+.desync-dots{display:flex;gap:5px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #FF3333;background:transparent;transition:background .3s}
+.dot.filled{background:#FF3333}
+#sync-bar-container{width:200px;height:12px;background:rgba(224,224,224,.15);border-radius:6px;overflow:hidden;border:1px solid rgba(224,224,224,.3)}
+#sync-bar{height:100%;width:0%;background:linear-gradient(90deg,#AAFF00,#FFFFFF);border-radius:6px;transition:width .15s}
+.sync-label{color:#E0E0E0;font-size:14px;white-space:nowrap}
+#score-display{color:#E0E0E0;font-size:28px;font-weight:700;text-shadow:0 0 10px rgba(170,255,0,.5)}
+#overlay{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;background:rgba(0,17,34,.92);transition:opacity .5s}
+#overlay.hidden{opacity:0;pointer-events:none}
+#overlay h1{color:#AAFF00;font-size:clamp(28px,6vw,52px);text-align:center;margin-bottom:8px;text-shadow:0 0 30px rgba(170,255,0,.4);letter-spacing:1px}
+#overlay p{color:#E0E0E0;font-size:clamp(14px,2.5vw,20px);text-align:center;max-width:500px;line-height:1.6;margin-bottom:24px;padding:0 20px}
+#overlay .subtitle{color:rgba(170,255,0,.6);font-size:clamp(12px,2vw,16px);margin-bottom:30px}
+#start-btn,#restart-btn{background:transparent;color:#FFFFFF;border:2px solid #AAFF00;padding:14px 40px;font-size:20px;font-family:inherit;border-radius:30px;cursor:pointer;transition:all .3s;pointer-events:all}
+#start-btn:hover,#restart-btn:hover{background:#AAFF00;color:#001122;box-shadow:0 0 30px rgba(170,255,0,.5)}
+#final-score{color:#AAFF00;font-size:36px;font-weight:700;margin:10px 0 20px}
+#game-state-msg{color:#FFFFFF;font-size:clamp(20px,4vw,36px);margin-bottom:10px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" style="display:none">
+<div class="hud-section"><span class="sync-label">DESYNC</span><div class="desync-dots" id="desync-dots"></div></div>
+<div class="hud-section" style="flex-direction:column;align-items:center"><span class="sync-label">SWARM SYNC</span><div id="sync-bar-container"><div id="sync-bar"></div></div></div>
+<div class="hud-section"><span id="score-display">0</span></div>
+</div>
+<div id="overlay">
+<h1>Bioluminescent<br>Firefly Pulse</h1>
+<p class="subtitle">An emergent rhythm game</p>
+<p>Watch the swarm's pulse emerge from chaos. Click in sync with their rhythm to join the collective.</p>
+<button id="start-btn">Click to Begin</button>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const hud=document.getElementById('hud');
+const overlay=document.getElementById('overlay');
+const startBtn=document.getElementById('start-btn');
+const desyncDotsEl=document.getElementById('desync-dots');
+const syncBar=document.getElementById('sync-bar');
+const scoreDisplay=document.getElementById('score-display');
+
+let W,H,dpr;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Game state
+const STATE={MENU:0,PLAYING:1,GAMEOVER:2,WIN:3};
+let gameState=STATE.MENU;
+let desyncCount=0;
+let score=0;
+let cyclesCompleted=0;
+let cycleTimer=0;
+let highSyncTime=0;
+let gameTime=0;
+let lastTime=0;
+let playerFlashTime=0;
+let playerFlashSuccess=false;
+let playerX,playerY;
+let scatterMode=false;
+let winPulseTime=0;
+
+// Create desync dots
+for(let i=0;i<5;i++){const d=document.createElement('div');d.className='dot';desyncDotsEl.appendChild(d);}
+
+// Perlin-like noise
+class Noise{constructor(){this.perm=[];for(let i=0;i<512;i++)this.perm[i]=Math.floor(Math.random()*256);}
+fade(t){return t*t*t*(t*(t*6-15)+10)}
+lerp(a,b,t){return a+t*(b-a)}
+grad(hash,x,y){const h=hash&3;const u=h<2?x:y;const v=h<2?y:x;return((h&1)?-u:u)+((h&2)?-v:v)}
+get(x,y){const X=Math.floor(x)&255,Y=Math.floor(y)&255;const xf=x-Math.floor(x),yf=y-Math.floor(y);const u=this.fade(xf),v=this.fade(yf);const a=this.perm[X]+Y,b=this.perm[X+1]+Y;return this.lerp(this.lerp(this.grad(this.perm[a],xf,yf),this.grad(this.perm[b],xf-1,yf),u),this.lerp(this.grad(this.perm[a+1],xf,yf-1),this.grad(this.perm[b+1],xf-1,yf-1),u),v)}}
+const noise=new Noise();
+
+// Firefly class
+const NUM_FIREFLIES=16;
+const COUPLING_BASE=2.5;
+const TWO_PI=Math.PI*2;
+
+class Firefly{
+  constructor(isPlayer=false){
+    this.isPlayer=isPlayer;
+    this.x=W/2+(Math.random()-.5)*W*.6;
+    this.y=H/2+(Math.random()-.5)*H*.6;
+    this.phase=Math.random()*TWO_PI;
+    this.naturalFreq=1.2+Math.random()*0.6; // radians per second
+    this.vx=(Math.random()-.5)*20;
+    this.vy=(Math.random()-.5)*20;
+    this.noiseOffX=Math.random()*1000;
+    this.noiseOffY=Math.random()*1000;
+    this.brightness=0;
+    this.size=isPlayer?6:4;
+    this.recoilVx=0;this.recoilVy=0;
+  }
+  
+  update(dt,time,syncLevel){
+    if(gameState===STATE.GAMEOVER&&scatterMode){
+      // Scatter outward
+      const cx=W/2,cy=H/2;
+      const dx=this.x-cx,dy=this.y-cy;
+      const dist=Math.sqrt(dx*dx+dy*dy)||1;
+      this.x+=dx/dist*300*dt;
+      this.y+=dy/dist*300*dt;
+      this.brightness*=0.95;
+      return;
+    }
+    
+    // Movement via noise-driven drift
+    const nScale=0.003;
+    const nx=noise.get(this.noiseOffX+time*0.1,this.noiseOffY)*2-1;
+    const ny=noise.get(this.noiseOffX,this.noiseOffY+time*0.1)*2-1;
+    
+    const speed=25*(1-syncLevel*0.5);
+    this.vx+=nx*speed*dt;
+    this.vy+=ny*speed*dt;
+    this.vx*=0.97;this.vy*=0.97;
+    
+    // Breathing motion when synced
+    if(syncLevel>0.5&&!this.isPlayer){
+      const breathe=Math.sin(time*2+this.phase)*syncLevel*8;
+      this.vx+=Math.cos(this.phase)*breathe*dt;
+      this.vy+=Math.sin(this.phase)*breathe*dt;
+    }
+    
+    // Recoil decay
+    this.recoilVx*=0.9;this.recoilVy*=0.9;
+    
+    this.x+=(this.vx+this.recoilVx)*dt;
+    this.y+=(this.vy+this.recoilVy)*dt;
+    
+    // Bounds - keep within 80% center on desktop, adjust for mobile
+    const margin=this.isPlayer?0.1:0.1;
+    const minX=W*margin,maxX=W*(1-margin);
+    const minY=H*0.08,maxY=H*0.92;
+    if(this.x<minX){this.x=minX;this.vx=Math.abs(this.vx)*0.5;}
+    if(this.x>maxX){this.x=maxX;this.vx=-Math.abs(this.vx)*0.5;}
+    if(this.y<minY){this.y=minY;this.vy=Math.abs(this.vy)*0.5;}
+    if(this.y>maxY){this.y=maxY;this.vy=-Math.abs(this.vy)*0.5;}
+  }
+  
+  getFlashIntensity(){
+    // Flash peaks when phase crosses 0 (mod TWO_PI)
+    const p=((this.phase%TWO_PI)+TWO_PI)%TWO_PI;
+    // Sharp flash near phase = 0
+    const dist=Math.min(p,TWO_PI-p);
+    const flashWidth=0.5; // radians of "on" time
+    if(dist<flashWidth)return 1-dist/flashWidth;
+    return 0;
+  }
+}
+
+// Swarm
+let swarm=[];
+let swarmPeaks=[]; // track recent peak times for dominant beat detection
+let lastPeakTimes=[];
+
+function initGame(){
+  swarm=[];
+  for(let i=0;i<NUM_FIREFLIES;i++){
+    swarm.push(new Firefly(false));
+  }
+  playerX=W/2;playerY=H/2;
+  playerFlashTime=0;playerFlashSuccess=false;
+  desyncCount=0;score=0;cyclesCompleted=0;cycleTimer=0;highSyncTime=0;
+  gameTime=0;scatterMode=false;winPulseTime=0;
+  swarmPeaks=[];lastPeakTimes=[];
+  updateHUD();
+}
+
+// Kuramoto synchronization
+function updatePhases(dt){
+  const syncLevel=getSwarmSync();
+  const coupling=COUPLING_BASE*(0.3+syncLevel*2);
+  
+  for(let i=0;i<swarm.length;i++){
+    let couplingSum=0;
+    let neighborCount=0;
+    
+    for(let j=0;j<swarm.length;j++){
+      if(i===j)continue;
+      const dx=swarm[i].x-swarm[j].x;
+      const dy=swarm[i].y-swarm[j].y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const influenceRadius=200;
+      
+      if(dist<influenceRadius){
+        const weight=1-dist/influenceRadius;
+        couplingSum+=weight*Math.sin(swarm[j].phase-swarm[i].phase);
+        neighborCount++;
+      }
+    }
+    
+    const K=neighborCount>0?coupling/neighborCount:0;
+    swarm[i].phase+=(swarm[i].naturalFreq+K*couplingSum)*dt;
+  }
+}
+
+function getSwarmSync(){
+  // Order parameter: |1/N * sum(e^(i*phase))|
+  let sumCos=0,sumSin=0;
+  for(const f of swarm){
+    sumCos+=Math.cos(f.phase);
+    sumSin+=Math.sin(f.phase);
+  }
+  return Math.sqrt(sumCos*sumCos+sumSin*sumSin)/swarm.length;
+}
+
+function detectPeaks(now){
+  // Detect when majority of fireflies are at peak simultaneously
+  let peakCount=0;
+  for(const f of swarm){
+    if(f.getFlashIntensity()>0.7)peakCount++;
+  }
+  
+  if(peakCount>=swarm.length*0.6){
+    // Check if we already recorded a peak recently (>500ms ago)
+    if(lastPeakTimes.length===0||now-lastPeakTimes[lastPeakTimes.length-1]>500){
+      lastPeakTimes.push(now);
+      if(lastPeakTimes.length>10)lastPeakTimes.shift();
+    }
+  }
+}
+
+function checkPlayerSync(clickTime){
+  if(lastPeakTimes.length===0)return false;
+  
+  // Find closest peak
+  let minDist=Infinity;
+  for(const pt of lastPeakTimes){
+    const dist=Math.abs(clickTime-pt);
+    if(dist<minDist)minDist=dist;
+  }
+  
+  const tolerance=150; // ms
+  return minDist<=tolerance;
+}
+
+function handleInput(x,y){
+  if(gameState!==STATE.PLAYING)return;
+  
+  playerX=x;playerY=y;
+  playerFlashTime=performance.now();
+  
+  const now=performance.now();
+  const synced=checkPlayerSync(now);
+  playerFlashSuccess=synced;
+  
+  if(synced){
+    score+=10+Math.floor(getSwarmSync()*20);
+    // Success ring effect handled in render
+  }else{
+    desyncCount++;
+    // Jitter swarm
+    for(const f of swarm){
+      const dx=f.x-playerX;
+      const dy=f.y-playerY;
+      const dist=Math.sqrt(dx*dx+dy*dy)||1;
+      f.recoilVx+=dx/dist*80;
+      f.recoilVy+=dy/dist*80;
+    }
+    if(desyncCount>=5){
+      triggerGameOver();
+    }
+  }
+  updateHUD();
+}
+
+let successRingTime=0;
+let failShakeTime=0;
+
+function triggerGameOver(){
+  gameState=STATE.GAMEOVER;
+  scatterMode=true;
+  setTimeout(()=>{
+    showOverlay('gameover');
+  },1500);
+}
+
+function triggerWin(){
+  gameState=STATE.WIN;
+  winPulseTime=performance.now();
+  setTimeout(()=>{
+    showOverlay('win');
+  },2000);
+}
+
+function showOverlay(type){
+  overlay.classList.remove('hidden');
+  if(type==='gameover'){
+    overlay.innerHTML=`
+      <div id="game-state-msg">The Swarm Scattered</div>
+      <div id="final-score">Score: ${score}</div>
+      <p>You accumulated too many desyncs. The swarm lost cohesion and fled into the darkness.</p>
+      <button id="restart-btn" onclick="location.reload()">Try Again</button>
+    `;
+  }else if(type==='win'){
+    overlay.innerHTML=`
+      <div id="game-state-msg">✦ Swarm Joined ✦</div>
+      <div id="final-score">Score: ${score}</div>
+      <p>You've achieved perfect synchronization with the collective. Your light is one with the swarm.</p>
+      <button id="restart-btn" onclick="location.reload()">Play Again</button>
+    `;
+  }
+}
+
+function updateHUD(){
+  const dots=desyncDotsEl.children;
+  for(let i=0;i<5;i++){
+    dots[i].className=i<desyncCount?'dot filled':'dot';
+  }
+  const sync=getSwarmSync();
+  syncBar.style.width=(sync*100)+'%';
+  scoreDisplay.textContent=score;
+}
+
+// Rendering
+function drawFirefly(x,y,size,brightness,color,isPlayer){
+  if(brightness<=0.01)return;
+  
+  const glowSize=size*(3+brightness*4);
+  
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  
+  // Outer glow
+  const grad=ctx.createRadialGradient(x,y,0,x,y,glowSize);
+  const alpha=brightness*0.6;
+  grad.addColorStop(0,`rgba(${color},${alpha})`);
+  grad.addColorStop(0.4,`rgba(${color},${alpha*0.4})`);
+  grad.addColorStop(1,`rgba(${color},0)`);
+  ctx.fillStyle=grad;
+  ctx.beginPath();
+  ctx.arc(x,y,glowSize,0,TWO_PI);
+  ctx.fill();
+  
+  // Core
+  const coreGrad=ctx.createRadialGradient(x,y,0,x,y,size*brightness);
+  coreGrad.addColorStop(0,`rgba(255,255,255,${brightness})`);
+  coreGrad.addColorStop(0.5,`rgba(${color},${brightness*0.8})`);
+  coreGrad.addColorStop(1,`rgba(${color},0)`);
+  ctx.fillStyle=coreGrad;
+  ctx.beginPath();
+  ctx.arc(x,y,size*(0.5+brightness*0.5),0,TWO_PI);
+  ctx.fill();
+  
+  ctx.restore();
+}
+
+function render(time){
+  ctx.fillStyle='#001122';
+  ctx.fillRect(0,0,W,H);
+  
+  // Ambient subtle background particles
+  const bgAlpha=0.02;
+  for(let i=0;i<5;i++){
+    const bx=(noise.get(i*10+time*0.01,0))*W;
+    const by=(noise.get(0,i*10+time*0.01))*H;
+    ctx.fillStyle=`rgba(170,255,0,${bgAlpha})`;
+    ctx.beginPath();
+    ctx.arc(bx,by,30,0,TWO_PI);
+    ctx.fill();
+  }
+  
+  // Draw swarm fireflies
+  for(const f of swarm){
+    const intensity=f.getFlashIntensity();
+    const color='170,255,0';
+    drawFirefly(f.x,f.y,f.size,intensity,color,false);
+  }
+  
+  // Draw player firefly
+  if(gameState===STATE.PLAYING||gameState===STATE.GAMEOVER){
+    const elapsed=time-playerFlashTime;
+    let playerBright=0;
+    if(elapsed<300){
+      playerBright=1-elapsed/300;
+    }
+    // Ambient dim glow
+    const ambientBright=0.15+Math.sin(time*0.003)*0.05;
+    
+    if(playerFlashSuccess&&elapsed<500){
+      drawFirefly(playerX,playerY,8,playerBright,'255,255,255',true);
+      // Success ring
+      const ringProgress=elapsed/500;
+      const ringRadius=ringProgress*100;
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      ctx.strokeStyle=`rgba(170,255,0,${(1-ringProgress)*0.5})`;
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.arc(playerX,playerY,ringRadius,0,TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+    }else if(!playerFlashSuccess&&elapsed<300&&elapsed>0){
+      drawFirefly(playerX,playerY,8,playerBright*0.8,'255,50,50',true);
+    }else{
+      drawFirefly(playerX,playerY,5,ambientBright,'255,255,255',true);
+    }
+  }
+  
+  // Win celebration pulse
+  if(gameState===STATE.WIN){
+    const wp=(time-winPulseTime)/2000;
+    if(wp<1){
+      const radius=wp*Math.max(W,H);
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      const grad=ctx.createRadialGradient(W/2,H/2,radius*0.8,W/2,H/2,radius);
+      grad.addColorStop(0,`rgba(170,255,0,0)`);
+      grad.addColorStop(0.5,`rgba(170,255,0,${(1-wp)*0.3})`);
+      grad.addColorStop(1,`rgba(255,255,255,${(1-wp)*0.1})`);
+      ctx.fillStyle=grad;
+      ctx.fillRect(0,0,W,H);
+      ctx.restore();
+    }
+  }
+}
+
+// Game loop
+let prevPhaseCheck=0;
+
+function gameLoop(timestamp){
+  if(!lastTime)lastTime=timestamp;
+  const dt=Math.min((timestamp-lastTime)/1000,0.05);
+  lastTime=timestamp;
+  
+  if(gameState===STATE.PLAYING){
+    gameTime+=dt;
+    
+    // Update phases (Kuramoto model)
+    updatePhases(dt);
+    
+    // Update positions
+    const sync=getSwarmSync();
+    for(const f of swarm){
+      f.update(dt,gameTime,sync);
+    }
+    
+    // Detect peaks for player timing
+    detectPeaks(performance.now());
+    
+    // Check win condition
+    if(sync>0.8){
+      highSyncTime+=dt;
+      if(highSyncTime>=5){
+        cyclesCompleted++;
+        highSyncTime=0;
+        score+=50;
+        if(cyclesCompleted>=3){
+          triggerWin();
+        }
+      }
+    }else{
+      highSyncTime=Math.max(0,highSyncTime-dt*0.5);
+    }
+    
+    // Natural frequency increases slightly over time to make it harder
+    for(const f of swarm){
+      f.naturalFreq=1.2+gameTime*0.01+Math.random()*0.01;
+    }
+    
+    updateHUD();
+  }else if(gameState===STATE.GAMEOVER){
+    for(const f of swarm){
+      f.update(dt,gameTime,0);
+    }
+  }
+  
+  render(performance.now());
+  requestAnimationFrame(gameLoop);
+}
+
+// Input handling
+function onPointerDown(e){
+  e.preventDefault();
+  let x,y;
+  if(e.touches){
+    x=e.touches[0].clientX;
+    y=e.touches[0].clientY;
+  }else{
+    x=e.clientX;y=e.clientY;
+  }
+  handleInput(x,y);
+}
+
+canvas.addEventListener('mousedown',onPointerDown);
+canvas.addEventListener('touchstart',onPointerDown,{passive:false});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+// Start
+startBtn.addEventListener('click',()=>{
+  overlay.classList.add('hidden');
+  hud.style.display='flex';
+  gameState=STATE.PLAYING;
+  initGame();
+});
+
+// Initial render while menu is showing
+initGame();
+requestAnimationFrame(gameLoop);
+
+// Handle visibility change
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)lastTime=0;
+});
+})();
+</script>
+</body>
+</html>

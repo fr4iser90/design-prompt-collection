@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caliper — Hydraulic Brake Bleed</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #111111;
+  --ink: #F0F0F0;
+  --accent: #FF4400;
+  --border: #333333;
+  --error: #FF3333;
+  --success: #00FF00;
+  --tube-dark: #1a1a1a;
+  --tube-light: #222222;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  line-height: 1.2;
+  overflow: hidden;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  grid-template-rows: 48px 1fr;
+  height: 100vh;
+  width: 100vw;
+}
+
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  gap: 24px;
+}
+
+.wordmark {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--ink);
+}
+
+.header-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sidebar {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #888;
+  margin-bottom: 8px;
+}
+
+.status-main {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  padding: 6px 0;
+}
+
+.status-main.active { color: var(--accent); }
+.status-main.success { color: var(--success); }
+.status-main.error { color: var(--error); }
+
+.bubble-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.bubble-count .value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.bubble-count .label {
+  font-size: 11px;
+  color: #888;
+  text-transform: uppercase;
+}
+
+.status-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.log-entry {
+  font-size: 11px;
+  color: #999;
+  padding: 3px 0;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.log-entry.error { color: var(--error); }
+.log-entry.accent { color: var(--accent); }
+
+.log-time {
+  color: #555;
+  margin-right: 6px;
+}
+
+.canvas-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+}
+
+.svg-container {
+  width: 100%;
+  height: 100%;
+  max-width: 900px;
+  max-height: 500px;
+}
+
+svg { width: 100%; height: 100%; }
+
+.tube-path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 1200;
+  animation: drawPath 1.5s ease-out forwards;
+}
+
+@keyframes drawPath {
+  to { stroke-dashoffset: 0; }
+}
+
+.component-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.component-fill {
+  fill: var(--tube-dark);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.valve-handle {
+  cursor: grab;
+  transition: stroke 0.15s;
+}
+
+.valve-handle:active { cursor: grabbing; }
+.valve-handle.error-state { stroke: var(--error) !important; }
+
+.reset-btn {
+  display: none;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  padding: 8px 16px;
+  cursor: pointer;
+  margin-top: 8px;
+  width: 100%;
+}
+
+.reset-btn:hover { border-color: var(--ink); }
+.reset-btn.visible { display: block; }
+
+.flow-indicator {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.flow-indicator.active { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tube-path { animation: none; stroke-dashoffset: 0; }
+  .bubble { transition: none !important; }
+}
+
+@media (max-width: 700px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 48px 1fr 200px;
+  }
+  .sidebar {
+    border-right: none;
+    border-top: 1px solid var(--border);
+    grid-row: 3;
+  }
+  .canvas-area { grid-row: 2; padding: 12px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <span class="wordmark">Caliper</span>
+    <span class="header-sub">Hydraulic Brake Bleed Simulator v1.0</span>
+  </header>
+
+  <aside class="sidebar">
+    <div class="panel">
+      <div class="panel-label">System Status</div>
+      <div class="status-main" id="statusDisplay" aria-live="polite">SYSTEM SEALED</div>
+    </div>
+    <div class="panel">
+      <div class="panel-label">Air Bubbles</div>
+      <div class="bubble-count">
+        <span class="value" id="bubbleCount">8</span>
+        <span class="label">remaining</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-label">Valve Position</div>
+      <div style="font-family:'IBM Plex Mono';font-size:13px;" id="valvePos">CLOSED</div>
+    </div>
+    <div class="panel" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <div class="panel-label">Status Log</div>
+      <div class="status-log" id="statusLog"></div>
+    </div>
+    <div class="panel">
+      <button class="reset-btn" id="resetBtn" onclick="resetSystem()">Reset System</button>
+    </div>
+  </aside>
+
+  <main class="canvas-area">
+    <div class="svg-container">
+      <svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg" id="mainSvg">
+        <defs>
+          <linearGradient id="tubeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#1a1a1a"/>
+            <stop offset="100%" stop-color="#222222"/>
+          </linearGradient>
+          <clipPath id="tubeClip">
+            <rect x="100" y="170" width="520" height="40"/>
+          </clipPath>
+        </defs>
+
+        <!-- Master Cylinder -->
+        <rect x="40" y="150" width="80" height="80" class="component-fill" rx="0"/>
+        <text x="80" y="145" text-anchor="middle" fill="#888" font-family="IBM Plex Mono" font-size="10">MASTER CYL</text>
+        <line x1="60" y1="170" x2="60" y2="210" stroke="#444" stroke-width="0.5"/>
+        <line x1="80" y1="165" x2="80" y2="215" stroke="#444" stroke-width="0.5"/>
+        <line x1="100" y1="170" x2="100" y2="210" stroke="#444" stroke-width="0.5"/>
+
+        <!-- Main Tube -->
+        <rect x="120" y="175" width="500" height="30" fill="url(#tubeGrad)" stroke="none"/>
+        <path d="M 120 175 L 620 175" class="tube-path" style="animation-delay:0.1s"/>
+        <path d="M 120 205 L 620 205" class="tube-path" style="animation-delay:0.1s"/>
+
+        <!-- Connection lines from master -->
+        <path d="M 120 180 L 120 200" class="tube-path" style="stroke-width:1.5"/>
+
+        <!-- Caliper Body -->
+        <rect x="620" y="130" width="100" height="120" class="component-fill" rx="0"/>
+        <text x="670" y="125" text-anchor="middle" fill="#888" font-family="IBM Plex Mono" font-size="10">CALIPER</text>
+        <rect x="635" y="150" width="20" height="80" fill="none" stroke="#444" stroke-width="0.5"/>
+        <rect x="695" y="150" width="20" height="80" fill="none" stroke="#444" stroke-width="0.5"/>
+        <!-- Piston indicators -->
+        <rect x="640" y="165" width="10" height="50" fill="#1a1a1a" stroke="#555" stroke-width="0.5"/>
+        <rect x="700" y="165" width="10" height="50" fill="#1a1a1a" stroke="#555" stroke-width="0.5"/>
+
+        <!-- Bleed Valve on caliper -->
+        <g id="valveGroup">
+          <rect x="660" y="250" width="20" height="40" class="component-fill"/>
+          <circle cx="670" cy="290" r="5" fill="none" stroke="var(--ink)" stroke-width="1"/>
+          <text x="670" y="310" text-anchor="middle" fill="#888" font-family="IBM Plex Mono" font-size="9">BLEED VALVE</text>
+          <!-- Valve track -->
+          <line x1="670" y1="295" x2="670" y2="360" stroke="#444" stroke-width="0.5" stroke-dasharray="3,3"/>
+          <!-- Draggable handle -->
+          <circle id="valveHandle" cx="670" cy="295" r="8" fill="transparent" stroke="var(--accent)" stroke-width="2" class="valve-handle" tabindex="0" role="slider" aria-label="Bleed valve control" aria-valuemin="0" aria-valuemax="65" aria-valuenow="0"/>
+        </g>
+
+        <!-- Outlet tube from valve down -->
+        <path d="M 665 300 L 665 360 L 740 360" class="tube-path" style="animation-delay:0.3s" stroke-width="1"/>
+        <path d="M 675 300 L 675 360 L 740 360" class="tube-path" style="animation-delay:0.3s" stroke-width="1"/>
+
+        <!-- Catch Cup -->
+        <rect x="740" y="340" width="40" height="45" class="component-fill"/>
+        <text x="760" y="335" text-anchor="middle" fill="#888" font-family="IBM Plex Mono" font-size="9">CATCH CUP</text>
+        <!-- Cup opening indicator -->
+        <line x1="740" y1="340" x2="780" y2="340" stroke="var(--accent)" stroke-width="0.5" stroke-dasharray="2,2"/>
+
+        <!-- Flow wave indicator -->
+        <rect id="flowWave" x="120" y="176" width="0" height="28" fill="var(--accent)" opacity="0" rx="0"/>
+
+        <!-- Bubble container -->
+        <g id="bubbleContainer" clip-path="url(#tubeClip)"></g>
+
+        <!-- Pop effects container -->
+        <g id="popContainer"></g>
+
+        <!-- Labels -->
+        <text x="370" y="168" text-anchor="middle" fill="#555" font-family="IBM Plex Mono" font-size="9">HYDRAULIC LINE</text>
+      </svg>
+    </div>
+  </main>
+</div>
+
+<script>
+(function() {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('mainSvg');
+  const bubbleContainer = document.getElementById('bubbleContainer');
+  const popContainer = document.getElementById('popContainer');
+  const statusDisplay = document.getElementById('statusDisplay');
+  const bubbleCountEl = document.getElementById('bubbleCount');
+  const valvePosEl = document.getElementById('valvePos');
+  const statusLog = document.getElementById('statusLog');
+  const resetBtn = document.getElementById('resetBtn');
+  const valveHandle = document.getElementById('valveHandle');
+  const flowWave = document.getElementById('flowWave');
+
+  let bubbles = [];
+  let bubbleCount = 8;
+  let isDragging = false;
+  let dragStartY = 0;
+  let valveOpenAmount = 0; // 0 to 1
+  let systemState = 'sealed'; // sealed, bleeding, clear, error
+  let animFrame;
+  let lastTime = 0;
+
+  const TUBE_START_X = 120;
+  const TUBE_END_X = 620;
+  const TUBE_Y_CENTER = 190;
+  const VALVE_CLOSED_Y = 295;
+  const VALVE_MAX_Y = 360;
+  const CATCH_X = 740;
+
+  function addLog(msg, type = '') {
+    const entry = document.createElement('div');
+    entry.className = 'log-entry' + (type ? ' ' + type : '');
+    const now = new Date();
+    const time = now.toTimeString().slice(0,8);
+    entry.innerHTML = `<span class="log-time">${time}</span>${msg}`;
+    statusLog.appendChild(entry);
+    statusLog.scrollTop = statusLog.scrollHeight;
+  }
+
+  function createBubble(x, y) {
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('r', '4');
+    circle.setAttribute('cx', x);
+    circle.setAttribute('cy', y);
+    circle.setAttribute('fill', '#F0F0F0');
+    circle.setAttribute('opacity', '0.8');
+    bubbleContainer.appendChild(circle);
+
+    return {
+      el: circle,
+      x: x,
+      y: y,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: -0.2 - Math.random() * 0.3,
+      phase: Math.random() * Math.PI * 2,
+      popped: false
+    };
+  }
+
+  function initBubbles() {
+    bubbles.forEach(b => b.el.remove());
+    bubbles = [];
+    bubbleCount = 8;
+    bubbleCountEl.textContent = bubbleCount;
+
+    for (let i = 0; i < 8; i++) {
+      const x = TUBE_START_X + 50 + Math.random() * (TUBE_END_X - TUBE_START_X - 100);
+      const y = TUBE_Y_CENTER - 5 + Math.random() * 10;
+      bubbles.push(createBubble(x, y));
+    }
+  }
+
+  function updateStatus(state) {
+    systemState = state;
+    statusDisplay.className = 'status-main';
+    switch(state) {
+      case 'sealed':
+        statusDisplay.textContent = 'SYSTEM SEALED';
+        break;
+      case 'bleeding':
+        statusDisplay.textContent = 'BLEEDING ACTIVE';
+        statusDisplay.classList.add('active');
+        break;
+      case 'clear':
+        statusDisplay.textContent = 'SYSTEM CLEAR';
+        statusDisplay.classList.add('success');
+        resetBtn.classList.add('visible');
+        break;
+      case 'error':
+        statusDisplay.textContent = 'VALVE MISALIGNED';
+        statusDisplay.classList.add('error');
+        break;
+    }
+  }
+
+  function popBubble(bubble) {
+    if (bubble.popped) return;
+    bubble.popped = true;
+    bubbleCount--;
+    bubbleCountEl.textContent = bubbleCount;
+
+    // Pop animation
+    const popCircle = document.createElementNS(SVG_NS, 'circle');
+    popCircle.setAttribute('r', '4');
+    popCircle.setAttribute('cx', bubble.x);
+    popCircle.setAttribute('cy', bubble.y);
+    popCircle.setAttribute('fill', '#F0F0F0');
+    popCircle.setAttribute('opacity', '1');
+    popContainer.appendChild(popCircle);
+
+    let scale = 1;
+    let opacity = 1;
+    function animatePop() {
+      scale += 0.15;
+      opacity -= 0.1;
+      popCircle.setAttribute('transform', `translate(${bubble.x}, ${bubble.y}) scale(${scale}) translate(${-bubble.x}, ${-bubble.y})`);
+      popCircle.setAttribute('opacity', Math.max(0, opacity));
+      if (opacity > 0) {
+        requestAnimationFrame(animatePop);
+      } else {
+        popCircle.remove();
+      }
+    }
+    animatePop();
+
+    bubble.el.remove();
+    addLog(`Bubble cleared. ${bubbleCount} remaining.`);
+
+    if (bubbleCount <= 0) {
+      updateStatus('clear');
+      addLog('All air expelled. System clear.', 'accent');
+    }
+  }
+
+  function update(dt) {
+    const time = performance.now() / 1000;
+
+    bubbles.forEach(b => {
+      if (b.popped) return;
+
+      if (valveOpenAmount > 0.05 && systemState !== 'clear') {
+        // Push towards outlet (right and down toward valve)
+        const pushForce = valveOpenAmount * 2.5;
+        b.vx += pushForce * dt * (0.8 + Math.random() * 0.4);
+        b.vy += pushForce * dt * 0.3 * (Math.random() - 0.3);
+      } else {
+        // Gentle drift upward/left with sinusoidal wobble
+        b.vx += (-0.1 + Math.sin(time * 1.5 + b.phase) * 0.15) * dt;
+        b.vy += (-0.15 + Math.cos(time * 1.2 + b.phase) * 0.1) * dt;
+      }
+
+      // Damping
+      b.vx *= 0.96;
+      b.vy *= 0.96;
+
+      b.x += b.vx;
+      b.y += b.vy;
+
+      // Bounds within tube
+      if (b.x < TUBE_START_X + 5) { b.x = TUBE_START_X + 5; b.vx = Math.abs(b.vx) * 0.5; }
+      if (b.y < TUBE_Y_CENTER - 12) { b.y = TUBE_Y_CENTER - 12; b.vy = Math.abs(b.vy) * 0.5; }
+      if (b.y > TUBE_Y_CENTER + 12) { b.y = TUBE_Y_CENTER + 12; b.vy = Math.abs(b.vy) * 0.5; }
+
+      // Check if reaching catch cup area (past tube end when valve open)
+      if (b.x >= TUBE_END_X + 10 && valveOpenAmount > 0.3) {
+        popBubble(b);
+        return;
+      }
+
+      // Clamp at tube end if valve not open enough
+      if (b.x > TUBE_END_X - 5) {
+        b.x = TUBE_END_X - 5;
+        b.vx = -Math.abs(b.vx) * 0.3;
+      }
+
+      b.el.setAttribute('cx', b.x);
+      b.el.setAttribute('cy', b.y);
+    });
+
+    // Flow wave visual
+    if (valveOpenAmount > 0.05 && systemState === 'bleeding') {
+      const waveWidth = valveOpenAmount * 500;
+      flowWave.setAttribute('width', waveWidth);
+      flowWave.setAttribute('opacity', valveOpenAmount * 0.08);
+      flowWave.setAttribute('x', TUBE_START_X);
+    } else {
+      flowWave.setAttribute('opacity', '0');
+    }
+  }
+
+  function gameLoop(timestamp) {
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+
+    update(dt);
+    animFrame = requestAnimationFrame(gameLoop);
+  }
+
+  // Valve interaction
+  function getSVGPoint(e) {
+    const pt = svg.createSVGPoint();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    pt.x = clientX;
+    pt.y = clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  function startDrag(e) {
+    if (systemState === 'clear') return;
+    e.preventDefault();
+    isDragging = true;
+    dragStartY = getSVGPoint(e).y;
+    valveHandle.style.cursor = 'grabbing';
+    updateStatus('bleeding');
+    addLog('Bleed valve opened.');
+  }
+
+  function moveDrag(e) {
+    if (!isDragging) return;
+    e.preventDefault();
+    const pt = getSVGPoint(e);
+    const newY = Math.max(VALVE_CLOSED_Y, Math.min(VALVE_MAX_Y, pt.y));
+    const deltaX = Math.abs(pt.x - 670);
+
+    valveHandle.setAttribute('cy', newY);
+
+    // Check bounds error
+    if (deltaX > 30 || pt.y > VALVE_MAX_Y + 20 || pt.y < VALVE_CLOSED_Y - 10) {
+      valveHandle.classList.add('error-state');
+      updateStatus('error');
+      addLog('Valve misaligned — reposition handle.', 'error');
+      setTimeout(() => {
+        valveHandle.classList.remove('error-state');
+        if (systemState === 'error') updateStatus('bleeding');
+      }, 1500);
+      isDragging = false;
+      valveHandle.setAttribute('cy', VALVE_CLOSED_Y);
+      valveOpenAmount = 0;
+      return;
+    }
+
+    valveOpenAmount = (newY - VALVE_CLOSED_Y) / (VALVE_MAX_Y - VALVE_CLOSED_Y);
+    valveHandle.setAttribute('aria-valuenow', Math.round(valveOpenAmount * 65));
+    valvePosEl.textContent = valveOpenAmount > 0.05 ? `OPEN ${Math.round(valveOpenAmount * 100)}%` : 'CLOSED';
+  }
+
+  function endDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    valveHandle.style.cursor = 'grab';
+
+    // Snap back
+    valveHandle.setAttribute('cy', VALVE_CLOSED_Y);
+    valveOpenAmount = 0;
+    valvePosEl.textContent = 'CLOSED';
+
+    if (systemState === 'bleeding') {
+      updateStatus('sealed');
+      addLog('Bleed valve closed.');
+    }
+  }
+
+  // Event listeners
+  valveHandle.addEventListener('mousedown', startDrag);
+  valveHandle.addEventListener('touchstart', startDrag, { passive: false });
+  document.addEventListener('mousemove', moveDrag);
+  document.addEventListener('touchmove', moveDrag, { passive: false });
+  document.addEventListener('mouseup', endDrag);
+  document.addEventListener('touchend', endDrag);
+
+  // Keyboard accessibility
+  valveHandle.addEventListener('keydown', (e) => {
+    if (systemState === 'clear') return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      valveOpenAmount = Math.min(1, valveOpenAmount + 0.1);
+      const newY = VALVE_CLOSED_Y + valveOpenAmount * (VALVE_MAX_Y - VALVE_CLOSED_Y);
+      valveHandle.setAttribute('cy', newY);
+      valvePosEl.textContent = `OPEN ${Math.round(valveOpenAmount * 100)}%`;
+      updateStatus('bleeding');
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      valveOpenAmount = Math.max(0, valveOpenAmount - 0.1);
+      const newY = VALVE_CLOSED_Y + valveOpenAmount * (VALVE_MAX_Y - VALVE_CLOSED_Y);
+      valveHandle.setAttribute('cy', newY);
+      valvePosEl.textContent = valveOpenAmount > 0.05 ? `OPEN ${Math.round(valveOpenAmount * 100)}%` : 'CLOSED';
+      if (valveOpenAmount <= 0) {
+        updateStatus('sealed');
+      }
+    }
+  });
+
+  // Reset
+  window.resetSystem = function() {
+    resetBtn.classList.remove('visible');
+    valveOpenAmount = 0;
+    valveHandle.setAttribute('cy', VALVE_CLOSED_Y);
+    valvePosEl.textContent = 'CLOSED';
+    updateStatus('sealed');
+    initBubbles();
+    addLog('System reset. All components reinitialized.');
+  };
+
+  // Init
+  addLog('Caliper diagnostic interface loaded.');
+  addLog('Hydraulic system pressurized.');
+  addLog('8 air bubbles detected in line.');
+
+  initBubbles();
+  lastTime = performance.now();
+  animFrame = requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>

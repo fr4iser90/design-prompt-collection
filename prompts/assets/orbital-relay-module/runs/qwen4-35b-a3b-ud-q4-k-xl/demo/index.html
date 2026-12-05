@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ORBITAL RELAY MODULE — Asset Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0A0E14; color: #F2EFE8; font-family: 'Space Grotesk', sans-serif; }
+
+#app {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  gap: 0;
+}
+
+@media (max-width: 900px) {
+  #app { grid-template-columns: 1fr; grid-template-rows: auto 50vh 1fr auto; }
+  .panel-right { max-height: 35vh; overflow-y: auto; }
+}
+
+/* HEADER */
+header {
+  grid-column: 1 / -1;
+  padding: 16px 24px 10px;
+  display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  border-bottom: 1px solid #1a2030;
+  background: linear-gradient(180deg, #0d1219 0%, #0A0E14 100%);
+}
+header h1 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: clamp(20px, 3.2vw, 32px);
+  letter-spacing: -0.5px;
+  color: #F2EFE8;
+}
+header .tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #6EC8FF;
+  background: rgba(110,200,255,0.08);
+  padding: 2px 8px;
+  border-radius: 3px;
+  letter-spacing: 0.5px;
+}
+header .subtitle {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #8A93A3;
+  margin-left: auto;
+}
+
+/* VIEWPORT */
+#viewer-container {
+  position: relative;
+  background: radial-gradient(ellipse at 60% 40%, #141e2e 0%, #0A0E14 70%);
+  min-height: 300px;
+  cursor: grab;
+}
+#viewer-container:active { cursor: grabbing; }
+#viewer-container canvas { display: block; width: 100%; height: 100%; }
+
+.view-overlay {
+  position: absolute; top: 10px; left: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: #8A93A3;
+  pointer-events: none;
+}
+
+/* RIGHT PANEL */
+.panel-right {
+  background: #0d1117;
+  border-left: 1px solid #1a2030;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 12px;
+  overflow-y: auto;
+}
+.panel-section {
+  border: 1px solid #1a2030;
+  border-radius: 6px;
+  padding: 10px;
+  background: #0f1520;
+}
+.panel-section h3 {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: #8A93A3;
+  margin-bottom: 8px;
+}
+
+/* SWATCHES */
+.swatch-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatch {
+  width: 28px; height: 28px; border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.2s;
+  position: relative;
+}
+.swatch.active { border-color: #6EC8FF; }
+.swatch-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px; color: #8A93A3;
+  text-align: center; margin-top: 2px;
+}
+
+/* INVENTORY GRID */
+.inv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.inv-item {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 5px 7px;
+  background: #151d2b;
+  border-radius: 3px;
+  color: #c0c8d8;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  border: 1px solid transparent;
+}
+.inv-item:hover { background: #1c2740; color: #6EC8FF; }
+.inv-item.isolated { border-color: #6EC8FF; color: #6EC8FF; background: rgba(110,200,255,0.06); }
+.inv-item.hero-item {
+  grid-column: 1 / -1;
+  background: #1a2540;
+  color: #F2EFE8;
+  font-weight: 500;
+}
+
+/* CONTROLS */
+.ctrl-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+}
+.ctrl-row label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: #8A93A3; min-width: 60px;
+}
+.ctrl-row input[type="range"] {
+  flex: 1; accent-color: #6EC8FF; height: 4px;
+}
+.toggle-btn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 4px 10px;
+  background: #151d2b;
+  border: 1px solid #2a3448;
+  color: #8A93A3;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.toggle-btn.active { background: rgba(110,200,255,0.1); border-color: #6EC8FF; color: #6EC8FF; }
+
+/* DOWNLOAD BUTTONS */
+.dl-btn {
+  display: block; width: 100%;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 8px 12px;
+  margin-bottom: 5px;
+  background: linear-gradient(135deg, #1a2540 0%, #151d2b 100%);
+  border: 1px solid #2a3448;
+  color: #6EC8FF;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+}
+.dl-btn:hover { border-color: #6EC8FF; background: rgba(110,200,255,0.06); }
+.dl-btn .dl-icon { margin-right: 6px; }
+
+/* FOOTER */
+footer {
+  grid-column: 1 / -1;
+  padding: 6px 24px;
+  border-top: 1px solid #1a2030;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  color: #4a5568;
+  display: flex; justify-content: space-between;
+  background: #0b0f16;
+}
+
+/* STYLE BIBLE STRIP */
+.bible-strip {
+  display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+}
+.bible-chip {
+  display: flex; align-items: center; gap: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px; color: #8A93A3;
+}
+.bible-dot {
+  width: 10px; height: 10px; border-radius: 2px;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  /* JS handles this */
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>ORBITAL RELAY MODULE</h1>
+    <span class="tag">GLTF-HERO</span>
+    <span class="tag" style="color:#8A93A3;background:rgba(138,147,163,0.08)">PBR · MID-POLY</span>
+    <span class="subtitle">Hard-surface comms node · Vacuum-rated prop family</span>
+  </header>
+
+  <div id="viewer-container">
+    <div class="view-overlay" id="view-info">orbit · dolly · pan</div>
+  </div>
+
+  <div class="panel-right">
+    <!-- Style Bible -->
+    <div class="panel-section">
+      <h3>Style Bible</h3>
+      <div class="bible-strip">
+        <div class="bible-chip"><div class="bible-dot" style="background:#2B3444"></div>Hull</div>
+        <div class="bible-chip"><div class="bible-dot" style="background:#E8ECF2"></div>Ceramic</div>
+        <div class="bible-chip"><div class="bible-dot" style="background:#6EC8FF"></div>Signal</div>
+        <div class="bible-chip"><div class="bible-dot" style="background:#141A22"></div>Dock</div>
+        <div class="bible-chip"><div class="bible-dot" style="background:#0A0E14;border-color:#2a3448"></div>Void</div>
+      </div>
+    </div>
+
+    <!-- Inventory -->
+    <div class="panel-section">
+      <h3>Inventory</h3>
+      <div class="inv-grid" id="inv-grid"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="panel-section">
+      <h3>Controls</h3>
+      <div class="ctrl-row">
+        <label>Exposure</label>
+        <input type="range" id="exposure-slider" min="0.3" max="3" step="0.05" value="1.4">
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="toggle-btn active" id="btn-wireframe">Wireframe</button>
+        <button class="toggle-btn active" id="btn-orbit">Auto-Orbit</button>
+        <button class="toggle-btn" id="btn-explode">Explode</button>
+      </div>
+    </div>
+
+    <!-- Downloads -->
+    <div class="panel-section">
+      <h3>Export</h3>
+      <button class="dl-btn" id="dl-hero"><span class="dl-icon">⬇</span>orbital-relay.glb</button>
+      <button class="dl-btn" id="dl-props"><span class="dl-icon">⬇</span>orbital-relay-props.glb</button>
+    </div>
+  </div>
+
+  <footer>
+    <span>ORBITAL RELAY MODULE · Pack v1.0</span>
+    <span>Three.js r160 · GLTFExporter · PBR MeshStandardMaterial</span>
+  </footer>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+// ── REDUCED MOTION CHECK ──
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ── RENDERER SETUP ──
+const container = document.getElementById('viewer-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.4;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0A0E14);
+scene.fog = new THREE.FogExp2(0x0A0E14, 0.035);
+
+const camera = new THREE.PerspectiveCamera(40, 2, 0.1, 200);
+camera.position.set(5, 3.5, 6);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(0, 0.8, 0);
+controls.minDistance = 3;
+controls.maxDistance = 20;
+controls.autoRotate = !prefersReducedMotion;
+controls.autoRotateSpeed = 1.8;
+
+// ── MATERIALS ──
+const matHull = new THREE.MeshStandardMaterial({
+  color: 0x2B3444, metalness: 0.7, roughness: 0.35, name: 'Hull_Anodized'
+});
+const matCeramic = new THREE.MeshStandardMaterial({
+  color: 0xE8ECF2, metalness: 0.05, roughness: 0.6, name: 'Radiator_Ceramic'
+});
+const matGlass = new THREE.MeshPhysicalMaterial({
+  color: 0x6EC8FF, metalness: 0.0, roughness: 0.05,
+  transmission: 0.85, thickness: 0.3, ior: 1.5,
+  transparent: true, opacity: 0.7, name: 'Signal_Glass'
+});
+const matDock = new THREE.MeshStandardMaterial({
+  color: 0x141A22, metalness: 0.85, roughness: 0.25, name: 'Docking_Ring'
+});
+const matGround = new THREE.MeshStandardMaterial({
+  color: 0x0A0E14, metalness: 0.0, roughness: 0.95, name: 'Ground_Void'
+});
+const matAccent = new THREE.MeshStandardMaterial({
+  color: 0x3a4a60, metalness: 0.6, roughness: 0.4, name: 'Panel_Accent'
+});
+const matStrobe = new THREE.MeshStandardMaterial({
+  color: 0xFF4444, metalness: 0.1, roughness: 0.3,
+  emissive: 0xFF2222, emissiveIntensity: 0.5, name: 'Beacon_Strobe'
+});
+const matHose = new THREE.MeshStandardMaterial({
+  color: 0x1a1a2a, metalness: 0.3, roughness: 0.7, name: 'Umbilical_Hose'
+});
+
+// ── LIGHTING ──
+const keyLight = new THREE.DirectionalLight(0xc0d8ff, 3.0);
+keyLight.position.set(5, 6, 4);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 20;
+keyLight.shadow.camera.left = -5;
+keyLight.shadow.camera.right = 5;
+keyLight.shadow.camera.top = 5;
+keyLight.shadow.camera.bottom = -5;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x4488cc, 0.6);
+fillLight.position.set(-3, 2, -2);
+scene.add(fillLight);
+
+const rimLight = new THREE.PointLight(0x6EC8FF, 1.5, 15);
+rimLight.position.set(-2, 4, -3);
+scene.add(rimLight);
+
+const ambientLight = new THREE.AmbientLight(0x1a2540, 0.4);
+scene.add(ambientLight);
+
+// Hemisphere for subtle gradient
+const hemiLight = new THREE.HemisphereLight(0x1a2a44, 0x0A0E14, 0.3);
+scene.add(hemiLight);
+
+// ── GROUND PLANE ──
+const groundGeo = new THREE.CircleGeometry(12, 64);
+const ground = new THREE.Mesh(groundGeo, matGround);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.5;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Grid helper
+const gridHelper = new THREE.GridHelper(12, 24, 0x1a2540, 0x111828);
+gridHelper.position.y = -0.49;
+scene.add(gridHelper);
+
+// ══════════════════════════════════════════
+// HERO: ORBITAL RELAY MODULE
+// ══════════════════════════════════════════
+const heroGroup = new THREE.Group();
+heroGroup.name = 'RelayModule_Hero';
+
+// ── CENTRAL BODY (cylindrical hull with panel breaks) ──
+function createBody() {
+  const group = new THREE.Group();
+  group.name = 'Body_Core';
+
+  // Main cylinder
+  const mainCyl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.6, 2.2, 16, 4),
+    matHull
+  );
+  mainCyl.castShadow = true;
+  mainCyl.receiveShadow = true;
+  group.add(mainCyl);
+
+  // Panel break rings
+  for (let i = -0.7; i <= 0.7; i += 0.7) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.58, 0.025, 8, 24),
+      matAccent
+    );
+    ring.position.y = i;
+    ring.rotation.x = Math.PI / 2;
+    ring.castShadow = true;
+    group.add(ring);
+  }
+
+  // Top cap (slightly domed)
+  const topCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3),
+    matHull
+  );
+  topCap.position.y = 1.1;
+  topCap.castShadow = true;
+  group.add(topCap);
+
+  // Bottom plate
+  const botPlate = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6, 0.58, 0.08, 16),
+    matDock
+  );
+  botPlate.position.y = -1.1;
+  botPlate.castShadow = true;
+  group.add(botPlate);
+
+  // Side panels (flat rectangles flush against hull)
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 2) {
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 1.6, 0.35),
+      matAccent
+    );
+    panel.position.set(Math.cos(a) * 0.56, 0, Math.sin(a) * 0.56);
+    panel.rotation.y = -a;
+    panel.castShadow = true;
+    group.add(panel);
+  }
+
+  return group;
+}
+
+// ── DISH ANTENNA ──
+function createDish(angleOffset = 0) {
+  const group = new THREE.Group();
+  group.name = 'Dish_Assembly';
+
+  // Boom arm
+  const boomLen = 1.2;
+  const boom = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.05, boomLen, 8),
+    matHull
+  );
+  boom.rotation.z = Math.PI / 6;
+  boom.position.set(0.3, 0.6, 0);
+  boom.castShadow = true;
+  group.add(boom);
+
+  // Joint sphere
+  const joint = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 12, 8),
+    matAccent
+  );
+  joint.position.copy(boom.position);
+  joint.position.y += 0.55;
+  joint.position.x += 0.3;
+  group.add(joint);
+
+  // Dish (lathe geometry for parabolic shape)
+  const dishPts = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const r = t * 0.7;
+    const y = r * r * 0.6;
+    dishPts.push(new THREE.Vector2(r, y));
+  }
+  const dishGeo = new THREE.LatheGeometry(dishPts, 24);
+  const dish = new THREE.Mesh(dishGeo, matCeramic);
+  dish.castShadow = true;
+
+  // Position dish at end of boom
+  const dishGroup = new THREE.Group();
+  dishGroup.add(dish);
+
+  // Feed horn (center of dish)
+  const feedHorn = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.04, 0.3, 8),
+    matAccent
+  );
+  feedHorn.position.y = 0.15;
+  dishGroup.add(feedHorn);
+
+  // Signal glass on feed horn tip
+  const glassTip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 12, 8),
+    matGlass
+  );
+  glassTip.position.y = 0.32;
+  dishGroup.add(glassTip);
+
+  dishGroup.position.set(joint.position.x + 0.15, joint.position.y + 0.3, joint.position.z);
+  dishGroup.rotation.z = -Math.PI / 4 + angleOffset;
+  dishGroup.rotation.x = Math.PI * 0.1;
+  group.add(dishGroup);
+
+  // Support struts
+  for (let s = 0; s < 3; s++) {
+    const strutAngle = (s / 3) * Math.PI * 2;
+    const strut = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.5, 4),
+      matAccent
+    );
+    strut.position.set(
+      dishGroup.position.x + Math.cos(strutAngle) * 0.15,
+      dishGroup.position.y - 0.1,
+      dishGroup.position.z + Math.sin(strutAngle) * 0.15
+    );
+    strut.rotation.z = Math.PI / 6;
+    strut.castShadow = true;
+    group.add(strut);
+  }
+
+  return group;
+}
+
+// ── RADIATOR FINS ──
+function createRadiators(extended = true) {
+  const group = new THREE.Group();
+  group.name = 'Radiator_Stack';
+
+  const finCount = 6;
+  const spread = extended ? 0.12 : 0.04;
+
+  for (let side = 0; side < 2; side++) {
+    const sideSign = side === 0 ? 1 : -1;
+    for (let i = 0; i < finCount; i++) {
+      const fin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 0.25, 0.015),
+        matCeramic
+      );
+      fin.position.set(
+        sideSign * (0.6 + spread * i + 0.3),
+        -0.3 + (i - finCount / 2) * 0.06,
+        0
+      );
+      fin.castShadow = true;
+      fin.receiveShadow = true;
+      group.add(fin);
+    }
+
+    // Radiator mounting bracket
+    const bracket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.5, 0.04),
+      matHull
+    );
+    bracket.position.set(sideSign * 0.6, -0.3, 0);
+    bracket.castShadow = true;
+    group.add(bracket);
+  }
+
+  return group;
+}
+
+// ── DOCKING COLLAR ──
+function createDockingCollar() {
+  const group = new THREE.Group();
+  group.name = 'Docking_Collar';
+
+  // Main ring
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.08, 12, 32),
+    matDock
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -1.2;
+  ring.castShadow = true;
+  group.add(ring);
+
+  // Latch nubs
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const nub = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.06, 0.12),
+      matDock
+    );
+    nub.position.set(Math.cos(a) * 0.5, -1.2, Math.sin(a) * 0.5);
+    nub.lookAt(0, -1.2, 0);
+    nub.castShadow = true;
+    group.add(nub);
+  }
+
+  // Inner guide cone
+  const guide = new THREE.Mesh(
+    new THREE.ConeGeometry(0.35, 0.15, 24, 1, true),
+    matAccent
+  );
+  guide.position.y = -1.2;
+  guide.rotation.x = Math.PI;
+  group.add(guide);
+
+  return group;
+}
+
+// ── ASSEMBLE HERO ──
+const bodyCore = createBody();
+const dishAssembly = createDish(0);
+const radiatorStack = createRadiators(true);
+const dockingCollar = createDockingCollar();
+
+heroGroup.add(bodyCore);
+heroGroup.add(dishAssembly);
+heroGroup.add(radiatorStack);
+heroGroup.add(dockingCollar);
+heroGroup.position.y = 0.7;
+scene.add(heroGroup);
+
+// ══════════════════════════════════════════
+// VARIANTS (hidden by default, shown via inventory)
+// ══════════════════════════════════════════
+const variantGroups = [];
+
+// Variant A: Dish angle A (tilted more upright)
+const varA = new THREE.Group();
+varA.name = 'Variant_Dish_A';
+const bodyA = createBody();
+const dishA = createDish(0.4);
+const radA = createRadiators(true);
+const dockA = createDockingCollar();
+varA.add(bodyA, dishA, radA, dockA);
+varA.position.set(4, 0.7, 0);
+varA.visible = false;
+scene.add(varA);
+variantGroups.push(varA);
+
+// Variant B: Dish angle B (more angled down)
+const varB = new THREE.Group();
+varB.name = 'Variant_Dish_B';
+const bodyB = createBody();
+const dishB = createDish(-0.3);
+const radB = createRadiators(true);
+const dockB = createDockingCollar();
+varB.add(bodyB, dishB, radB, dockB);
+varB.position.set(6, 0.7, 0);
+varB.visible = false;
+scene.add(varB);
+variantGroups.push(varB);
+
+// Variant C: Radiators stowed
+const varC = new THREE.Group();
+varC.name = 'Variant_Rad_Stowed';
+const bodyC = createBody();
+const dishC = createDish(0);
+const radC = createRadiators(false);
+const dockC = createDockingCollar();
+varC.add(bodyC, dishC, radC, dockC);
+varC.position.set(8, 0.7, 0);
+varC.visible = false;
+scene.add(varC);
+variantGroups.push(varC);
+
+// ══════════════════════════════════════════
+// SUPPORT PROPS
+// ══════════════════════════════════════════
+const propsGroup = new THREE.Group();
+propsGroup.name = 'Support_Props';
+
+// Prop 1: Clamp Bolt
+function createClampBolt() {
+  const g = new THREE.Group();
+  g.name = 'Prop_Clamp_Bolt';
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.03, 0.25, 8),
+    matDock
+  );
+  shaft.castShadow = true;
+  g.add(shaft);
+  const head = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.04, 6),
+    matHull
+  );
+  head.position.y = 0.14;
+  head.castShadow = true;
+  g.add(head);
+  // Thread grooves
+  for (let t = 0; t < 5; t++) {
+    const groove = new THREE.Mesh(
+      new THREE.TorusGeometry(0.035, 0.005, 4, 12),
+      matAccent
+    );
+    groove.position.y = -0.08 + t * 0.04;
+    groove.rotation.x = Math.PI / 2;
+    g.add(groove);
+  }
+  return g;
+}
+
+// Prop 2: Umbilical Hose
+function createUmbilicalHose() {
+  const g = new THREE.Group();
+  g.name = 'Prop_Umbilical_Hose';
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.3, 0.15, 0.1),
+    new THREE.Vector3(0.6, 0.05, -0.1),
+    new THREE.Vector3(0.9, 0.2, 0.05),
+    new THREE.Vector3(1.1, 0.1, 0),
+  ]);
+  const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.035, 8, false);
+  const hose = new THREE.Mesh(tubeGeo, matHose);
+  hose.castShadow = true;
+  g.add(hose);
+
+  // End connectors
+  const conn1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.04, 0.06, 8),
+    matDock
+  );
+  conn1.position.copy(curve.getPointAt(0));
+  g.add(conn1);
+  const conn2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.04, 0.06, 8),
+    matDock
+  );
+  conn2.position.copy(curve.getPointAt(1));
+  g.add(conn2);
+
+  return g;
+}
+
+// Prop 3: Beacon Strobe
+function createBeaconStrobe() {
+  const g = new THREE.Group();
+  g.name = 'Prop_Beacon_Strobe';
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 0.06, 12),
+    matHull
+  );
+  base.castShadow = true;
+  g.add(base);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.06, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    matStrobe
+  );
+  dome.position.y = 0.03;
+  dome.name = 'strobe_dome';
+  g.add(dome);
+  const mount = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 0.1, 6),
+    matDock
+  );
+  mount.position.y = -0.08;
+  g.add(mount);
+  return g;
+}
+
+// Prop 4: Cargo Puck
+function createCargoPuck() {
+  const g = new THREE.Group();
+  g.name = 'Prop_Cargo_Puck';
+  const puck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.12, 0.08, 16),
+    matHull
+  );
+  puck.castShadow = true;
+  g.add(puck);
+  // Grip ridges
+  for (let r = 0; r < 8; r++) {
+    const a = (r / 8) * Math.PI * 2;
+    const ridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.01, 0.08, 0.04),
+      matAccent
+    );
+    ridge.position.set(Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12);
+    ridge.rotation.y = -a;
+    g.add(ridge);
+  }
+  // Center marker
+  const marker = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.03, 0.085, 8),
+    matGlass
+  );
+  g.add(marker);
+  return g;
+}
+
+const bolt = createClampBolt();
+bolt.position.set(-2, -0.35, 1);
+propsGroup.add(bolt);
+
+const hose = createUmbilicalHose();
+hose.position.set(-2.5, -0.35, -0.5);
+propsGroup.add(hose);
+
+const strobe = createBeaconStrobe();
+strobe.position.set(-1.5, -0.35, -1);
+propsGroup.add(strobe);
+
+const puck = createCargoPuck();
+puck.position.set(-1, -0.35, 1.5);
+propsGroup.add(puck);
+
+propsGroup.visible = true;
+scene.add(propsGroup);
+
+// ══════════════════════════════════════════
+// UI LOGIC
+// ══════════════════════════════════════════
+const inventoryItems = [
+  { id: 'hero', label: 'RELAY_HERO', isHero: true },
+  { id: 'var_a', label: 'DISH_POSE_A' },
+  { id: 'var_b', label: 'DISH_POSE_B' },
+  { id: 'var_c', label: 'RAD_STOWED' },
+  { id: 'bolt', label: 'CLAMP_BOLT' },
+  { id: 'hose', label: 'UMBILICAL' },
+  { id: 'strobe', label: 'BEACON_STRB' },
+  { id: 'puck', label: 'CARGO_PUCK' },
+];
+
+const invGrid = document.getElementById('inv-grid');
+inventoryItems.forEach(item => {
+  const el = document.createElement('div');
+  el.className = 'inv-item' + (item.isHero ? ' hero-item' : '');
+  el.textContent = item.label;
+  el.dataset.id = item.id;
+  el.addEventListener('click', () => toggleIsolate(item.id, el));
+  invGrid.appendChild(el);
+});
+
+let isolatedParts = new Set(['hero']);
+
+function toggleIsolate(id, el) {
+  if (id === 'hero') {
+    heroGroup.visible = !heroGroup.visible;
+    el.classList.toggle('isolated', heroGroup.visible);
+    return;
+  }
+
+  const variantMap = { 'var_a': 0, 'var_b': 1, 'var_c': 2 };
+  const propMap = { 'bolt': bolt, 'hose': hose, 'strobe': strobe, 'puck': puck };
+
+  if (variantMap[id] !== undefined) {
+    const vg = variantGroups[variantMap[id]];
+    vg.visible = !vg.visible;
+    el.classList.toggle('isolated', vg.visible);
+  } else if (propMap[id]) {
+    propMap[id].visible = !propMap[id].visible;
+    el.classList.toggle('isolated', propMap[id].visible);
+  }
+}
+
+// Exposure slider
+document.getElementById('exposure-slider').addEventListener('input', (e) => {
+  renderer.toneMappingExposure = parseFloat(e.target.value);
+});
+
+// Wireframe toggle
+let wireframeOn = false;
+const btnWireframe = document.getElementById('btn-wireframe');
+btnWireframe.classList.remove('active');
+btnWireframe.addEventListener('click', () => {
+  wireframeOn = !wireframeOn;
+  btnWireframe.classList.toggle('active', wireframeOn);
+  scene.traverse(obj => {
+    if (obj.isMesh && obj.material) {
+      obj.material.wireframe = wireframeOn;
+    }
+  });
+});
+
+// Auto-orbit toggle
+let orbitOn = !prefersReducedMotion;
+const btnOrbit = document.getElementById('btn-orbit');
+if (!orbitOn) btnOrbit.classList.remove('active');
+btnOrbit.addEventListener('click', () => {
+  orbitOn = !orbitOn;
+  controls.autoRotate = orbitOn;
+  btnOrbit.classList.toggle('active', orbitOn);
+});
+
+// Explode view
+let exploded = false;
+const explodeOffsets = new Map();
+const btnExplode = document.getElementById('btn-explode');
+btnExplode.addEventListener('click', () => {
+  exploded = !exploded;
+  btnExplode.classList.toggle('active', exploded);
+});
+
+// ══════════════════════════════════════════
+// EXPORT / DOWNLOAD
+// ══════════════════════════════════════════
+function downloadGLB(group, filename) {
+  const exporter = new GLTFExporter();
+  const exportScene = new THREE.Scene();
+
+  // Clone the group for export
+  const clone = group.clone(true);
+  exportScene.add(clone);
+
+  exporter.parse(exportScene, (result) => {
+    const blob = new Blob([result], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, (error) => {
+    console.error('GLB export error:', error);
+  }, { binary: true });
+}
+
+document.getElementById('dl-hero').addEventListener('click', () => {
+  downloadGLB(heroGroup, 'orbital-relay.glb');
+});
+document.getElementById('dl-props').addEventListener('click', () => {
+  downloadGLB(propsGroup, 'orbital-relay-props.glb');
+});
+
+// ══════════════════════════════════════════
+// ANIMATION LOOP
+// ══════════════════════════════════════════
+const clock = new THREE.Clock();
+let posterFrameSet = false;
+
+// Original positions for explode
+const originalPositions = new Map();
+[bodyCore, dishAssembly, radiatorStack, dockingCollar].forEach(child => {
+  originalPositions.set(child.uuid, child.position.clone());
+});
+
+const explodeDirections = [
+  new THREE.Vector3(0, 0.8, 0),     // body up
+  new THREE.Vector3(0.6, 0.4, 0),   // dish out
+  new THREE.Vector3(0, -0.3, 0.6),  // radiators out
+  new THREE.Vector3(0, -0.8, 0),    // collar down
+];
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  const dt = clock.getDelta();
+
+  // Poster frame composition at ~1.5s
+  if (!posterFrameSet && t > 1.5) {
+    posterFrameSet = true;
+    if (!prefersReducedMotion) {
+      // Ensure nice three-quarter view
+      controls.autoRotateSpeed = 0.8;
+    }
+  }
+
+  // Beacon pulse
+  if (strobe) {
+    const pulse = Math.sin(t * 4) * 0.5 + 0.5;
+    matStrobe.emissiveIntensity = 0.2 + pulse * 1.5;
+  }
+
+  // Radiator breathe (subtle scale oscillation)
+  if (radiatorStack && !prefersReducedMotion) {
+    const breathe = 1 + Math.sin(t * 0.8) * 0.015;
+    radiatorStack.scale.set(breathe, 1, breathe);
+  }
+
+  // Glass shimmer
+  if (matGlass) {
+    matGlass.opacity = 0.6 + Math.sin(t * 1.5) * 0.1;
+  }
+
+  // Explode animation
+  const children = [bodyCore, dishAssembly, radiatorStack, dockingCollar];
+  children.forEach((child, i) => {
+    const orig = originalPositions.get(child.uuid);
+    if (orig) {
+      const target = exploded
+        ? orig.clone().add(explodeDirections[i].clone().multiplyScalar(0.8))
+        : orig;
+      child.position.lerp(target, 0.08);
+    }
+  });
+
+  // Rim light orbit
+  if (!prefersReducedMotion) {
+    rimLight.position.x = Math.cos(t * 0.3) * 4;
+    rimLight.position.z = Math.sin(t * 0.3) * 4;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// ── RESIZE ──
+function onResize() {
+  const rect = container.getBoundingClientRect();
+  camera.aspect = rect.width / rect.height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(rect.width, rect.height);
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+animate();
+</script>
+</body>
+</html>

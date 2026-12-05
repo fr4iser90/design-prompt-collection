@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoreTemp — Thermal Equilibrium Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #1A1A1A;
+  --ink: #FFFFFF;
+  --accent: #00FF9D;
+  --muted: #4A4A4A;
+  --error: #FF4444;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: 60px 1fr 40px;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* ── Header ─────────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--muted);
+}
+
+.brand {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.5px;
+}
+.brand span { color: var(--accent); }
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background 0.3s;
+}
+.status.safe .status-dot { background: var(--accent); }
+.status.safe { color: var(--accent); }
+.status.error-state .status-dot { background: var(--error); }
+.status.error-state { color: var(--error); }
+
+/* ── Main Grid ──────────────────────────────────── */
+main {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  overflow: hidden;
+}
+
+.canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  border-right: 1px solid var(--muted);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  animation: canvasEntrance 1.5s ease-out forwards;
+}
+
+@keyframes canvasEntrance {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* ── Section shared ─────────────────────────────── */
+.section {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--muted);
+}
+.section:last-child { border-bottom: none; }
+
+.section-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+
+/* ── Controls ───────────────────────────────────── */
+.control-group {
+  margin-bottom: 24px;
+}
+.control-group:last-child { margin-bottom: 0; }
+
+.control-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.control-label .label-text { color: var(--muted); }
+.control-label .label-value {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--muted);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: none;
+  transition: transform 0.15s;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: none;
+}
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.2); }
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.range-bounds {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.control-group.has-error input[type="range"]::-webkit-slider-thumb { background: var(--error); }
+.control-group.has-error input[type="range"]::-moz-range-thumb { background: var(--error); }
+.control-group.has-error .label-value { color: var(--error); }
+.control-group.has-error input[type="range"] { background: rgba(255,68,68,0.3); }
+
+/* ── Data Panel ─────────────────────────────────── */
+.data-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(74,74,74,0.4);
+}
+.data-row:last-child { border-bottom: none; }
+
+.data-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.data-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  transition: color 0.2s;
+}
+.data-value.safe-val { color: var(--accent); }
+.data-value.error-val { color: var(--error); }
+
+/* ── Preset row ─────────────────────────────────── */
+.preset-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.preset-btn {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.preset-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.preset-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ── Footer ─────────────────────────────────────── */
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--muted);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ── Responsive ─────────────────────────────────── */
+@media (max-width: 768px) {
+  html, body { overflow: auto; }
+  .app {
+    grid-template-rows: 50px auto 40px;
+    height: auto;
+    min-height: 100vh;
+  }
+  header { padding: 0 16px; }
+  .brand { font-size: 20px; }
+  main {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .canvas-wrap {
+    border-right: none;
+    border-bottom: 1px solid var(--muted);
+    aspect-ratio: 1 / 1;
+    max-height: 400px;
+  }
+  .section { padding: 16px; }
+  .data-value { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  canvas { animation: none; opacity: 1; }
+  .status-dot { transition: none; }
+  .data-value { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">Core<span>Temp</span></div>
+    <div class="status" id="statusIndicator">
+      <div class="status-dot"></div>
+      <span id="statusText">Simulating</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="canvas-wrap">
+      <canvas id="simCanvas"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="section">
+        <div class="section-title">Protein Preset</div>
+        <div class="preset-row" id="presets"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Parameters</div>
+
+        <div class="control-group" id="tempGroup">
+          <div class="control-label">
+            <span class="label-text">Bath Temperature</span>
+            <span class="label-value" id="tempValue">56.0 °C</span>
+          </div>
+          <input type="range" id="bathTemp" min="50" max="90" step="0.5" value="56"
+                 aria-label="Bath temperature in degrees Celsius"
+                 aria-valuemin="50" aria-valuemax="90" aria-valuenow="56">
+          <div class="range-bounds"><span>50°C</span><span>90°C</span></div>
+        </div>
+
+        <div class="control-group" id="thickGroup">
+          <div class="control-label">
+            <span class="label-text">Protein Thickness</span>
+            <span class="label-value" id="thickValue">3.0 cm</span>
+          </div>
+          <input type="range" id="thickness" min="1" max="10" step="0.1" value="3"
+                 aria-label="Protein thickness in centimeters"
+                 aria-valuemin="1" aria-valuemax="10" aria-valuenow="3">
+          <div class="range-bounds"><span>1cm</span><span>10cm</span></div>
+        </div>
+
+        <div class="control-group" id="threshGroup">
+          <div class="control-label">
+            <span class="label-text">Pasteurization Threshold</span>
+            <span class="label-value" id="threshValue">60.0 °C</span>
+          </div>
+          <input type="range" id="threshold" min="50" max="75" step="0.5" value="60"
+                 aria-label="Pasteurization threshold temperature"
+                 aria-valuemin="50" aria-valuemax="75" aria-valuenow="60">
+          <div class="range-bounds"><span>50°C</span><span>75°C</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Live Readout</div>
+        <div class="data-row">
+          <span class="data-label">Core Temp</span>
+          <span class="data-value" id="coreTempVal">20.0 °C</span>
+        </div>
+        <div class="data-row">
+          <span class="data-label">Time to Safe</span>
+          <span class="data-value" id="timeToSafe">--:--</span>
+        </div>
+        <div class="data-row">
+          <span class="data-label">Elapsed</span>
+          <span class="data-value" id="elapsedTime">00:00</span>
+        </div>
+        <div class="data-row">
+          <span class="data-label">ΔT/dt</span>
+          <span class="data-value" id="rateOfChange">+0.00 °C/m</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>CoreTemp v1.0 — 1D Heat Diffusion Model · α = 1.4×10⁻⁷ m²/s</footer>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ── Constants ──────────────────────────────────
+  const N = 100;
+  const ALPHA = 1.4e-7;
+  const SIM_SPEED = 600;
+  const DT = 0.01;
+  const SPRING_K = 0.1;
+  const SPRING_DAMP = 0.8;
+  const INITIAL_TEMP = 20;
+
+  const PRESETS = [
+    { name: 'Chicken Breast', temp: 60, thick: 3, thresh: 60 },
+    { name: 'Steak',          temp: 54, thick: 2.5, thresh: 52 },
+    { name: 'Salmon',         temp: 50, thick: 2, thresh: 50 },
+    { name: 'Egg',            temp: 63, thick: 4, thresh: 58 },
+  ];
+
+  // ── State ──────────────────────────────────────
+  let T = new Float64Array(N);
+  let bathTemp = 56, thickness = 3, threshold = 60;
+  let dx = 1, elapsed = 0, paused = false;
+  let prevCore = INITIAL_TEMP, coreRate = 0;
+  let safeLineY = 0, safeLineVel = 0, targetSafeLineY = 0;
+  let snapped = false, flashUntil = 0;
+  let entranceStart = performance.now();
+  let activePreset = -1;
+
+  // ── DOM refs ───────────────────────────────────
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const $ = id => document.getElementById(id);
+
+  const els = {
+    tempSlider: $('bathTemp'), thickSlider: $('thickness'), threshSlider: $('threshold'),
+    tempVal: $('tempValue'), thickVal: $('thickValue'), threshVal: $('threshValue'),
+    coreVal: $('coreTempVal'), timeSafe: $('timeToSafe'), elapsed: $('elapsedTime'),
+    rate: $('rateOfChange'), status: $('statusIndicator'), statusText: $('statusText'),
+    tempGroup: $('tempGroup'), thickGroup: $('thickGroup'), threshGroup: $('threshGroup'),
+  };
+
+  // ── Build presets ──────────────────────────────
+  const presetContainer = $('presets');
+  PRESETS.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'preset-btn';
+    btn.textContent = p.name;
+    btn.addEventListener('click', () => applyPreset(i));
+    presetContainer.appendChild(btn);
+  });
+
+  function applyPreset(i) {
+    const p = PRESETS[i];
+    activePreset = i;
+    bathTemp = p.temp; thickness = p.thick; threshold = p.thresh;
+    els.tempSlider.value = p.temp;
+    els.thickSlider.value = p.thick;
+    els.threshSlider.value = p.thresh;
+    updateLabels();
+    resetSimulation();
+    document.querySelectorAll('.preset-btn').forEach((b, j) => b.classList.toggle('active', j === i));
+  }
+
+  // ── Init simulation ────────────────────────────
+  function initSimulation() {
+    T.fill(INITIAL_TEMP);
+    dx = (thickness * 0.01) / N;
+    elapsed = 0;
+    prevCore = INITIAL_TEMP;
+    coreRate = 0;
+    snapped = false;
+    flashUntil = 0;
+    safeLineY = canvas.height * 0.5;
+    safeLineVel = 0;
+    targetSafeLineY = safeLineY;
+    entranceStart = performance.now();
+  }
+
+  function resetSimulation() {
+    initSimulation();
+  }
+
+  // ── Physics step ───────────────────────────────
+  function physicsStep() {
+    if (paused) return;
+    const stepsPerFrame = Math.floor(SIM_SPEED * DT / (dx * dx) / ALPHA);
+    const clampedSteps = Math.min(stepsPerFrame, 500);
+    const r = ALPHA * DT / (dx * dx);
+
+    for (let s = 0; s < clampedSteps; s++) {
+      const newT = new Float64Array(N);
+      newT[0] = bathTemp;
+      newT[N - 1] = bathTemp;
+      for (let i = 1; i < N - 1; i++) {
+        newT[i] = T[i] + r * (T[i - 1] - 2 * T[i] + T[i + 1]);
+      }
+      T = newT;
+    }
+    elapsed += clampedSteps * DT;
+  }
+
+  // ── Color mapping ──────────────────────────────
+  function lerpColor(t, coldBlue) {
+    let cr, cg, cb;
+    if (t <= 40) {
+      const f = Math.max(0, t - 20) / 20;
+      cr = 26 + f * 48;
+      cg = 26 + f * 48;
+      cb = 26 + f * 48;
+    } else if (t >= threshold) {
+      const f = Math.min(1, (t - threshold) / 10);
+      cr = 0;
+      cg = 255;
+      cb = 157 - f * 50;
+    } else {
+      const f = (t - 40) / (threshold - 40);
+      cr = 74 * f;
+      cg = 74 + (255 - 74) * f * 0.3;
+      cb = 74 + (157 - 74) * f * 0.15;
+    }
+
+    if (coldBlue > 0.01) {
+      cr = cr * (1 - coldBlue) + 0 * coldBlue;
+      cg = cg * (1 - coldBlue) + 51 * coldBlue;
+      cb = cb * (1 - coldBlue) + 102 * coldBlue;
+    }
+    return `rgb(${Math.round(cr)},${Math.round(cg)},${Math.round(cb)})`;
+  }
+
+  // ── Canvas rendering ───────────────────────────
+  function render(now) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const cw = canvas.width / dpr;
+    const ch = canvas.height / dpr;
+    const pad = { left: 50, right: 20, top: 40, bottom: 50 };
+    const plotW = cw - pad.left - pad.right;
+    const plotH = ch - pad.top - pad.bottom;
+
+    // Entrance blue blend
+    const entranceElapsed = (now - entranceStart) / 1000;
+    const coldBlue = Math.max(0, 1 - entranceElapsed / 2);
+
+    // Y-axis: map temperature range to plot area
+    const tMin = 15, tMax = Math.max(bathTemp + 5, threshold + 10);
+    const tempToY = t => pad.top + plotH * (1 - (t - tMin) / (tMax - tMin));
+
+    // Draw protein cross-section bars
+    const barW = plotW / N;
+    for (let i = 0; i < N; i++) {
+      const x = pad.left + i * barW;
+      const yTop = pad.top;
+      const yBot = pad.top + plotH;
+      const gradient = ctx.createLinearGradient(0, yTop, 0, yBot);
+
+      // Map each vertical slice to show the temperature profile
+      // Top of protein = edge 1, bottom = edge 2 (both at bath temp)
+      // We show a horizontal cross-section view instead
+      ctx.fillStyle = lerpColor(T[i], coldBlue);
+      ctx.fillRect(x, yTop, barW + 0.5, plotH);
+    }
+
+    // Overlay: draw temperature profile as a curve
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < N; i++) {
+      const x = pad.left + (i / (N - 1)) * plotW;
+      const y = tempToY(T[i]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Fill under curve with subtle accent
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const x = pad.left + (i / (N - 1)) * plotW;
+      const y = tempToY(T[i]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(pad.left + plotW, pad.top + plotH);
+    ctx.lineTo(pad.left, pad.top + plotH);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0,255,157,0.05)';
+    ctx.fill();
+
+    // Pasteurization threshold line
+    const threshY = tempToY(threshold);
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = snapped && now < flashUntil ? '#00FF9D' : 'rgba(0,255,157,0.5)';
+    ctx.lineWidth = snapped && now < flashUntil ? 3 : 1.5;
+    ctx.moveTo(pad.left, threshY);
+    ctx.lineTo(pad.left + plotW, threshY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Flash glow
+    if (snapped && now < flashUntil) {
+      ctx.save();
+      ctx.globalAlpha = 0.15 * ((flashUntil - now) / 200);
+      ctx.fillStyle = '#00FF9D';
+      ctx.fillRect(pad.left, threshY - 8, plotW, 16);
+      ctx.restore();
+    }
+
+    // Label for threshold
+    ctx.font = '11px "JetBrains Mono"';
+    ctx.fillStyle = snapped ? '#00FF9D' : 'rgba(0,255,157,0.7)';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SAFE ${threshold.toFixed(1)}°C`, pad.left + plotW + 4, threshY + 4);
+
+    // Core marker (center of protein)
+    const coreIdx = Math.floor(N / 2);
+    const coreX = pad.left + (coreIdx / (N - 1)) * plotW;
+    const coreY = tempToY(T[coreIdx]);
+    const coreTemp = T[coreIdx];
+    const isSafe = coreTemp >= threshold;
+
+    // Pulse
+    const pulseFreq = 1 / (thickness * 0.5);
+    const tSec = now / 1000;
+    const pulseR = 4 + 2 * Math.sin(tSec * pulseFreq * Math.PI * 2);
+
+    // Vertical line at core
+    ctx.beginPath();
+    ctx.strokeStyle = isSafe ? '#00FF9D' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.moveTo(coreX, pad.top);
+    ctx.lineTo(coreX, pad.top + plotH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Core dot
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, pulseR, 0, Math.PI * 2);
+    ctx.fillStyle = isSafe ? '#00FF9D' : '#FFFFFF';
+    ctx.fill();
+
+    // Glow on core when safe
+    if (isSafe) {
+      ctx.beginPath();
+      ctx.arc(coreX, coreY, pulseR + 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,255,157,0.15)';
+      ctx.fill();
+    }
+
+    // Core label
+    ctx.font = 'bold 12px "JetBrains Mono"';
+    ctx.fillStyle = isSafe ? '#00FF9D' : '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${coreTemp.toFixed(1)}°C`, coreX, coreY - pulseR - 8);
+
+    // Y-axis ticks
+    ctx.font = '10px "JetBrains Mono"';
+    ctx.fillStyle = '#4A4A4A';
+    ctx.textAlign = 'right';
+    const tickStep = 10;
+    for (let t = Math.ceil(tMin / tickStep) * tickStep; t <= tMax; t += tickStep) {
+      const y = tempToY(t);
+      if (y >= pad.top && y <= pad.top + plotH) {
+        ctx.fillText(`${t}°`, pad.left - 8, y + 4);
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(74,74,74,0.3)';
+        ctx.lineWidth = 1;
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+      }
+    }
+
+    // X-axis label
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4A4A4A';
+    ctx.font = '10px "JetBrains Mono"';
+    ctx.fillText('← Surface                    Center                    Surface →', pad.left + plotW / 2, pad.top + plotH + 20);
+
+    // Bath temp indicators on sides
+    ctx.fillStyle = 'rgba(74,74,74,0.6)';
+    ctx.font = '10px "JetBrains Mono"';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${bathTemp.toFixed(1)}°C`, pad.left, pad.top - 8);
+    ctx.fillText(`${bathTemp.toFixed(1)}°C`, pad.left + plotW, pad.top - 8);
+
+    // Title
+    ctx.font = 'bold 11px "Space Grotesk"';
+    ctx.fillStyle = '#4A4A4A';
+    ctx.textAlign = 'left';
+    ctx.fillText('TEMPERATURE PROFILE', pad.left, pad.top - 22);
+
+    // Elastic safe zone line (spring physics visualization)
+    if (!snapped) {
+      const currentY = safeLineY;
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(0,255,157,0.2)';
+      ctx.lineWidth = 1;
+      ctx.moveTo(pad.left, currentY);
+      ctx.lineTo(pad.left + plotW, currentY);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // ── Update data panel ──────────────────────────
+  function updateDataPanel() {
+    const coreTemp = T[Math.floor(N / 2)];
+    const isSafe = coreTemp >= threshold;
+
+    // Rate of change per minute
+    coreRate = (coreTemp - prevCore) * (SIM_SPEED / 60);
+
+    els.coreVal.textContent = `${coreTemp.toFixed(1)} °C`;
+    els.coreVal.className = 'data-value' + (isSafe ? ' safe-val' : '');
+
+    // Time to safe estimate
+    if (isSafe) {
+      els.timeSafe.textContent = 'SAFE ✓';
+      els.timeSafe.className = 'data-value safe-val';
+    } else if (coreRate > 0.001) {
+      const secsNeeded = ((threshold - coreTemp) / coreRate) * 60;
+      const mins = Math.floor(secsNeeded / 60);
+      const secs = Math.floor(secsNeeded % 60);
+      els.timeSafe.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      els.timeSafe.className = 'data-value';
+    } else {
+      els.timeSafe.textContent = '--:--';
+      els.timeSafe.className = 'data-value';
+    }
+
+    // Elapsed
+    const totalMins = Math.floor(elapsed / 60);
+    const totalSecs = Math.floor(elapsed % 60);
+    els.elapsed.textContent = `${String(totalMins).padStart(2, '0')}:${String(totalSecs).padStart(2, '0')}`;
+
+    // Rate
+    els.rate.textContent = `+${coreRate.toFixed(2)} °C/m`;
+
+    // Status
+    if (paused) {
+      els.status.className = 'status error-state';
+      els.statusText.textContent = 'Paused';
+    } else if (isSafe) {
+      els.status.className = 'status safe';
+      els.statusText.textContent = 'Safe';
+    } else {
+      els.status.className = 'status';
+      els.statusText.textContent = 'Simulating';
+    }
+
+    prevCore = coreTemp;
+  }
+
+  // ── Elastic snap logic ─────────────────────────
+  function updateSpring() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const ch = rect.height;
+    const pad = { top: 40, bottom: 50 };
+    const plotH = ch - pad.top - pad.bottom;
+    const tMin = 15, tMax = Math.max(bathTemp + 5, threshold + 10);
+    targetSafeLineY = pad.top + plotH * (1 - (threshold - tMin) / (tMax - tMin));
+
+    const coreTemp = T[Math.floor(N / 2)];
+
+    if (coreTemp >= threshold && !snapped) {
+      snapped = true;
+      safeLineY = targetSafeLineY;
+      safeLineVel = 0;
+      flashUntil = performance.now() + 200;
+    }
+
+    if (!snapped) {
+      const force = (targetSafeLineY - safeLineY) * SPRING_K;
+      safeLineVel = (safeLineVel + force) * SPRING_DAMP;
+      safeLineY += safeLineVel;
+    }
+  }
+
+  // ── Input handlers ─────────────────────────────
+  function validateAndSet() {
+    let hasError = false;
+
+    const tv = parseFloat(els.tempSlider.value);
+    const thv = parseFloat(els.thickSlider.value);
+    const rhv = parseFloat(els.threshSlider.value);
+
+    if (isNaN(tv) || tv < 50 || tv > 90) {
+      els.tempGroup.classList.add('has-error');
+      hasError = true;
+    } else {
+      els.tempGroup.classList.remove('has-error');
+      bathTemp = tv;
+    }
+
+    if (isNaN(thv) || thv < 1 || thv > 10) {
+      els.thickGroup.classList.add('has-error');
+      hasError = true;
+    } else {
+      els.thickGroup.classList.remove('has-error');
+      const oldThick = thickness;
+      thickness = thv;
+      if (oldThick !== thickness) {
+        const ratio = (thickness * 0.01) / (oldThick * 0.01);
+        // Keep simulation going but update dx
+      }
+    }
+
+    if (isNaN(rhv) || rhv < 50 || rhv > 75) {
+      els.threshGroup.classList.add('has-error');
+      hasError = true;
+    } else {
+      els.threshGroup.classList.remove('has-error');
+      threshold = rhv;
+      // Reset snap state if threshold changed above current core
+      const coreTemp = T[Math.floor(N / 2)];
+      if (coreTemp < threshold) snapped = false;
+    }
+
+    paused = hasError;
+    dx = (thickness * 0.01) / N;
+
+    // Update ARIA
+    els.tempSlider.setAttribute('aria-valuenow', tv);
+    els.thickSlider.setAttribute('aria-valuenow', thv);
+    els.threshSlider.setAttribute('aria-valuenow', rhv);
+
+    updateLabels();
+  }
+
+  function updateLabels() {
+    els.tempVal.textContent = `${bathTemp.toFixed(1)} °C`;
+    els.thickVal.textContent = `${thickness.toFixed(1)} cm`;
+    els.threshVal.textContent = `${threshold.toFixed(1)} °C`;
+  }
+
+  els.tempSlider.addEventListener('input', () => { activePreset = -1; clearPresets(); validateAndSet(); });
+  els.thickSlider.addEventListener('input', () => { activePreset = -1; clearPresets(); validateAndSet(); });
+  els.threshSlider.addEventListener('input', () => { activePreset = -1; clearPresets(); validateAndSet(); });
+
+  function clearPresets() {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  }
+
+  // ── Main loop ──────────────────────────────────
+  let lastDataUpdate = 0;
+
+  function loop(now) {
+    physicsStep();
+    updateSpring();
+    render(now);
+
+    if (now - lastDataUpdate > 100) {
+      updateDataPanel();
+      lastDataUpdate = now;
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // ── Boot ───────────────────────────────────────
+  initSimulation();
+  updateLabels();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

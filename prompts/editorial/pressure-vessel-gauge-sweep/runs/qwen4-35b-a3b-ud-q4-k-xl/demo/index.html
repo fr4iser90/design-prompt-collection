@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Thermodynamics of Silence — Atmosphere Quarterly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&display=swap" rel="stylesheet">
+<style>
+/* ════════════════════════════════════════════
+   RESET & CUSTOM PROPERTIES
+   ════════════════════════════════════════════ */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --void: #001219;
+  --ink: #94D2BD;
+  --amber: #FFB703;
+  --structure: #1B4965;
+  --tracking: 0em;
+  --weight: 380;
+  --line-height: 1.8;
+  --glow-opacity: 0;
+}
+
+html {
+  scrollbar-width: none;
+  scroll-behavior: auto;
+}
+html::-webkit-scrollbar { display: none; }
+
+body {
+  background: var(--void);
+  color: var(--ink);
+  font-family: 'Source Serif 4', Georgia, serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Skip link for accessibility */
+.skip-link {
+  position: absolute; top: -100%; left: 1rem;
+  background: var(--amber); color: var(--void);
+  padding: .5rem 1rem; z-index: 9999;
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 600; text-decoration: none;
+  border-radius: 0 0 4px 4px;
+}
+.skip-link:focus { top: 0; }
+
+/* ════════════════════════════════════════════
+   AMBIENT NOISE CANVAS
+   ════════════════════════════════════════════ */
+#ambient-canvas {
+  position: fixed; inset: 0;
+  width: 100vw; height: 100vh;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* ════════════════════════════════════════════
+   GAUGE — FIXED POSITION
+   ════════════════════════════════════════════ */
+.gauge-container {
+  position: fixed;
+  top: 24px; right: 24px;
+  width: 160px; height: 100px;
+  z-index: 100;
+  user-select: none;
+}
+
+.gauge-svg { width: 100%; height: 100%; }
+
+#gauge-needle {
+  will-change: transform;
+  transform-origin: 100px 92px;
+}
+
+.gauge-reading {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 700;
+  fill: var(--amber);
+  text-anchor: middle;
+}
+
+.gauge-label {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 500;
+  fill: var(--ink);
+  opacity: 0.5;
+  text-anchor: middle;
+}
+
+/* Fallback progress bar for reduced motion */
+.fallback-progress {
+  display: none;
+  position: fixed; top: 0; left: 0;
+  height: 3px; background: var(--amber);
+  z-index: 1000;
+  transition: width 0.1s linear;
+}
+
+/* ════════════════════════════════════════════
+   EDITORIAL LAYOUT
+   ════════════════════════════════════════════ */
+.masthead {
+  text-align: center;
+  padding: 5rem 1.5rem 1rem;
+  border-bottom: 1px solid var(--structure);
+  max-width: 700px;
+  margin: 0 auto 0;
+}
+
+.pub-name {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 700;
+  font-size: clamp(2.2rem, 6vw, 4.2rem);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--ink);
+  line-height: 1.1;
+  margin-bottom: 0.3rem;
+}
+
+.pub-issue {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 400;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  color: var(--amber);
+  opacity: 0.7;
+}
+
+article {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 6rem;
+}
+
+.essay-title {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 700;
+  font-size: clamp(1.8rem, 4.5vw, 3rem);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 1.15;
+  color: var(--ink);
+  margin-bottom: 0.75rem;
+}
+
+.byline {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 500;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--amber);
+  opacity: 0.8;
+  margin-bottom: 3rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--structure);
+}
+
+/* ════════════════════════════════════════════
+   ESSAY BODY — DYNAMIC TYPOGRAPHY
+   ════════════════════════════════════════════ */
+.essay-body p {
+  font-size: 1.125rem;
+  line-height: var(--line-height);
+  letter-spacing: var(--tracking);
+  font-weight: var(--weight);
+  margin-bottom: 1.6rem;
+  text-shadow: 0 0 calc(var(--glow-opacity) * 30px) rgba(255, 183, 3, calc(var(--glow-opacity) * 0.15));
+  transition: none; /* driven by JS variables */
+}
+
+/* Drop cap on first paragraph */
+.essay-body > p:first-of-type::first-letter {
+  font-family: 'Space Grotesk', monospace;
+  float: left;
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 0.8;
+  padding-right: 0.12em;
+  padding-top: 0.08em;
+  color: var(--amber);
+}
+
+/* ════════════════════════════════════════════
+   PULL QUOTES — PRESSURE READINGS
+   ════════════════════════════════════════════ */
+blockquote {
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 600;
+  font-style: normal;
+  font-size: clamp(1.15rem, 2.5vw, 1.5rem);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  border-left: 3px solid var(--amber);
+  padding: 1.5rem 1.5rem 1.5rem 1.8rem;
+  margin: 3rem 0;
+  position: relative;
+  cursor: default;
+  transition: background-color 0.3s ease;
+  background: transparent;
+}
+
+blockquote::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  color: var(--amber);
+  opacity: 0.6;
+  margin-bottom: 0.75rem;
+}
+
+blockquote:hover {
+  background: rgba(255, 183, 3, 0.06);
+}
+
+blockquote cite {
+  display: block;
+  font-family: 'Space Grotesk', monospace;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--ink);
+  opacity: 0.4;
+  margin-top: 1rem;
+}
+
+/* ════════════════════════════════════════════
+   SECTION DIVIDERS
+   ════════════════════════════════════════════ */
+.section-break {
+  text-align: center;
+  margin: 3rem 0;
+  color: var(--structure);
+  font-family: 'Space Grotesk', monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.5em;
+}
+
+/* ════════════════════════════════════════════
+   FOOTER
+   ════════════════════════════════════════════ */
+.colophon {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 4rem;
+  border-top: 1px solid var(--structure);
+  text-align: center;
+  font-family: 'Space Grotesk', monospace;
+  font-weight: 500;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  color: var(--ink);
+  opacity: 0.35;
+}
+
+/* ════════════════════════════════════════════
+   RESPONSIVE — MOBILE
+   ════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .gauge-container {
+    top: 12px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 75px;
+  }
+
+  .masthead {
+    padding-top: 7rem;
+  }
+
+  article {
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  .essay-body p {
+    font-size: 1.05rem;
+  }
+
+  blockquote {
+    padding: 1.2rem 1rem 1.2rem 1.3rem;
+    margin: 2rem 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .pub-name { letter-spacing: 0.08em; }
+  .essay-title { letter-spacing: 0.04em; }
+}
+
+/* ════════════════════════════════════════════
+   REDUCED MOTION FALLBACK
+   ════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .gauge-container { display: none !important; }
+  #ambient-canvas { display: none !important; }
+  .fallback-progress { display: block !important; }
+  
+  :root {
+    --tracking: 0em !important;
+    --weight: 380 !important;
+    --line-height: 1.8 !important;
+    --glow-opacity: 0 !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<a href="#content" class="skip-link">Skip to Content</a>
+
+<!-- Fallback progress bar (reduced motion) -->
+<div class="fallback-progress" id="fallback-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+
+<!-- Ambient noise canvas -->
+<canvas id="ambient-canvas" aria-hidden="true"></canvas>
+
+<!-- ════════════════════════════════════════════
+     BAROMETRIC GAUGE SVG
+     ════════════════════════════════════════════ -->
+<div class="gauge-container" aria-hidden="true">
+  <svg class="gauge-svg" viewBox="0 0 200 115" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Red zone hatch pattern -->
+      <pattern id="red-hatch" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="4" stroke="#FFB703" stroke-width="1.5" opacity="0.3"/>
+      </pattern>
+    </defs>
+
+    <!-- Outer ring -->
+    <path d="M 15 92 A 85 85 0 0 1 185 92" fill="none" stroke="#1B4965" stroke-width="2.5"/>
+
+    <!-- Green Zone arc (0–40 PSI) -->
+    <path d="M 15 92 A 85 85 0 0 1 67.95 19.30" fill="none" stroke="#94D2BD" stroke-width="10" opacity="0.18" stroke-linecap="butt"/>
+
+    <!-- Yellow Zone arc (40–70 PSI) -->
+    <path d="M 67.95 19.30 A 85 85 0 0 1 162.85 44.43" fill="none" stroke="#FFB703" stroke-width="10" opacity="0.22" stroke-linecap="butt"/>
+
+    <!-- Red Zone arc (70–100 PSI) -->
+    <path d="M 162.85 44.43 A 85 85 0 0 1 185 92" fill="none" stroke="#FFB703" stroke-width="10" opacity="0.55" stroke-linecap="butt"/>
+    <!-- Red zone hatch overlay -->
+    <path d="M 162.85 44.43 A 85 85 0 0 1 185 92" fill="none" stroke="url(#red-hatch)" stroke-width="10" stroke-linecap="butt"/>
+
+    <!-- Tick marks generated by JS -->
+    <g id="gauge-ticks"></g>
+
+    <!-- Scale numbers -->
+    <text x="15" y="107" class="gauge-label" font-size="8">0</text>
+    <text x="100" y="8" class="gauge-label" font-size="8">50</text>
+    <text x="185" y="107" class="gauge-label" font-size="8">100</text>
+
+    <!-- PSI label -->
+    <text x="100" y="82" class="gauge-label" font-size="9" opacity="0.4">PSI</text>
+
+    <!-- Digital reading -->
+    <text id="gauge-reading" x="100" y="108" class="gauge-reading" font-size="18">0</text>
+
+    <!-- Needle group -->
+    <g id="gauge-needle">
+      <line x1="100" y1="92" x2="100" y2="18" stroke="#FFB703" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Pivot point -->
+    <circle cx="100" cy="92" r="5.5" fill="#001219" stroke="#FFB703" stroke-width="2"/>
+  </svg>
+</div>
+
+<!-- ════════════════════════════════════════════
+     MASTHEAD
+     ════════════════════════════════════════════ -->
+<header class="masthead">
+  <h1 class="pub-name">Atmosphere Quarterly</h1>
+  <p class="pub-issue">Issue 42 · Pressure Log</p>
+</header>
+
+<!-- ════════════════════════════════════════════
+     ESSAY
+     ════════════════════════════════════════════ -->
+<main id="content">
+<article>
+  <h2 class="essay-title">The Thermodynamics of Silence</h2>
+  <p class="byline">By Dr. Aris Thorne</p>
+
+  <div class="essay-body" id="essay-body">
+
+    <p>There is a particular quality of stillness that precedes atmospheric collapse — a silence so dense it acquires mass, pressing against the tympanic membrane like water at depth. I have spent eleven years measuring this phenomenon across three oceanic basins and two continental transects, and I remain convinced that what we call "weather" is not merely a meteorological event but a thermodynamic argument about entropy, conducted in the medium of everything we breathe.</p>
+
+    <p>The instruments tell a story that the naked senses refuse to acknowledge. When I calibrated the barometric array at Station Meridian last November, the mercury had already begun its descent — not the gradual, seasonal decline one might expect from an autumnal high-pressure system, but a sharp, almost violent drop that suggested something structural was failing in the upper atmosphere. The reading settled at 987 millibars, then dropped again overnight to 971. This was not weather. This was pressure loss on a geological scale.</p>
+
+    <p>We have become fluent in the language of averages — average temperature, average precipitation, average wind speed — but averages are fictions we construct to make chaos legible. The atmosphere does not average. It oscillates, collapses, reorganizes, and collapses again along trajectories that bear no resemblance to any Gaussian distribution. What we mistake for stability is merely a pause between detonations.</p>
+
+    <blockquote data-label="Pressure Reading — 0347h UTC">
+      The barometer does not lie. It simply tells the truth faster than we can metabolize it. Every millibar of descent is a sentence in a language we are only beginning to parse.
+      <cite>— Field Notes, Station Meridian</cite>
+    </blockquote>
+
+    <div class="section-break">◆ ◆ ◆</div>
+
+    <p>Consider the adiabatic process: a parcel of air rising through the troposphere expands as ambient pressure decreases, and in expanding, it cools. This is the fundamental engine of convective weather — the mechanism by which thermal energy is converted into kinetic violence. But what happens when the baseline pressure itself begins to shift? When the floor beneath the process starts to dissolve?</p>
+
+    <p>In 2019, during the unprecedented pressure anomaly over the North Atlantic, we recorded a sustained gradient that should have been physically impossible — a region where the pressure differential between surface and 500 hPa collapsed simultaneously across a 2,000-kilometer front. The jet stream didn't merely weaken; it forgot its own geometry. The resulting weather was not exceptional by any single metric. It was exceptional in every metric simultaneously.</p>
+
+    <p>This is what keeps me awake — not the storms themselves, but the moments of geometric forgetting, when the atmosphere loses track of its own rules. I think of it as a kind of cognitive failure, though attributing cognition to a gas envelope is obviously absurd. And yet. The behavior is indistinguishable from panic.</p>
+
+    <blockquote data-label="Pressure Reading — 1122h UTC">
+      We measure the storm with instruments calibrated for calm. The gap between those two states is where the danger lives — not in the wind speed or the rainfall total, but in the calibration itself.
+      <cite>— Symposium on Atmospheric Anomalies, Reykjavík</cite>
+    </blockquote>
+
+    <p>The industrial infrastructure we've built to monitor these systems is, ironically, part of the problem. Our sensor networks assume continuity — that the atmosphere will behave tomorrow as it did yesterday, that the statistical models trained on the twentieth century remain valid descriptors of twenty-first-century physics. They do not. The error margins have widened to the point where prediction has become performance art: we gesture at probabilities and call them forecasts.</p>
+
+    <p>I remember standing on the observation deck of Platform Kola, seven hundred kilometers north of the Arctic Circle, watching a pressure cell dissolve in real time. The digital readout ticked downward — 1013, 1009, 1004, 998 — each decrement arriving faster than the last, as if the atmosphere were accelerating away from us. The sea below was flat. Impossibly, menacingly flat. No swell, no chop, no whitecaps. Just a mirror-black surface reflecting a sky the color of old iron.</p>
+
+    <p>Within forty minutes, a wave train materialized from nothing — not building gradually from distant fetch but appearing fully formed, as if the ocean had simply decided to stand up. The rogue wave that struck the platform measured 14.3 meters. The instrument recording its impact was destroyed. We lost the data. All that remains is the pressure log, climbing steadily back toward normal as the atmosphere reassembles itself around the absence of our measurements.</p>
+
+    <blockquote data-label="Pressure Reading — 0615h UTC">
+      The silence before the collapse is not empty. It is full — full of compressed possibility, of energy seeking release, of a system that has exceeded its tolerance for constraint. Listen to it carefully.
+      <cite>— Correspondence, Svalbard Station</cite>
+    </blockquote>
+
+    <div class="section-break">◆ ◆ ◆</div>
+
+    <p>What I have learned from years of staring at barograms — those jagged ink traces that chart pressure over time — is that the most dangerous moments are not the extremes but the transitions. The rapid shifts. The moments when the line changes slope with sudden violence. A steady low pressure is survivable. A steady high pressure is survivable. But the transition between them — that is where systems fail, where infrastructure buckles, where the atmosphere reminds us who is actually in charge.</p>
+
+    <p>We speak of climate change as a slow violence, a creeping alteration of baselines. But the barometric record suggests something more immediate, more acute. The baselines are not creeping. They are fracturing. The atmosphere is not warming gently; it is destabilizing in discrete jumps, each one larger than the last, each one arriving with less warning than the previous. The thermodynamics are clear. The question is whether our instruments — and our institutions — are capable of reading a language that changes grammar faster than we can learn it.</p>
+
+    <p>The needle on the gauge does not care about our comfort. It moves according to laws older than civilization, indifferent to our models, our projections, our desperate arithmetic of averages. It simply descends, and descends, and in its descent it tells us everything we need to know about the relationship between measurement and understanding — which is, perhaps, not very much at all.</p>
+
+    <p>Somewhere above the Arctic Circle, the barometer at Station Meridian continues its patient vigil. Tonight it reads 983. Tomorrow it may read 960. Or it may read 1030. The instrument does not speculate. It records. And in its recording, it offers the only form of honesty left to us: the unadorned fact of pressure, descending, always descending, into the silence that follows.</p>
+
+  </div>
+</article>
+</main>
+
+<footer class="colophon">
+  Atmosphere Quarterly · Issue 42 · Pressure Log
+</footer>
+
+<script>
+/* ════════════════════════════════════════════════════════════
+   ATMOSPHERE QUARTERLY — Barometric Essay Engine
+   Vanilla JS · No external dependencies
+   ════════════════════════════════════════════════════════════ */
+
+(function () {
+  'use strict';
+
+  // ── Reduced Motion Check ──
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── DOM References ──
+  const needle       = document.getElementById('gauge-needle');
+  const readingEl    = document.getElementById('gauge-reading');
+  const essayBody    = document.getElementById('essay-body');
+  const fallbackBar  = document.getElementById('fallback-bar');
+  const canvas       = document.getElementById('ambient-canvas');
+  const ctx          = canvas.getContext('2d');
+  const blockquotes  = document.querySelectorAll('blockquote');
+
+  // ── State ──
+  let currentAngle   = -90;    // Current needle angle (degrees)
+  let targetAngle    = -90;    // Target needle angle
+  let velocity       = 0;      // Spring physics velocity
+  let scrollProgress = 0;      // 0 → 1
+  let isSpikeActive  = false;  // Pull-quote hover spike state
+  let animFrameId    = null;
+
+  // Spring constants (critically damped-ish with slight overshoot)
+  const SPRING_STIFFNESS = 0.06;
+  const SPRING_DAMPING   = 0.78;
+
+  // ── Generate SVG Tick Marks ──
+  function generateTicks() {
+    const ticksGroup = document.getElementById('gauge-ticks');
+    if (!ticksGroup) return;
+    const cx = 100, cy = 92, outerR = 85, majorLen = 14, minorLen = 7;
+
+    for (let i = 0; i <= 50; i++) {
+      const fraction = i / 50;
+      const angleDeg = -90 + fraction * 180;
+      const angleRad = (angleDeg * Math.PI) / 180;
+
+      const isMajor = i % 5 === 0;
+      const len = isMajor ? majorLen : minorLen;
+      const r1 = outerR;
+      const r2 = outerR - len;
+
+      const x1 = cx + r1 * Math.sin(angleRad);
+      const y1 = cy - r1 * Math.cos(angleRad);
+      const x2 = cx + r2 * Math.sin(angleRad);
+      const y2 = cy - r2 * Math.cos(angleRad);
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1.toFixed(2));
+      line.setAttribute('y1', y1.toFixed(2));
+      line.setAttribute('x2', x2.toFixed(2));
+      line.setAttribute('y2', y2.toFixed(2));
+      line.setAttribute('stroke', '#94D2BD');
+      line.setAttribute('stroke-width', isMajor ? '1.5' : '0.5');
+      line.setAttribute('opacity', isMajor ? '0.45' : '0.2');
+      ticksGroup.appendChild(line);
+    }
+  }
+
+  // ── Scroll Progress Calculation ──
+  function getScrollProgress() {
+    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    return docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0;
+  }
+
+  // ── Typographic Compression ──
+  function updateTypography(progress) {
+    if (prefersReducedMotion) return;
+
+    const tracking    = (-0.045 * progress).toFixed(4);
+    const weight      = Math.round(380 + 170 * progress);
+    const lineHeight  = (1.8 - 0.25 * progress).toFixed(3);
+    const glowOpacity = Math.pow(progress, 2.5).toFixed(4);
+
+    const root = document.documentElement.style;
+    root.setProperty('--tracking', tracking + 'em');
+    root.setProperty('--weight', weight);
+    root.setProperty('--line-height', lineHeight);
+    root.setProperty('--glow-opacity', glowOpacity);
+  }
+
+  // ── Update Gauge Display ──
+  function updateGaugeDisplay(angle) {
+    // Rotate needle
+    needle.style.transform = 'rotate(' + angle + 'deg)';
+
+    // Map angle to PSI value (0–100)
+    const psi = Math.round(((angle + 90) / 180) * 100);
+    readingEl.textContent = Math.max(0, Math.min(100, psi));
+  }
+
+  // ── Animation Loop (Spring Physics) ──
+  function animate() {
+    if (!isSpikeActive) {
+      // Map scroll progress to target angle
+      targetAngle = -90 + scrollProgress * 180;
+    }
+
+    // Spring physics simulation
+    const displacement = targetAngle - currentAngle;
+    velocity += displacement * SPRING_STIFFNESS;
+    velocity *= SPRING_DAMPING;
+    currentAngle += velocity;
+
+    // Clamp within bounds
+    currentAngle = Math.max(-92, Math.min(92, currentAngle));
+
+    // Stop micro-jitter
+    if (Math.abs(velocity) < 0.005 && Math.abs(displacement) < 0.05) {
+      currentAngle = targetAngle;
+      velocity = 0;
+    }
+
+    updateGaugeDisplay(currentAngle);
+    updateTypography(scrollProgress);
+
+    animFrameId = requestAnimationFrame(animate);
+  }
+
+  // ── Scroll Handler ──
+  function onScroll() {
+    scrollProgress = getScrollProgress();
+
+    // Fallback progress bar for reduced motion
+    if (prefersReducedMotion && fallbackBar) {
+      fallbackBar.style.width = (scrollProgress * 100) + '%';
+      fallbackBar.setAttribute('aria-valuenow', Math.round(scrollProgress * 100));
+    }
+  }
+
+  // ── Pull-Quote Spike Interaction ──
+  function initPullQuotes() {
+    blockquotes.forEach(function (bq) {
+      bq.addEventListener('mouseenter', function () {
+        isSpikeActive = true;
+        // Instant snap to red zone (≈85 PSI)
+        targetAngle = 72;
+        velocity = 12; // Add momentum for dramatic effect
+      });
+
+      bq.addEventListener('mouseleave', function () {
+        isSpikeActive = false;
+        // targetAngle will be recalculated from scroll in animation loop
+      });
+    });
+  }
+
+  // ── Ambient Noise Canvas ──
+  let noiseImageData = null;
+  let lastNoiseTime = 0;
+
+  function resizeCanvas() {
+    // Lower resolution for performance
+    canvas.width  = Math.floor(window.innerWidth / 3);
+    canvas.height = Math.floor(window.innerHeight / 3);
+    noiseImageData = ctx.createImageData(canvas.width, canvas.height);
+  }
+
+  function renderNoise(timestamp) {
+    if (prefersReducedMotion) return;
+
+    // Throttle to ~20fps for performance
+    if (timestamp - lastNoiseTime < 50) {
+      requestAnimationFrame(renderNoise);
+      return;
+    }
+    lastNoiseTime = timestamp;
+
+    // Correlate noise opacity with pressure
+    const pressureFraction = (currentAngle + 90) / 180;
+    const baseOpacity = pressureFraction * 0.12;
+
+    if (baseOpacity < 0.005) {
+      canvas.style.opacity = '0';
+      requestAnimationFrame(renderNoise);
+      return;
+    }
+
+    canvas.style.opacity = String(baseOpacity);
+
+    const data = noiseImageData.data;
+    const w = canvas.width;
+    const h = canvas.height;
+    const len = w * h;
+
+    for (let i = 0; i < len; i++) {
+      const idx = i << 2;
+      // Vignette: stronger noise at edges, invisible at center
+      const px = i % w;
+      const py = (i / w) | 0;
+      const nx = (px / w - 0.5) * 2;  // -1 to 1
+      const ny = (py / h - 0.5) * 2;
+      const distFromCenter = Math.sqrt(nx * nx + ny * ny);
+      const vignette = Math.max(0, distFromCenter - 0.35) * 1.8;
+
+      if (vignette > 0 && Math.random() < vignette * 0.6) {
+        const val = Math.random() * 180 + 40;
+        data[idx]     = val * 0.58;  // R (tinted teal)
+        data[idx + 1] = val * 0.82;  // G
+        data[idx + 2] = val;         // B
+        data[idx + 3] = Math.floor(vignette * 140);
+      } else {
+        data[idx] = data[idx + 1] = data[idx + 2] = data[idx + 3] = 0;
+      }
+    }
+
+    ctx.putImageData(noiseImageData, 0, 0);
+    requestAnimationFrame(renderNoise);
+  }
+
+  // ── Initialization ──
+  function init() {
+    generateTicks();
+
+    if (prefersReducedMotion) {
+      // Minimal mode: just track scroll for fallback bar
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+      return;
+    }
+
+    // Start animation loop
+    animFrameId = requestAnimationFrame(animate);
+
+    // Scroll tracking
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    // Pull-quote interactions
+    initPullQuotes();
+
+    // Ambient noise
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Disable noise on mobile (< 768px)
+    if (window.innerWidth >= 768) {
+      requestAnimationFrame(renderNoise);
+    }
+
+    // Initial state
+    onScroll();
+  }
+
+  // Boot
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

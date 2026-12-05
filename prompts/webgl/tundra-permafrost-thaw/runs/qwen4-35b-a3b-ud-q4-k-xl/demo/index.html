@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermokarst Collapse — Boreal Tundra Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=Darker+Grotesque:wght@700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#2B2D42}
+canvas{display:block}
+#title{position:fixed;top:24px;left:28px;font-family:'Darker Grotesque',sans-serif;font-weight:900;font-size:clamp(14px,2.2vw,26px);color:#8D99AE;letter-spacing:.18em;text-transform:uppercase;z-index:10;pointer-events:none;line-height:1.15}
+#title span{display:block;font-size:.42em;font-family:'JetBrains Mono',monospace;font-weight:400;letter-spacing:.1em;color:#5a6380;margin-top:3px}
+#hud{position:fixed;bottom:28px;left:28px;z-index:10;min-width:260px}
+#readout{font-family:'JetBrains Mono',monospace;font-size:clamp(11px,1.3vw,14px);color:#8D99AE;margin-bottom:14px;line-height:1.8;letter-spacing:.04em}
+#readout .val{color:#cdd5e0;font-weight:500}
+#readout .warn{color:#EF233C}
+#slider-wrap{position:relative;width:clamp(200px,30vw,320px)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:#8D99AE;border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;background:#EF233C;border-radius:50%;border:none;margin-top:-6px;box-shadow:0 0 8px rgba(239,35,60,.5)}
+input[type=range]::-moz-range-track{height:2px;background:#8D99AE;border-radius:1px;border:none}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;background:#EF233C;border-radius:50%;border:none;box-shadow:0 0 8px rgba(239,35,60,.5)}
+#temp-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:#5a6380;margin-top:6px;display:flex;justify-content:space-between;letter-spacing:.05em}
+@media(max-width:600px){#hud{left:16px;bottom:16px}#title{top:16px;left:16px}}
+@media(prefers-reduced-motion:reduce){#particles-canvas{display:none}}
+</style>
+</head>
+<body>
+<div id="title">THERMOKARST COLLAPSE<span>Boreal Permafrost Degradation Simulator</span></div>
+<div id="hud">
+  <div id="readout">TEMP: <span class="val" id="rTemp">-10.0°C</span><br>STABILITY: <span class="val" id="rStab">100%</span><br>SUBSIDENCE: <span class="val" id="rSub">0.0m</span></div>
+  <div id="slider-wrap">
+    <input type="range" id="tempSlider" min="-10" max="10" step="0.1" value="-10">
+    <div id="temp-label"><span>-10°C</span><span>0°C</span><span>+10°C</span></div>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.158.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.158.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+/* ─── Renderer ─── */
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+
+/* ─── Scene / Camera ─── */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#2B2D42');
+scene.fog = new THREE.FogExp2('#2B2D42', 0.018);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.set(0, 3, 18);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minPolarAngle = 0.1;
+controls.maxPolarAngle = 1.2;
+controls.minDistance = 6;
+controls.maxDistance = 45;
+controls.target.set(0, -0.5, 0);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.3;
+
+/* ─── Lighting ─── */
+const hemiLight = new THREE.HemisphereLight('#8D99AE', '#2B2D42', 0.6);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight('#E0F7FA', 0.9);
+dirLight.position.set(15, 20, 10);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.camera.left = -20;
+dirLight.shadow.camera.right = 20;
+dirLight.shadow.camera.top = 20;
+dirLight.shadow.camera.bottom = -20;
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 60;
+dirLight.shadow.bias = -0.001;
+scene.add(dirLight);
+
+const ambLight = new THREE.AmbientLight('#3d4160', 0.25);
+scene.add(ambLight);
+
+/* ─── Uniforms ─── */
+const uniforms = {
+  uTemperature: {value: 0.0},
+  uTime: {value: 0.0},
+  uResolution: {value: new THREE.Vector2(window.innerWidth, window.innerHeight)},
+};
+
+/* ─── Terrain Shader Material ─── */
+const terrainVert = /* glsl */`
+uniform float uTemperature;
+uniform float uTime;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying float vCollapseMask;
+varying float vDisplacement;
+
+// Hash-based noise functions for GPU
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+10.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);
+  const vec4 D=vec4(.5,.5,2.,1.);
+  vec3 i=floor(v+dot(v,C.yyy));
+  vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);
+  vec3 l=1.-g;
+  vec3 i1=min(g.xyz,l.zxy);
+  vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;
+  vec3 x2=x0-i2+C.yyy;
+  vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(
+    i.z+vec4(0.,i1.z,i2.z,1.))
+    +i.y+vec4(0.,i1.y,i2.y,1.))
+    +i.x+vec4(0.,i1.x,i2.x,1.));
+  float n_=.142857142857;
+  vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);
+  vec4 y_=floor(j-7.*x_);
+  vec4 x=x_*ns.x+ns.yyyy;
+  vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);
+  vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.+1.;
+  vec4 s1=floor(b1)*2.+1.;
+  vec4 sh=-step(h,vec4(0.));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;
+  vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);
+  vec3 p1=vec3(a0.zw,h.y);
+  vec3 p2=vec3(a1.xy,h.z);
+  vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(.5-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);
+  m=m*m;
+  return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+
+float fbm(vec3 p){
+  float val=0.,amp=.5,freq=1.;
+  for(int i=0;i<6;i++){
+    val+=amp*snoise(p*freq);
+    freq*=2.1;amp*=.48;
+  }
+  return val;
+}
+
+void main(){
+  vUv=uv;
+  vec3 pos=position;
+
+  // Base terrain displacement (frozen state)
+  vec3 noiseCoord=vec3(pos.x*.12, pos.y*.12, 0.);
+  float baseDisp=fbm(noiseCoord)*2.2;
+  float detailDisp=snoise(vec3(pos.x*.5, pos.y*.5, 0.))*0.35;
+  float microDisp=snoise(vec3(pos.x*1.8, pos.y*1.8, uTime*0.02))*0.08;
+  float frozenHeight=baseDisp+detailDisp+microDisp;
+
+  // Ice lens mask: where subsurface ice exists
+  float lensNoise=snoise(vec3(pos.x*.25, pos.y*.25, 42.));
+  float lensMask=smoothstep(-.1,.55,lensNoise);
+  // Secondary smaller lenses
+  float lens2=snoise(vec3(pos.x*.6, pos.y*.6, 17.));
+  lensMask=max(lensMask, smoothstep(.2,.7,lens2)*.7);
+
+  // Thaw collapse amount driven by temperature
+  float thawStart=smoothstep(0.0, 0.15, uTemperature);
+  float thawFull=smoothstep(0.15, 0.7, uTemperature);
+  float collapseAmount=thawStart*lensMask*(0.6+thawFull*1.8);
+
+  // Sharp edges on collapse via ridged noise
+  float edgeNoise=1.-abs(snoise(vec3(pos.x*.8, pos.y*.8, 7.)));
+  edgeNoise=edgeNoise*edgeNoise;
+  collapseAmount*=mix(1.0, 0.6+0.4*edgeNoise, thawFull);
+
+  float finalHeight=frozenHeight-collapseAmount;
+  pos.z=finalHeight;
+
+  vCollapseMask=lensMask*thawStart;
+  vDisplacement=finalHeight;
+
+  // Compute normal via finite differences
+  float eps=0.15;
+  vec3 px=position; px.x+=eps;
+  vec3 py=position; py.y+=eps;
+
+  float hPx=fbm(vec3(px.x*.12,px.y*.12,0.))*2.2
+            +snoise(vec3(px.x*.5,px.y*.5,0.))*.35;
+  float hPy=fbm(vec3(py.x*.12,py.y*.12,0.))*2.2
+            +snoise(vec3(py.x*.5,py.y*.5,0.))*.35;
+
+  float lmPx=smoothstep(-.1,.55,snoise(vec3(px.x*.25,px.y*.25,42.)));
+  float lmPy=smoothstep(-.1,.55,snoise(vec3(py.x*.25,py.y*.25,42.)));
+  float cPx=thawStart*lmPx*(0.6+thawFull*1.8);
+  float cPy=thawStart*lmPy*(0.6+thawFull*1.8);
+  hPx-=cPx; hPy-=cPy;
+
+  vec3 tangentX=normalize(vec3(eps,0.,hPx-finalHeight));
+  vec3 tangentY=normalize(vec3(0.,eps,hPy-finalHeight));
+  vec3 computedNormal=cross(tangentX,tangentY);
+  computedNormal=normalize(computedNormal);
+
+  vNormal=normalize(normalMatrix*computedNormal);
+  vWorldPos=(modelMatrix*vec4(pos,1.)).xyz;
+
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+}`;
+
+const terrainFrag = /* glsl */`
+uniform float uTemperature;
+uniform float uTime;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying float vCollapseMask;
+varying float vDisplacement;
+
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+10.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);const vec4 D=vec4(.5,.5,2.,1.);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.-g;
+  vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));
+  float n_=.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.+1.;vec4 s1=floor(b1)*2.+1.;
+  vec4 sh=-step(h,vec4(0.));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(.5-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m=m*m;
+  return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+
+void main(){
+  vec3 iceColor=vec3(0.553,0.6,0.682);    // #8D99AE
+  vec3 mudColor=vec3(0.102,0.106,0.149);   // #1A1B26
+  vec3 wetMud=vec3(0.169,0.176,0.259);     // #2B2D42
+
+  // Frost pattern on ice
+  float frost=snoise(vec3(vWorldPos.xz*3.,uTime*.05))*.5+.5;
+  frost=frost*.15;
+  vec3 surfaceIce=mix(iceColor, vec3(.7,.74,.8), frost);
+
+  // Shimmer near melting point
+  float shimmerPhase=smoothstep(-.2,0.,uTemperature)*smoothstep(.15,-.05,uTemperature);
+  float shimmer=sin(vWorldPos.x*8.+uTime*3.)*sin(vWorldPos.z*6.+uTime*2.5)*.5+.5;
+  surfaceIce+=shimmer*shimmerPhase*.12;
+
+  // Mud color with variation
+  float mudVar=snoise(vec3(vWorldPos.xz*2.,5.))*.5+.5;
+  vec3 surfaceMud=mix(mudColor, wetMud, mudVar*.3);
+  // Wet puddle sheen in deepest areas
+  float depth=smoothstep(-1.5,-.3,vDisplacement);
+  surfaceMud=mix(surfaceMud, surfaceMud*1.3, depth*vCollapseMask*.5);
+
+  // Blend factor: how thawed this pixel is
+  float thawFactor=smoothstep(0.0,.6,uTemperature)*vCollapseMask;
+  thawFactor=clamp(thawFactor,0.,1.);
+
+  vec3 albedo=mix(surfaceIce, surfaceMud, thawFactor);
+
+  // Specular/roughness model
+  float roughness=mix(0.15, 0.92, thawFactor);
+  float specPower=mix(64., 4., thawFactor);
+  float specStrength=mix(0.8, 0.05, thawFactor);
+
+  // Fresnel
+  vec3 viewDir=normalize(cameraPosition-vWorldPos);
+  float fresnel=pow(1.-max(dot(viewDir,vNormal),0.),3.);
+  fresnel=mix(fresnel, fresnel*.3, thawFactor);
+
+  // Lighting
+  vec3 lightDir=normalize(vec3(15.,20.,10.));
+  vec3 lightCol=vec3(0.878,0.969,0.98); // #E0F7FA
+  float NdotL=max(dot(vNormal,lightDir),0.);
+  float diffuse=NdotL*0.7+0.3; // ambient term
+
+  // Specular (Blinn-Phong)
+  vec3 halfDir=normalize(lightDir+viewDir);
+  float spec=pow(max(dot(vNormal,halfDir),0.),specPower)*specStrength;
+
+  vec3 finalColor=albedo*diffuse*lightCol+spec*lightCol+fresnel*vec3(.3,.33,.4)*mix(1.,.2,thawFactor);
+
+  // Subtle blue tint in shadows of collapsed areas
+  finalColor+=vec3(.02,.03,.06)*(1.-NdotL)*thawFactor;
+
+  gl_FragColor=vec4(finalColor,1.);
+}`;
+
+/* ─── Terrain Mesh ─── */
+const terrainGeo = new THREE.PlaneGeometry(30, 30, 256, 256);
+const terrainMat = new THREE.ShaderMaterial({
+  uniforms,
+  vertexShader: terrainVert,
+  fragmentShader: terrainFrag,
+  side: THREE.DoubleSide,
+});
+
+const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+terrain.rotation.x = -Math.PI / 2;
+terrain.receiveShadow = true;
+terrain.castShadow = true;
+scene.add(terrain);
+
+/* ─── Snow Particles ─── */
+const PARTICLE_COUNT = 5000;
+const particleGeo = new THREE.BufferGeometry();
+const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+const pVelocities = new Float32Array(PARTICLE_COUNT * 3);
+const pLifetimes = new Float32Array(PARTICLE_COUNT);
+const pSizes = new Float32Array(PARTICLE_COUNT);
+
+function initParticle(i) {
+  pPositions[i*3]   = (Math.random()-.5)*40;
+  pPositions[i*3+1] = Math.random()*8+2;
+  pPositions[i*3+2] = (Math.random()-.5)*40;
+  pVelocities[i*3]   = (Math.random()-.3)*.8;
+  pVelocities[i*3+1] = -(Math.random()*.3+.1);
+  pVelocities[i*3+2] = (Math.random()-.5)*.3;
+  pLifetimes[i] = Math.random();
+  pSizes[i] = Math.random()*3+1;
+}
+for(let i=0;i<PARTICLE_COUNT;i++) initParticle(i);
+
+particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions,3));
+particleGeo.setAttribute('aSize', new THREE.BufferAttribute(pSizes,1));
+particleGeo.setAttribute('aLife', new THREE.BufferAttribute(pLifetimes,1));
+
+const particleVert = /* glsl */`
+attribute float aSize;
+attribute float aLife;
+uniform float uTime;
+uniform float uTemperature;
+varying float vAlpha;
+varying float vThawFade;
+
+void main(){
+  vec3 pos=position;
+  vec4 mvPos=modelViewMatrix*vec4(pos,1.);
+  gl_PointSize=aSize*(200./-mvPos.z);
+  gl_Position=projectionMatrix*mvPos;
+
+  // Fade particles over thawed areas (lower elevation = more thawed)
+  float groundLevel=smoothstep(0.,2.,pos.y);
+  vAlpha=smoothstep(0.,.5,pos.y)*.6;
+  vThawFade=smoothstep(-1.,1.,pos.y+uTemperature*2.);
+}`;
+
+const particleFrag = /* glsl */`
+varying float vAlpha;
+varying float vThawFade;
+uniform float uTemperature;
+
+void main(){
+  float d=length(gl_PointCoord-.5)*2.;
+  if(d>1.) discard;
+  float alpha=vAlpha*(1.-d*d)*vThawFade;
+  // Reduce particles over thawed terrain
+  alpha*=smoothstep(0.,.5,1.-uTemperature*.7);
+  gl_FragColor=vec4(vec3(1.),alpha);
+}`;
+
+const particleMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: uniforms.uTime,
+    uTemperature: uniforms.uTemperature,
+  },
+  vertexShader: particleVert,
+  fragmentShader: particleFrag,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+/* ─── UI Logic ─── */
+const slider = document.getElementById('tempSlider');
+const rTemp = document.getElementById('rTemp');
+const rStab = document.getElementById('rStab');
+const rSub = document.getElementById('rSub');
+
+let targetTemp = 0;
+let currentTemp = 0;
+
+slider.addEventListener('input', e => {
+  const tempC = parseFloat(e.target.value);
+  targetTemp = (tempC + 10) / 20; // normalize to 0..1
+  controls.autoRotate = false;
+});
+
+function updateReadouts(tempNorm) {
+  const tempC = -10 + tempNorm * 20;
+  rTemp.textContent = tempC.toFixed(1) + '°C';
+
+  let stability = 100;
+  if (tempNorm > 0.5) stability = Math.max(0, 100 - (tempNorm - 0.5) * 200);
+  else if (tempNorm > 0.3) stability = Math.max(0, 100 - (tempNorm - 0.3) * 150);
+  else stability = 100;
+
+  rStab.textContent = Math.round(stability) + '%';
+  if (stability < 40) rStab.classList.add('warn');
+  else rStab.classList.remove('warn');
+
+  const subsidence = tempNorm > 0.1 ? ((tempNorm - 0.1) * 3.2).toFixed(1) : '0.0';
+  rSub.textContent = subsidence + 'm';
+}
+
+/* ─── Animation Loop ─── */
+const clock = new THREE.Clock();
+let entrancePhase = true;
+let entranceTimer = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  uniforms.uTime.value = elapsed;
+
+  // Smooth temperature interpolation
+  currentTemp += (targetTemp - currentTemp) * Math.min(dt * 3, 1);
+  uniforms.uTemperature.value = currentTemp;
+  updateReadouts(currentTemp);
+
+  // Entrance camera animation
+  if (entrancePhase) {
+    entranceTimer += dt;
+    const t = Math.min(entranceTimer / 4, 1);
+    const ease = t * t * (3 - 2 * t);
+    camera.position.y = 1.5 + ease * 2.5;
+    camera.position.z = 10 + ease * 8;
+    if (t >= 1) entrancePhase = false;
+  }
+
+  // Update particles
+  const posArr = particleGeo.attributes.position.array;
+  const lifeArr = particleGeo.attributes.aLife.array;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    posArr[i*3]   += pVelocities[i*3] * dt * 2;
+    posArr[i*3+1] += pVelocities[i*3+1] * dt * 2;
+    posArr[i*3+2] += pVelocities[i*3+2] * dt * 2;
+
+    lifeArr[i] -= dt * 0.15;
+
+    // Reset particles that go below ground or expire
+    if (posArr[i*3+1] < -0.5 || lifeArr[i] <= 0 ||
+        Math.abs(posArr[i*3]) > 22 || Math.abs(posArr[i*3+2]) > 22) {
+      initParticle(i);
+    }
+  }
+  particleGeo.attributes.position.needsUpdate = true;
+  particleGeo.attributes.aLife.needsUpdate = true;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ─── Resize ─── */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+});
+
+/* ─── Start ─── */
+animate();
+</script>
+</body>
+</html>

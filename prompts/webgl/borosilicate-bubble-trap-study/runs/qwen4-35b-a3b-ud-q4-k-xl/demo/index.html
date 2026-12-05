@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>The Lab Trap — Borosilicate Bubble Trap Study</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:'IBM Plex Mono',monospace}
+#canvas-container{position:fixed;top:0;left:0;width:100%;height:100%}
+canvas{display:block}
+
+.hero-title{
+  position:fixed;top:32px;left:40px;z-index:10;
+  font-family:'Syne',sans-serif;font-weight:700;font-size:clamp(18px,2.5vw,28px);
+  color:#e6e1d6;letter-spacing:-0.02em;line-height:1.1;
+  pointer-events:none;opacity:0;
+  animation:fadeInTitle 1.5s ease 0.5s forwards;
+}
+.hero-title span{display:block;font-family:'IBM Plex Mono',monospace;font-weight:400;font-size:clamp(9px,1vw,11px);color:#88c0d0;letter-spacing:0.15em;text-transform:uppercase;margin-top:6px;}
+
+.controls{
+  position:fixed;bottom:36px;left:40px;z-index:10;
+  display:flex;align-items:center;gap:16px;
+  opacity:0;animation:fadeInUI 1s ease 1s forwards;
+}
+.controls label{
+  font-size:11px;color:#e6e1d6;letter-spacing:0.12em;text-transform:uppercase;
+  white-space:nowrap;user-select:none;
+}
+.slider-wrap{position:relative;display:flex;align-items:center;gap:12px;}
+.value-display{
+  font-size:13px;font-weight:500;color:#88c0d0;min-width:42px;text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+
+input[type=range]{
+  -webkit-appearance:none;appearance:none;
+  width:180px;height:2px;background:rgba(230,225,214,0.2);
+  outline:none;border-radius:1px;cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:12px;height:12px;border-radius:50%;
+  background:#e6e1d6;border:none;cursor:pointer;
+  transition:transform 0.15s ease;
+}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.3)}
+input[type=range]::-moz-range-thumb{
+  width:12px;height:12px;border-radius:50%;
+  background:#e6e1d6;border:none;cursor:pointer;
+}
+input[type=range]:focus-visible{outline:1px solid #88c0d0;outline-offset:4px;border-radius:2px;}
+
+@keyframes fadeInTitle{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeInUI{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+@media(max-width:768px){
+  .hero-title{top:20px;left:20px;font-size:18px}
+  .controls{bottom:24px;left:50%;transform:translateX(-50%);flex-direction:column;gap:10px;align-items:center}
+  input[type=range]{width:220px}
+  .controls label{font-size:12px}
+  .value-display{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-title,.controls{animation:none;opacity:1}
+}
+</style>
+</head>
+<body>
+
+<div class="hero-title" aria-hidden="true">
+  The Lab Trap
+  <span>Borosilicate Bubble Trap Study</span>
+</div>
+
+<div class="controls" role="group" aria-label="Liquid level control">
+  <label for="liquid-slider">Liquid Level</label>
+  <div class="slider-wrap">
+    <input type="range" id="liquid-slider" min="0" max="100" value="0" step="1"
+           aria-label="Liquid level percentage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"/>
+    <span class="value-display" id="level-value" aria-live="polite">000%</span>
+  </div>
+</div>
+
+<div id="canvas-container"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─── Scene Setup ──────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0f1419');
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 2, 5);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+// ─── Controls ─────────────────────────────────────────────
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.minPolarAngle = Math.PI / 4;
+controls.maxPolarAngle = Math.PI / 2.5;
+controls.target.set(0, 0.5, 0);
+controls.update();
+
+let userInteracting = false;
+controls.addEventListener('start', () => { userInteracting = true; });
+controls.addEventListener('end', () => { setTimeout(() => { userInteracting = false; }, 2000); });
+
+// ─── Lighting ─────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight('#0f1419', 0.8);
+scene.add(ambientLight);
+
+const keyLight = new THREE.DirectionalLight('#e6e1d6', 3.5);
+keyLight.position.set(-5, 4, 3);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 0.1;
+keyLight.shadow.camera.far = 20;
+keyLight.shadow.camera.left = -4;
+keyLight.shadow.camera.right = 4;
+keyLight.shadow.camera.top = 4;
+keyLight.shadow.camera.bottom = -4;
+keyLight.shadow.bias = -0.001;
+keyLight.shadow.normalBias = 0.02;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight('#88c0d0', 0.3);
+fillLight.position.set(3, 2, -2);
+scene.add(fillLight);
+
+// Environment map for reflections (procedural)
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+const envGradient = new THREE.Mesh(
+  new THREE.SphereGeometry(10, 32, 32),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {},
+    vertexShader: `varying vec3 vWorldPos;void main(){vWorldPos=(modelMatrix*vec4(position,1.0)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader: `varying vec3 vWorldPos;void main(){float h=vWorldPos.y*0.1+0.5;vec3 top=vec3(0.06,0.08,0.12);vec3 bot=vec3(0.02,0.03,0.05);vec3 col=mix(bot,top,h);col+=vec3(0.05,0.04,0.03)*pow(max(dot(normalize(vWorldPos),normalize(vec3(-1.0,1.0,0.5))),0.0),8.0);gl_FragColor=vec4(col,1.0);}`
+  })
+));
+envScene.add(envGradient);
+const envRT = pmremGenerator.fromScene(envScene, 0.04);
+scene.environment = envRT.texture;
+envGradient.geometry.dispose();
+envGradient.material.dispose();
+pmremGenerator.dispose();
+
+// ─── Glass Bubble Trap Geometry ───────────────────────────
+function createBubbleTrapProfile() {
+  const points = [];
+  // Base stem
+  points.push(new THREE.Vector2(0.08, -0.8));
+  points.push(new THREE.Vector2(0.08, -0.3));
+  // Flare out to chamber
+  points.push(new THREE.Vector2(0.12, -0.2));
+  points.push(new THREE.Vector2(0.35, 0.0));
+  points.push(new THREE.Vector2(0.5, 0.15));
+  // Chamber body
+  points.push(new THREE.Vector2(0.55, 0.35));
+  points.push(new THREE.Vector2(0.55, 0.8));
+  points.push(new THREE.Vector2(0.52, 1.0));
+  // Narrow neck with constriction (bubble trap feature)
+  points.push(new THREE.Vector2(0.4, 1.15));
+  points.push(new THREE.Vector2(0.2, 1.25));
+  points.push(new THREE.Vector2(0.15, 1.3));
+  // Upper constriction
+  points.push(new THREE.Vector2(0.18, 1.4));
+  points.push(new THREE.Vector2(0.25, 1.5));
+  // Top flare
+  points.push(new THREE.Vector2(0.22, 1.7));
+  points.push(new THREE.Vector2(0.18, 1.85));
+  points.push(new THREE.Vector2(0.2, 1.95));
+  points.push(new THREE.Vector2(0.22, 2.0));
+
+  return points;
+}
+
+function createLatheFromProfile(profile, segments = 64) {
+  return new THREE.LatheGeometry(profile, segments);
+}
+
+// Outer glass shell
+const outerProfile = createBubbleTrapProfile();
+const outerGeom = createLatheFromProfile(outerProfile, 64);
+outerGeom.computeVertexNormals();
+
+// Inner profile (slightly smaller for wall thickness)
+const innerProfile = [];
+for (let i = 0; i < outerProfile.length; i++) {
+  const p = outerProfile[i];
+  const isTopOrBottom = (i === 0 || i === outerProfile.length - 1);
+  if (!isTopOrBottom) {
+    innerProfile.push(new THREE.Vector2(p.x - 0.04, p.y));
+  } else {
+    innerProfile.push(new THREE.Vector2(p.x - 0.02, p.y + (i === 0 ? 0.02 : -0.02)));
+  }
+}
+const innerGeom = createLatheFromProfile(innerProfile, 64);
+innerGeom.computeVertexNormals();
+
+// Create the glass material
+const glassMaterial = new THREE.MeshPhysicalMaterial({
+  color: '#ffffff',
+  metalness: 0.0,
+  roughness: 0.05,
+  transmission: 1.0,
+  thickness: 0.5,
+  ior: 1.47,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.02,
+  envMapIntensity: 1.5,
+  transparent: true,
+  opacity: 0.95,
+  side: THREE.DoubleSide,
+  attenuationColor: new THREE.Color('#d4eef7'),
+  attenuationDistance: 2.0,
+});
+
+// Create double-walled glass
+const outerMesh = new THREE.Mesh(outerGeom, glassMaterial.clone());
+outerMesh.castShadow = true;
+outerMesh.receiveShadow = true;
+
+const innerGlassMat = glassMaterial.clone();
+innerGlassMat.side = THREE.BackSide;
+const innerMesh = new THREE.Mesh(innerGeom, innerGlassMat);
+
+const glassGroup = new THREE.Group();
+glassGroup.add(outerMesh);
+glassGroup.add(innerMesh);
+glassGroup.position.y = 0.5;
+scene.add(glassGroup);
+
+// ─── Liquid Mesh ──────────────────────────────────────────
+const liquidProfile = [];
+// Build liquid shape that fits inside the glass
+for (let i = 0; i < outerProfile.length; i++) {
+  const p = outerProfile[i];
+  if (p.y >= -0.2 && p.y <= 1.5) {
+    liquidProfile.push(new THREE.Vector2(p.x - 0.06, p.y));
+  }
+}
+if (liquidProfile.length > 2) {
+  // Close the top and bottom
+  const first = liquidProfile[0].clone();
+  const last = liquidProfile[liquidProfile.length - 1].clone();
+  liquidProfile.unshift(new THREE.Vector2(0, first.y));
+  liquidProfile.push(new THREE.Vector2(0, last.y));
+}
+
+const liquidGeom = createLatheFromProfile(liquidProfile, 64);
+liquidGeom.computeVertexNormals();
+
+const liquidMaterial = new THREE.MeshPhysicalMaterial({
+  color: '#88c0d0',
+  metalness: 0.0,
+  roughness: 0.0,
+  transmission: 0.95,
+  thickness: 1.0,
+  ior: 1.33,
+  clearcoat: 0.3,
+  envMapIntensity: 0.8,
+  transparent: true,
+  opacity: 0.85,
+  side: THREE.DoubleSide,
+  attenuationColor: new THREE.Color('#4a9bb5'),
+  attenuationDistance: 1.5,
+});
+
+const liquidMesh = new THREE.Mesh(liquidGeom, liquidMaterial);
+liquidMesh.scale.y = 0.001; // Start empty
+liquidMesh.position.y = -0.2;
+liquidMesh.visible = false;
+glassGroup.add(liquidMesh);
+
+// ─── Floor Plane ──────────────────────────────────────────
+const floorGeom = new THREE.PlaneGeometry(12, 12);
+const floorMat = new THREE.MeshStandardMaterial({
+  color: '#0a0e12',
+  roughness: 0.7,
+  metalness: 0.1,
+});
+const floor = new THREE.Mesh(floorGeom, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.35;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Caustics plane (animated shader)
+const causticsMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uIntensity: { value: 0.0 },
+    uColor: { value: new THREE.Color('#88c0d0') },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform float uIntensity;
+    uniform vec3 uColor;
+    varying vec2 vUv;
+
+    // Simplex-like noise
+    vec3 mod289(vec3 x) { return x - floor(x * (1.0/289.0)) * 289.0; }
+    vec2 mod289(vec2 x) { return x - floor(x * (1.0/289.0)) * 289.0; }
+    vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+
+    float snoise(vec2 v) {
+      const vec4 C = vec4(0.211324865405187, 0.366025403784439,
+                         -0.577350269189626, 0.024390243902439);
+      vec2 i = floor(v + dot(v, C.yy));
+      vec2 x0 = v - i + dot(i, C.xx);
+      vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+      vec4 x12 = x0.xyxy + C.xxzz;
+      x12.xy -= i1;
+      i = mod289(i);
+      vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+      vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+      m = m*m; m = m*m;
+      vec3 x = 2.0 * fract(p * C.www) - 1.0;
+      vec3 h = abs(x) - 0.5;
+      vec3 ox = floor(x + 0.5);
+      vec3 a0 = x - ox;
+      m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
+      vec3 g;
+      g.x = a0.x * x0.x + h.x * x0.y;
+      g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+      return 130.0 * dot(m, g);
+    }
+
+    void main() {
+      vec2 center = vUv - 0.5;
+      float dist = length(center);
+
+      // Caustic pattern
+      float n1 = snoise(center * 8.0 + uTime * 0.3);
+      float n2 = snoise(center * 12.0 - uTime * 0.2 + 5.0);
+      float n3 = snoise(center * 6.0 + uTime * 0.15 + 10.0);
+
+      float caustic = pow(abs(n1 * 0.5 + n2 * 0.3 + n3 * 0.2), 2.0);
+      caustic *= smoothstep(0.5, 0.05, dist); // Fade at edges
+      caustic *= uIntensity;
+
+      // Focused light spot under the glass
+      float spot = exp(-dist * dist * 20.0) * 0.3 * uIntensity;
+
+      float finalAlpha = (caustic * 0.6 + spot) * 0.7;
+      gl_FragColor = vec4(uColor, finalAlpha);
+    }
+  `
+});
+
+const causticsPlane = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), causticsMat);
+causticsPlane.rotation.x = -Math.PI / 2;
+causticsPlane.position.y = -0.34;
+scene.add(causticsPlane);
+
+// ─── Slider Logic ─────────────────────────────────────────
+const slider = document.getElementById('liquid-slider');
+const valueDisplay = document.getElementById('level-value');
+let targetLiquidLevel = 0;
+let currentLiquidLevel = 0;
+let wobblePhase = 0;
+let wobbleAmplitude = 0;
+
+slider.addEventListener('input', (e) => {
+  const val = parseInt(e.target.value);
+  targetLiquidLevel = val / 100;
+  valueDisplay.textContent = String(val).padStart(3, '0') + '%';
+  slider.setAttribute('aria-valuenow', val);
+  wobbleAmplitude = 0.02;
+  wobblePhase = 0;
+});
+
+// ─── Entrance Animation ───────────────────────────────────
+const startTime = performance.now();
+const lightStartX = -5;
+const lightEndX = 4;
+const entranceDuration = 3000;
+
+function easeInOutQuad(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+// ─── Render Loop ──────────────────────────────────────────
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const elapsed = performance.now() - startTime;
+  const time = clock.getElapsedTime();
+
+  // Entrance light animation
+  if (elapsed < entranceDuration) {
+    const t = easeInOutQuad(elapsed / entranceDuration);
+    keyLight.position.x = lightStartX + (lightEndX - lightStartX) * t;
+    keyLight.position.y = 4;
+    keyLight.position.z = 3;
+  }
+
+  // Glass rotation
+  if (!userInteracting) {
+    glassGroup.rotation.y += 0.005;
+  }
+
+  // Liquid level interpolation
+  currentLiquidLevel += (targetLiquidLevel - currentLiquidLevel) * 0.08;
+
+  if (currentLiquidLevel > 0.005) {
+    liquidMesh.visible = true;
+    const scaleY = Math.max(0.001, currentLiquidLevel);
+    liquidMesh.scale.y = scaleY;
+    liquidMesh.position.y = -0.2 + scaleY * 0.3;
+
+    // Wobble effect
+    if (wobbleAmplitude > 0.001) {
+      wobblePhase += 0.15;
+      const wobble = Math.sin(wobblePhase * 3) * wobbleAmplitude * Math.exp(-wobblePhase * 0.5);
+      liquidMesh.scale.x = 1 + wobble;
+      liquidMesh.scale.z = 1 + wobble;
+      wobbleAmplitude *= 0.97;
+    } else {
+      liquidMesh.scale.x += (1 - liquidMesh.scale.x) * 0.1;
+      liquidMesh.scale.z += (1 - liquidMesh.scale.z) * 0.1;
+    }
+
+    // Update material based on level
+    liquidMaterial.ior = 1.33 + currentLiquidLevel * 0.05;
+    liquidMaterial.thickness = 0.5 + currentLiquidLevel * 1.5;
+  } else {
+    liquidMesh.visible = false;
+  }
+
+  // Caustics
+  causticsMat.uniforms.uTime.value = time;
+  causticsMat.uniforms.uIntensity.value = currentLiquidLevel * 1.5;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ─── Resize Handler ───────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  // Scale glass on mobile
+  if (window.innerWidth < 768) {
+    glassGroup.scale.setScalar(0.85);
+  } else {
+    glassGroup.scale.setScalar(1.0);
+  }
+});
+
+// Initial mobile check
+if (window.innerWidth < 768) {
+  glassGroup.scale.setScalar(0.85);
+}
+</script>
+</body>
+</html>

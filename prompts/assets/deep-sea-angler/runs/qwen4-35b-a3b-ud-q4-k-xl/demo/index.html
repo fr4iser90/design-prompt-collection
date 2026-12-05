@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ABYSS LURE — Deep Sea Angler Asset Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--void:#000;--flesh:#1A1A1A;--cyan:#00FFFF;--magenta:#FF0055;--chrome:#333;--text:#ccc;--bg-panel:#0a0a0a}
+html,body{height:100%;overflow:hidden;background:var(--void);color:var(--text);font-family:'Lato',sans-serif;font-size:13px;line-height:1.5}
+#app{display:grid;grid-template-columns:1fr 300px;grid-template-rows:auto 1fr 120px;height:100vh;width:100vw}
+@media(max-width:768px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr 80px}#sidebar{position:fixed;bottom:-100%;left:0;right:0;height:60vh;z-index:100;transition:bottom .3s ease;border-top:2px solid var(--cyan)}#sidebar.open{bottom:0}#fab{display:flex}}
+#header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(180deg,#0d0d0d,#000);border-bottom:1px solid var(--chrome)}
+#header h1{font-family:'Anton',sans-serif;font-size:clamp(22px,4vw,36px);letter-spacing:2px;text-transform:uppercase;color:#fff;text-shadow:0 0 20px rgba(0,255,255,.3)}
+#header h1 span{color:var(--cyan)}
+.status{display:flex;align-items:center;gap:6px;font-size:11px;color:#666}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);animation:pulse-dot 2s infinite}
+@keyframes pulse-dot{0%,100%{opacity:.4;box-shadow:0 0 4px var(--cyan)}50%{opacity:1;box-shadow:0 0 12px var(--cyan)}}
+#main-stage{position:relative;overflow:hidden;background:var(--void);cursor:none}
+#main-canvas{display:block;width:100%;height:100%}
+#custom-cursor{position:fixed;pointer-events:none;width:20px;height:20px;border:1px solid rgba(0,255,255,.5);border-radius:50%;transform:translate(-50%,-50%);z-index:9999;mix-blend-mode:screen}
+#sidebar{background:var(--bg-panel);border-left:1px solid var(--chrome);overflow-y:auto;display:flex;flex-direction:column;gap:0}
+.panel{padding:14px;border-bottom:1px solid #1a1a1a}
+.panel-title{font-family:'Anton',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
+.ctrl-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ctrl-label{font-size:11px;color:#888}
+.toggle{position:relative;width:40px;height:20px;background:var(--chrome);border-radius:10px;cursor:pointer;transition:background .2s}
+.toggle.active{background:rgba(0,255,255,.3)}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#666;transition:all .2s ease-out}
+.toggle.active::after{left:22px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.slider-wrap{width:100%;margin:4px 0}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;background:var(--chrome);border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--cyan);cursor:pointer;box-shadow:0 0 6px var(--cyan)}
+.asset-list{max-height:200px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--chrome) transparent}
+.asset-item{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:4px;cursor:pointer;transition:all .2s ease-out;font-size:11px}
+.asset-item:hover,.asset-item.active{background:rgba(0,255,255,.08);color:var(--cyan)}
+.asset-item canvas{border:1px solid #222;border-radius:2px;image-rendering:pixelated}
+.btn{display:block;width:100%;padding:10px;margin-bottom:6px;border:1px solid var(--chrome);background:transparent;color:var(--text);font-family:'Anton',sans-serif;font-size:12px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;border-radius:4px;transition:all .2s ease-out;text-align:center}
+.btn:hover{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 15px rgba(0,255,255,.15),inset 0 0 15px rgba(0,255,255,.05)}
+.btn.magenta:hover{border-color:var(--magenta);color:var(--magenta);box-shadow:0 0 15px rgba(255,0,85,.15)}
+#filmstrip{grid-column:1/-1;background:#060606;border-top:1px solid var(--chrome);display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;padding:8px 12px;gap:8px;scrollbar-width:thin;scrollbar-color:var(--chrome) transparent}
+.film-frame{flex-shrink:0;width:80px;height:80px;border:2px solid #1a1a1a;border-radius:4px;cursor:pointer;transition:all .2s ease-out;position:relative;overflow:hidden}
+.film-frame:hover{border-color:rgba(0,255,255,.5);box-shadow:0 0 10px rgba(0,255,255,.2)}
+.film-frame.selected{border-color:var(--cyan);box-shadow:0 0 12px rgba(0,255,255,.3)}
+.film-frame canvas{width:100%;height:100%;image-rendering:auto}
+.film-label{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.8);font-size:8px;padding:2px 4px;text-align:center;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fab{display:none;position:fixed;bottom:90px;right:16px;width:48px;height:48px;border-radius:50%;background:rgba(0,255,255,.15);border:1px solid var(--cyan);color:var(--cyan);font-size:20px;align-items:center;justify-content:center;cursor:pointer;z-index:101}
+.flash-overlay{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9999;transition:opacity .1s}
+.flash-overlay.active{opacity:.8;transition:none}
+@media(prefers-reduced-motion:reduce){.status-dot{animation:none;opacity:1}.toggle::after{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1><span>ABYSS</span> LURE</h1>
+    <div class="status"><div class="status-dot"></div>pack viewer · deep sea angler</div>
+  </div>
+  <div id="main-stage">
+    <canvas id="main-canvas"></canvas>
+  </div>
+  <div id="sidebar">
+    <div class="panel">
+      <div class="panel-title">light control</div>
+      <div class="ctrl-row"><span class="ctrl-label">cursor light</span><div class="toggle active" id="tog-cursor" aria-label="Toggle cursor light"></div></div>
+      <div class="ctrl-row"><span class="ctrl-label">show grid</span><div class="toggle" id="tog-grid" aria-label="Toggle pixel grid"></div></div>
+      <div class="ctrl-row"><span class="ctrl-label">intensity</span></div>
+      <div class="slider-wrap"><input type="range" id="sl-intensity" min="0" max="100" value="70" aria-label="Light intensity"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">inventory</div>
+      <div class="asset-list" id="asset-list"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">export</div>
+      <button class="btn" id="btn-png" aria-label="Download PNG Atlas">download png atlas</button>
+      <button class="btn magenta" id="btn-svg" aria-label="Download SVG Silhouettes">download svg silhouettes</button>
+    </div>
+    <div class="panel" style="border:none;flex:1;display:flex;flex-direction:column;justify-content:flex-end">
+      <div style="font-size:10px;color:#444;line-height:1.6">
+        <strong style="color:#555">deep sea angler pack</strong><br>
+        21 assets · bioluminescent kit<br>
+        palette: #00FFFF / #FF0055<br>
+        anatomy-driven horror aesthetic
+      </div>
+    </div>
+  </div>
+  <div id="filmstrip"></div>
+</div>
+<div id="custom-cursor"></div>
+<div class="flash-overlay" id="flash"></div>
+<button id="fab" aria-label="Open controls">☰</button>
+<script>
+(function(){
+"use strict";
+
+// === STATE ===
+const state = {
+  mouseX: 0, mouseY: 0,
+  cursorLight: true, showGrid: false,
+  intensity: 0.7,
+  selectedFrame: 0,
+  time: 0,
+  entrancePhase: 0, // 0=dark, 1=revealing, 2=done
+  entranceStart: 0,
+  frames: [],
+  frameData: []
+};
+
+// === CONSTANTS ===
+const FRAME_SIZE = 128;
+const CYAN = '#00FFFF';
+const MAGENTA = '#FF0055';
+const FLESH = '#1A1A1A';
+const VOID = '#000000';
+
+// === CANVAS SETUP ===
+const mainCanvas = document.getElementById('main-canvas');
+const ctx = mainCanvas.getContext('2d');
+const stage = document.getElementById('main-stage');
+
+function resize() {
+  const r = stage.getBoundingClientRect();
+  mainCanvas.width = r.width * devicePixelRatio;
+  mainCanvas.height = r.height * devicePixelRatio;
+  mainCanvas.style.width = r.width + 'px';
+  mainCanvas.style.height = r.height + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// === PROCEDURAL DRAWING HELPERS ===
+function noise(x, y, seed) {
+  let n = Math.sin(x * 127.1 + y * 311.7 + seed * 113.3) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function drawAnglerBody(c, x, y, scale, phase, mouthOpen, gazeAngle) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  
+  const breathe = Math.sin(phase * 0.8) * 2;
+  const bodyW = 60 + breathe;
+  const bodyH = 45 + breathe * 0.5;
+  
+  // Body mass - organic blob with bezier curves
+  c.beginPath();
+  c.moveTo(-bodyW * 0.6, 0);
+  c.bezierCurveTo(-bodyW * 0.6, -bodyH * 0.8, -bodyW * 0.1, -bodyH, bodyW * 0.2, -bodyH * 0.7);
+  c.bezierCurveTo(bodyW * 0.5, -bodyH * 0.5, bodyW * 0.7, -bodyH * 0.2, bodyW * 0.65, 5);
+  c.bezierCurveTo(bodyW * 0.7, bodyH * 0.3, bodyW * 0.5, bodyH * 0.7, bodyW * 0.2, bodyH * 0.6);
+  c.bezierCurveTo(-bodyW * 0.1, bodyH * 0.7, -bodyW * 0.5, bodyH * 0.5, -bodyW * 0.6, 0);
+  c.closePath();
+  
+  // Flesh gradient with subsurface scattering
+  const bodyGrad = c.createRadialGradient(0, -5, 5, 0, 0, bodyW * 0.7);
+  bodyGrad.addColorStop(0, '#2a2a2a');
+  bodyGrad.addColorStop(0.4, FLESH);
+  bodyGrad.addColorStop(1, '#0d0d0d');
+  c.fillStyle = bodyGrad;
+  c.fill();
+  
+  // Subtle edge light (bioluminescence bleed)
+  c.strokeStyle = 'rgba(0,255,255,0.06)';
+  c.lineWidth = 1.5;
+  c.stroke();
+  
+  // Tail fin
+  c.beginPath();
+  const tailX = bodyW * 0.6;
+  const tailSway = Math.sin(phase * 1.2) * 5;
+  c.moveTo(tailX - 5, -3);
+  c.bezierCurveTo(tailX + 15, -15 + tailSway, tailX + 25, -20 + tailSway, tailX + 30, -12 + tailSway);
+  c.bezierCurveTo(tailX + 20, -5, tailX + 20, 5, tailX + 30, 12 - tailSway);
+  c.bezierCurveTo(tailX + 25, 20 - tailSway, tailX + 15, 15 - tailSway, tailX - 5, 3);
+  c.closePath();
+  c.fillStyle = '#151515';
+  c.fill();
+  c.strokeStyle = 'rgba(0,255,255,0.04)';
+  c.lineWidth = 1;
+  c.stroke();
+  
+  // Pectoral fins
+  const finPhase = Math.sin(phase * 1.5) * 8;
+  // Top fin
+  c.beginPath();
+  c.moveTo(-10, -bodyH * 0.5);
+  c.bezierCurveTo(-5, -bodyH * 0.7 - finPhase, 10, -bodyH * 0.8 - finPhase, 15, -bodyH * 0.5 - finPhase * 0.5);
+  c.bezierCurveTo(10, -bodyH * 0.4, 0, -bodyH * 0.3, -10, -bodyH * 0.5);
+  c.closePath();
+  c.fillStyle = '#141414';
+  c.fill();
+  
+  // Bottom fin
+  c.beginPath();
+  c.moveTo(-5, bodyH * 0.4);
+  c.bezierCurveTo(0, bodyH * 0.55 + finPhase * 0.5, 15, bodyH * 0.6 + finPhase * 0.3, 20, bodyH * 0.4);
+  c.bezierCurveTo(12, bodyH * 0.3, 2, bodyH * 0.3, -5, bodyH * 0.4);
+  c.closePath();
+  c.fillStyle = '#141414';
+  c.fill();
+  
+  // Mouth/jaw
+  const jawOpen = mouthOpen * 15;
+  if (jawOpen > 0) {
+    // Upper jaw
+    c.beginPath();
+    c.moveTo(-bodyW * 0.6, -2);
+    c.bezierCurveTo(-bodyW * 0.7, -5 - jawOpen * 0.3, -bodyW * 0.5, -8 - jawOpen * 0.5, -bodyW * 0.3, -5 - jawOpen * 0.2);
+    c.lineTo(-bodyW * 0.3, -2);
+    c.closePath();
+    c.fillStyle = '#0f0f0f';
+    c.fill();
+    
+    // Lower jaw
+    c.beginPath();
+    c.moveTo(-bodyW * 0.6, 2);
+    c.bezierCurveTo(-bodyW * 0.7, 5 + jawOpen * 0.3, -bodyW * 0.5, 8 + jawOpen * 0.5, -bodyW * 0.3, 5 + jawOpen * 0.2);
+    c.lineTo(-bodyW * 0.3, 2);
+    c.closePath();
+    c.fillStyle = '#0f0f0f';
+    c.fill();
+    
+    // Teeth upper
+    for (let i = 0; i < 7; i++) {
+      const tx = -bodyW * 0.55 + i * 5;
+      const ty = -3 - jawOpen * 0.15;
+      c.beginPath();
+      c.moveTo(tx, ty);
+      c.lineTo(tx + 1.5, ty + 6 + Math.random() * 3);
+      c.lineTo(tx + 3, ty);
+      c.closePath();
+      c.fillStyle = '#ddd';
+      c.fill();
+      // Magenta glow on teeth tips
+      c.shadowColor = MAGENTA;
+      c.shadowBlur = 3;
+      c.fill();
+      c.shadowBlur = 0;
+    }
+    // Teeth lower
+    for (let i = 0; i < 6; i++) {
+      const tx = -bodyW * 0.5 + i * 5;
+      const ty = 3 + jawOpen * 0.15;
+      c.beginPath();
+      c.moveTo(tx, ty);
+      c.lineTo(tx + 1.5, ty - 6 - Math.random() * 2);
+      c.lineTo(tx + 3, ty);
+      c.closePath();
+      c.fillStyle = '#ddd';
+      c.fill();
+      c.shadowColor = MAGENTA;
+      c.shadowBlur = 3;
+      c.fill();
+      c.shadowBlur = 0;
+    }
+  }
+  
+  // Eye - tracks gaze
+  const eyeX = -bodyW * 0.3;
+  const eyeY = -bodyH * 0.2;
+  const eyeR = 6;
+  
+  // Eye socket
+  c.beginPath();
+  c.arc(eyeX, eyeY, eyeR + 2, 0, Math.PI * 2);
+  c.fillStyle = '#0a0a0a';
+  c.fill();
+  
+  // Eye ball
+  c.beginPath();
+  c.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+  const eyeGrad = c.createRadialGradient(eyeX - 1, eyeY - 1, 0, eyeX, eyeY, eyeR);
+  eyeGrad.addColorStop(0, '#1a1a2a');
+  eyeGrad.addColorStop(0.7, '#0d0d15');
+  eyeGrad.addColorStop(1, '#050508');
+  c.fillStyle = eyeGrad;
+  c.fill();
+  
+  // Pupil - follows gaze
+  const pupilOffX = Math.cos(gazeAngle) * 2;
+  const pupilOffY = Math.sin(gazeAngle) * 2;
+  c.beginPath();
+  c.arc(eyeX + pupilOffX, eyeY + pupilOffY, 2.5, 0, Math.PI * 2);
+  c.fillStyle = CYAN;
+  c.shadowColor = CYAN;
+  c.shadowBlur = 8;
+  c.fill();
+  c.shadowBlur = 0;
+  
+  // Iris ring
+  c.beginPath();
+  c.arc(eyeX, eyeY, eyeR - 1, 0, Math.PI * 2);
+  c.strokeStyle = 'rgba(0,255,255,0.15)';
+  c.lineWidth = 0.5;
+  c.stroke();
+  
+  // Illicium (lure stalk)
+  const illiciumBaseX = -bodyW * 0.35;
+  const illiciumBaseY = -bodyH * 0.6;
+  const sway = Math.sin(phase * 0.7) * 8 + Math.sin(phase * 1.3) * 3;
+  const illiciumMidX = illiciumBaseX - 15 + sway * 0.5;
+  const illiciumMidY = illiciumBaseY - 25;
+  const illiciumTipX = illiciumBaseX - 5 + sway;
+  const illiciumTipY = illiciumBaseY - 35 + Math.sin(phase * 0.9) * 3;
+  
+  // Stalk
+  c.beginPath();
+  c.moveTo(illiciumBaseX, illiciumBaseY);
+  c.quadraticCurveTo(illiciumMidX, illiciumMidY, illiciumTipX, illiciumTipY);
+  c.strokeStyle = '#2a2a2a';
+  c.lineWidth = 2;
+  c.stroke();
+  
+  // Bioluminescent tip
+  const glowPulse = 0.6 + Math.sin(phase * 2) * 0.4;
+  c.beginPath();
+  c.arc(illiciumTipX, illiciumTipY, 4 + glowPulse * 2, 0, Math.PI * 2);
+  const lureGrad = c.createRadialGradient(illiciumTipX, illiciumTipY, 0, illiciumTipX, illiciumTipY, 6 + glowPulse * 3);
+  lureGrad.addColorStop(0, 'rgba(0,255,255,' + (0.9 * glowPulse) + ')');
+  lureGrad.addColorStop(0.5, 'rgba(0,255,255,' + (0.3 * glowPulse) + ')');
+  lureGrad.addColorStop(1, 'rgba(0,255,255,0)');
+  c.fillStyle = lureGrad;
+  c.fill();
+  
+  // Core bright spot
+  c.beginPath();
+  c.arc(illiciumTipX, illiciumTipY, 2, 0, Math.PI * 2);
+  c.fillStyle = '#ffffff';
+  c.shadowColor = CYAN;
+  c.shadowBlur = 15 * glowPulse;
+  c.fill();
+  c.shadowBlur = 0;
+  
+  // Photophore dots along body
+  const photophores = [
+    [-20, 15], [-10, 20], [5, 18], [15, 12], [25, 8],
+    [-15, -20], [0, -22], [12, -18], [22, -12],
+    [-25, 5], [-30, -8], [30, 0]
+  ];
+  photophores.forEach(([px, py], i) => {
+    const pGlow = 0.3 + Math.sin(phase * 1.5 + i * 0.7) * 0.3;
+    const color = i % 3 === 0 ? MAGENTA : CYAN;
+    c.beginPath();
+    c.arc(px, py, 1.5, 0, Math.PI * 2);
+    c.fillStyle = color;
+    c.globalAlpha = pGlow;
+    c.shadowColor = color;
+    c.shadowBlur = 5;
+    c.fill();
+    c.shadowBlur = 0;
+    c.globalAlpha = 1;
+  });
+  
+  // Dorsal spines
+  for (let i = 0; i < 4; i++) {
+    const sx = -15 + i * 12;
+    const sy = -bodyH * 0.55 - 3;
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(sx + 2, sy - 8 - Math.sin(phase + i) * 2);
+    c.lineTo(sx + 4, sy);
+    c.closePath();
+    c.fillStyle = '#1a1a1a';
+    c.fill();
+  }
+  
+  c.restore();
+}
+
+// Draw prop items
+function drawLureProp(c, x, y, variant) {
+  c.save();
+  c.translate(x, y);
+  const colors = [CYAN, MAGENTA, '#00FF88', '#FFaa00'];
+  const col = colors[variant % 4];
+  
+  // Stalk
+  c.beginPath();
+  c.moveTo(0, 20);
+  c.quadraticCurveTo(-5, 5, 0, -10);
+  c.strokeStyle = '#2a2a2a';
+  c.lineWidth = 2;
+  c.stroke();
+  
+  // Bulb variants
+  if (variant === 0) { // Single orb
+    const g = c.createRadialGradient(0, -14, 0, 0, -14, 12);
+    g.addColorStop(0, col);
+    g.addColorStop(0.4, col.replace(')', ',0.4)').replace('rgb','rgba').replace('#',''));
+    g.addColorStop(1, 'transparent');
+    c.beginPath(); c.arc(0, -14, 12, 0, Math.PI*2);
+    c.fillStyle = g; c.fill();
+    c.beginPath(); c.arc(0, -14, 3, 0, Math.PI*2);
+    c.fillStyle = '#fff'; c.shadowColor = col; c.shadowBlur = 10; c.fill(); c.shadowBlur = 0;
+  } else if (variant === 1) { // Cluster
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5; const r=6;
+      const px=Math.cos(a)*r, py=-14+Math.sin(a)*r;
+      c.beginPath();c.arc(px,py,3,0,Math.PI*2);
+      c.fillStyle=col;c.shadowColor=col;c.shadowBlur=6;c.fill();c.shadowBlur=0;
+    }
+  } else if (variant === 2) { // Tendril
+    c.beginPath();c.moveTo(0,-10);
+    for(let i=0;i<8;i++){c.lineTo(Math.sin(i*1.2)*5,- 14-i*2);}
+    c.strokeStyle=col;c.lineWidth=1.5;c.shadowColor=col;c.shadowBlur=8;c.stroke();c.shadowBlur=0;
+    c.beginPath();c.arc(0,-30,4,0,Math.PI*2);
+    c.fillStyle=col;c.shadowColor=col;c.shadowBlur=12;c.fill();c.shadowBlur=0;
+  } else { // Ring
+    c.beginPath();c.arc(0,-14,8,0,Math.PI*2);
+    c.strokeStyle=col;c.lineWidth=2;c.shadowColor=col;c.shadowBlur=10;c.stroke();c.shadowBlur=0;
+    c.beginPath();c.arc(0,-14,3,0,Math.PI*2);
+    c.fillStyle='#fff';c.fill();
+  }
+  c.restore();
+}
+
+function drawTeethCluster(c, x, y, variant) {
+  c.save(); c.translate(x, y);
+  const count = variant === 0 ? 8 : 6;
+  const spread = variant === 0 ? 30 : 20;
+  for(let i=0;i<count;i++){
+    const tx = -spread/2 + i*(spread/count);
+    const h = 10 + Math.sin(i*1.3)*4;
+    c.beginPath();
+    c.moveTo(tx, 8);
+    c.lineTo(tx+2, 8-h);
+    c.lineTo(tx+4, 8);
+    c.closePath();
+    c.fillStyle='#e0e0e0';
+    c.fill();
+    c.shadowColor=MAGENTA;c.shadowBlur=3;c.fill();c.shadowBlur=0;
+  }
+  // Gum line
+  c.beginPath();
+  c.moveTo(-spread/2-2, 8);
+  c.quadraticCurveTo(0, 12, spread/2+2, 8);
+  c.strokeStyle='#2a1520';c.lineWidth=3;c.stroke();
+  c.restore();
+}
+
+function drawEyeHighlight(c, x, y) {
+  c.save(); c.translate(x, y);
+  c.beginPath(); c.arc(0, 0, 15, 0, Math.PI*2);
+  const g=c.createRadialGradient(0,0,0,0,0,15);
+  g.addColorStop(0,'#1a1a2a');g.addColorStop(0.6,'#0a0a12');g.addColorStop(1,'#050508');
+  c.fillStyle=g;c.fill();
+  c.beginPath();c.arc(1,-1,5,0,Math.PI*2);
+  c.fillStyle=CYAN;c.shadowColor=CYAN;c.shadowBlur=12;c.fill();c.shadowBlur=0;
+  c.beginPath();c.arc(-2,-3,2,0,Math.PI*2);
+  c.fillStyle='rgba(255,255,255,0.7)';c.fill();
+  c.beginPath();c.arc(0,0,15,0,Math.PI*2);
+  c.strokeStyle='rgba(0,255,255,0.2)';c.lineWidth=1;c.stroke();
+  c.restore();
+}
+
+function drawBubbleTrail(c, x, y, variant) {
+  c.save(); c.translate(x, y);
+  const counts = [5, 8, 4];
+  const sizes = [3, 2, 5];
+  for(let i=0;i<counts[variant];i++){
+    const bx = Math.sin(i*2.1)*8;
+    const by = -i*6;
+    const br = sizes[variant] - i*0.3;
+    c.beginPath();c.arc(bx,by,Math.max(br,1),0,Math.PI*2);
+    c.strokeStyle='rgba(0,255,255,'+(0.3+i*0.05)+')';
+    c.lineWidth=0.8;c.stroke();
+    c.beginPath();c.arc(bx-br*0.3,by-br*0.3,br*0.2,0,Math.PI*2);
+    c.fillStyle='rgba(255,255,255,0.3)';c.fill();
+  }
+  c.restore();
+}
+
+function drawLightPulse(c, x, y, variant) {
+  c.save(); c.translate(x, y);
+  const rings = variant === 0 ? 3 : 5;
+  const col = variant === 0 ? CYAN : MAGENTA;
+  for(let i=0;i<rings;i++){
+    const r = 5 + i*6;
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);
+    c.strokeStyle=col;c.globalAlpha=0.5-i*0.1;c.lineWidth=1.5;c.stroke();
+  }
+  c.globalAlpha=1;
+  c.beginPath();c.arc(0,0,4,0,Math.PI*2);
+  c.fillStyle='#fff';c.shadowColor=col;c.shadowBlur=15;c.fill();c.shadowBlur=0;
+  c.restore();
+}
+
+function drawHealthBar(c, x, y) {
+  c.save(); c.translate(x, y);
+  // Plate background with bevel
+  const w=50, h=12;
+  c.fillStyle='#1a1a1a';
+  c.fillRect(-w/2,-h/2,w,h);
+  // Bevel top/left
+  c.fillStyle='#2a2a2a';
+  c.fillRect(-w/2,-h/2,w,2);
+  c.fillRect(-w/2,-h/2,2,h);
+  // Bevel bottom/right
+  c.fillStyle='#0a0a0a';
+  c.fillRect(-w/2,h/2-2,w,2);
+  c.fillRect(w/2-2,-h/2,2,h);
+  // Health fill
+  c.fillStyle=MAGENTA;
+  c.fillRect(-w/2+3,-h/2+3,(w-6)*0.7,h-6);
+  // Glow
+  c.shadowColor=MAGENTA;c.shadowBlur=5;
+  c.fillRect(-w/2+3,-h/2+3,(w-6)*0.7,h-6);
+  c.shadowBlur=0;
+  // Border
+  c.strokeStyle='#333';c.lineWidth=1;
+  c.strokeRect(-w/2,-h/2,w,h);
+  c.restore();
+}
+
+function drawPauseIcon(c, x, y) {
+  c.save(); c.translate(x, y);
+  c.fillStyle='#2a2a2a';
+  c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.fill();
+  // Bevel
+  c.strokeStyle='#3a3a3a';c.lineWidth=2;
+  c.beginPath();c.arc(0,0,14,-Math.PI*0.8,Math.PI*0.2);c.stroke();
+  c.strokeStyle='#1a1a1a';c.lineWidth=2;
+  c.beginPath();c.arc(0,0,14,Math.PI*0.2,Math.PI*1.2);c.stroke();
+  // Bars
+  c.fillStyle=CYAN;
+  c.shadowColor=CYAN;c.shadowBlur=4;
+  c.fillRect(-5,-6,4,12);
+  c.fillRect(1,-6,4,12);
+  c.shadowBlur=0;
+  c.restore();
+}
+
+// === FRAME GENERATION ===
+const frameDefinitions = [];
+// Idle frames (4)
+for(let i=0;i<4;i++) frameDefinitions.push({name:`idle_${i}`, category:'hero', anim:'idle', idx:i});
+// Swim frames (8)
+for(let i=0;i<8;i++) frameDefinitions.push({name:`swim_${i}`, category:'hero', anim:'swim', idx:i});
+// Strike frames (6)
+for(let i=0;i<6;i++) frameDefinitions.push({name:`strike_${i}`, category:'hero', anim:'strike', idx:i});
+// Props
+frameDefinitions.push({name:'lure_cyan', category:'props', anim:'prop', idx:0});
+frameDefinitions.push({name:'lure_magenta', category:'props', anim:'prop', idx:1});
+frameDefinitions.push({name:'lure_green', category:'props', anim:'prop', idx:2});
+frameDefinitions.push({name:'lure_amber', category:'props', anim:'prop', idx:3});
+frameDefinitions.push({name:'teeth_upper', category:'props', anim:'prop', idx:4});
+frameDefinitions.push({name:'teeth_lower', category:'props', anim:'prop', idx:5});
+frameDefinitions.push({name:'eye_highlight', category:'props', anim:'prop', idx:6});
+// VFX
+frameDefinitions.push({name:'bubble_small', category:'vfx', anim:'prop', idx:7});
+frameDefinitions.push({name:'bubble_med', category:'vfx', anim:'prop', idx:8});
+frameDefinitions.push({name:'bubble_large', category:'vfx', anim:'prop', idx:9});
+frameDefinitions.push({name:'pulse_cyan', category:'vfx', anim:'prop', idx:10});
+frameDefinitions.push({name:'pulse_magenta', category:'vfx', anim:'prop', idx:11});
+// UI
+frameDefinitions.push({name:'health_bar', category:'ui', anim:'prop', idx:12});
+frameDefinitions.push({name:'pause_icon', category:'ui', anim:'prop', idx:13});
+
+// Pre-render all frames to offscreen canvases
+function renderFrame(def, time) {
+  const cv = document.createElement('canvas');
+  cv.width = FRAME_SIZE;
+  cv.height = FRAME_SIZE;
+  const c = cv.getContext('2d');
+  
+  const cx = FRAME_SIZE / 2;
+  const cy = FRAME_SIZE / 2;
+  
+  if (def.category === 'hero') {
+    let phase = time;
+    let mouthOpen = 0;
+    let scale = 0.9;
+    
+    if (def.anim === 'idle') {
+      phase = def.idx * 1.5 + time * 0.5;
+      mouthOpen = 0;
+    } else if (def.anim === 'swim') {
+      phase = def.idx * 0.8 + time * 0.5;
+      mouthOpen = 0;
+      scale = 0.85;
+    } else if (def.anim === 'strike') {
+      phase = def.idx * 0.5 + time * 0.3;
+      mouthOpen = Math.sin(def.idx / 5 * Math.PI);
+      scale = 0.85 + def.idx * 0.02;
+    }
+    
+    drawAnglerBody(c, cx, cy, scale, phase, mouthOpen, 0);
+  } else if (def.category === 'props') {
+    if (def.idx <= 3) drawLureProp(c, cx, cy + 5, def.idx);
+    else if (def.idx <= 5) drawTeethCluster(c, cx, cy, def.idx - 4);
+    else if (def.idx === 6) drawEyeHighlight(c, cx, cy);
+    else if (def.idx <= 9) drawBubbleTrail(c, cx, cy + 10, def.idx - 7);
+    else if (def.idx <= 11) drawLightPulse(c, cx, cy, def.idx - 10);
+    else if (def.idx === 12) drawHealthBar(c, cx, cy);
+    else if (def.idx === 13) drawPauseIcon(c, cx, cy);
+  }
+  
+  return cv;
+}
+
+// === BUILD FILMSTRIP ===
+const filmstrip = document.getElementById('filmstrip');
+const assetList = document.getElementById('asset-list');
+
+function buildFilmstrip() {
+  filmstrip.innerHTML = '';
+  frameDefinitions.forEach((def, i) => {
+    const div = document.createElement('div');
+    div.className = 'film-frame' + (i === 0 ? ' selected' : '');
+    div.setAttribute('data-idx', i);
+    div.setAttribute('tabindex', '0');
+    div.setAttribute('aria-label', def.name);
+    
+    const cv = document.createElement('canvas');
+    cv.width = FRAME_SIZE;
+    cv.height = FRAME_SIZE;
+    const c = cv.getContext('2d');
+    renderFrameStatic(c, def, i);
+    div.appendChild(cv);
+    
+    const label = document.createElement('div');
+    label.className = 'film-label';
+    label.textContent = def.name;
+    div.appendChild(label);
+    
+    div.addEventListener('click', () => selectFrame(i));
+    div.addEventListener('keydown', e => { if(e.key==='Enter') selectFrame(i); });
+    filmstrip.appendChild(div);
+  });
+}
+
+function renderFrameStatic(c, def, globalIdx) {
+  // Render at static time=0 for filmstrip thumbnails
+  const cv = renderFrame(def, globalIdx * 0.3);
+  c.drawImage(cv, 0, 0);
+}
+
+function buildAssetList() {
+  assetList.innerHTML = '';
+  let currentCat = '';
+  frameDefinitions.forEach((def, i) => {
+    if (def.category !== currentCat) {
+      currentCat = def.category;
+      const catDiv = document.createElement('div');
+      catDiv.style.cssText = 'font-size:10px;color:#555;padding:6px 8px 2px;text-transform:uppercase;letter-spacing:1px;border-top:1px solid #1a1a1a;margin-top:4px';
+      catDiv.textContent = currentCat;
+      assetList.appendChild(catDiv);
+    }
+    const item = document.createElement('div');
+    item.className = 'asset-item' + (i === 0 ? ' active' : '');
+    item.innerHTML = `<span style="color:${def.category==='hero'?CYAN:def.category==='vfx'?MAGENTA:'#666'}">●</span> ${def.name}`;
+    item.addEventListener('click', () => selectFrame(i));
+    assetList.appendChild(item);
+  });
+}
+
+function selectFrame(idx) {
+  state.selectedFrame = idx;
+  document.querySelectorAll('.film-frame').forEach((el,i) => el.classList.toggle('selected', i===idx));
+  document.querySelectorAll('.asset-item').forEach((el,i) => el.classList.toggle('active', i===idx));
+}
+
+buildFilmstrip();
+buildAssetList();
+
+// === MAIN RENDER LOOP ===
+state.entranceStart = performance.now();
+
+function render(timestamp) {
+  const elapsed = (timestamp - state.entranceStart) / 1000;
+  state.time = elapsed;
+  
+  const w = mainCanvas.width / devicePixelRatio;
+  const h = mainCanvas.height / devicePixelRatio;
+  
+  // Clear to void
+  ctx.fillStyle = VOID;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Entrance animation
+  let entranceAlpha = 1;
+  if (elapsed < 2) {
+    entranceAlpha = Math.min(1, elapsed / 1.5);
+    // Flicker effect
+    if (elapsed < 0.5) {
+      entranceAlpha *= (Math.sin(elapsed * 40) * 0.5 + 0.5);
+    }
+  }
+  
+  ctx.save();
+  ctx.globalAlpha = entranceAlpha;
+  
+  // Calculate mouse position relative to canvas
+  const rect = stage.getBoundingClientRect();
+  const mx = state.mouseX - rect.left;
+  const my = state.mouseY - rect.top;
+  
+  // Draw the selected hero frame large in center
+  const selectedDef = frameDefinitions[state.selectedFrame];
+  
+  if (selectedDef && selectedDef.category === 'hero') {
+    const phase = selectedDef.idx * 0.8 + elapsed * 0.6;
+    let mouthOpen = 0;
+    if (selectedDef.anim === 'strike') {
+      mouthOpen = Math.abs(Math.sin(elapsed * 2)) * 0.8;
+    }
+    
+    // Gaze tracking
+    const gazeAngle = Math.atan2(my - h/2, mx - w/2);
+    
+    // Draw creature
+    drawAnglerBody(ctx, w/2, h/2, 1.8, phase, mouthOpen, gazeAngle);
+  } else {
+    // Draw prop/vfx centered
+    const cv = renderFrame(selectedDef, elapsed);
+    const scale = 3;
+    ctx.save();
+    ctx.translate(w/2 - FRAME_SIZE*scale/2, h/2 - FRAME_SIZE*scale/2);
+    ctx.scale(scale, scale);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+  }
+  
+  ctx.restore();
+  
+  // Cursor light overlay
+  if (state.cursorLight && elapsed > 0.5) {
+    const radius = 150 + state.intensity * 200;
+    const lightGrad = ctx.createRadialGradient(mx, my, 0, mx, my, radius);
+    lightGrad.addColorStop(0, `rgba(0,255,255,${0.03 * state.intensity})`);
+    lightGrad.addColorStop(0.3, `rgba(0,255,255,${0.015 * state.intensity})`);
+    lightGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = lightGrad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    
+    // Ambient darkness vignette when cursor light is on
+    const vigGrad = ctx.createRadialGradient(mx, my, radius * 0.5, w/2, h/2, Math.max(w, h) * 0.7);
+    vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    vigGrad.addColorStop(1, 'rgba(0,0,0,0.6)');
+    ctx.fillStyle = vigGrad;
+    ctx.fillRect(0, 0, w, h);
+  }
+  
+  // Grid overlay
+  if (state.showGrid) {
+    ctx.strokeStyle = 'rgba(0,255,255,0.07)';
+    ctx.lineWidth = 0.5;
+    const gridSize = 32;
+    for (let gx = 0; gx < w; gx += gridSize) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    }
+    for (let gy = 0; gy < h; gy += gridSize) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+  }
+  
+  // Ambient particles (floating specs)
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 15; i++) {
+    const px = ((Math.sin(elapsed * 0.2 + i * 7.3) + 1) / 2) * w;
+    const py = ((Math.cos(elapsed * 0.15 + i * 4.1) + 1) / 2) * h;
+    const pa = 0.1 + Math.sin(elapsed + i * 2) * 0.05;
+    ctx.beginPath();
+    ctx.arc(px, py, 0.5 + Math.sin(elapsed * 0.5 + i) * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = i % 3 === 0 ? `rgba(255,0,85,${pa})` : `rgba(0,255,255,${pa})`;
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+
+// === INPUT HANDLING ===
+const customCursor = document.getElementById('custom-cursor');
+
+document.addEventListener('mousemove', e => {
+  state.mouseX = e.clientX;
+  state.mouseY = e.clientY;
+  customCursor.style.left = e.clientX + 'px';
+  customCursor.style.top = e.clientY + 'px';
+});
+
+stage.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  state.mouseX = touch.clientX;
+  state.mouseY = touch.clientY;
+}, {passive: false});
+
+stage.addEventListener('touchstart', e => {
+  const touch = e.touches[0];
+  state.mouseX = touch.clientX;
+  state.mouseY = touch.clientY;
+});
+
+// === CONTROLS ===
+document.getElementById('tog-cursor').addEventListener('click', function() {
+  this.classList.toggle('active');
+  state.cursorLight = this.classList.contains('active');
+});
+
+document.getElementById('tog-grid').addEventListener('click', function() {
+  this.classList.toggle('active');
+  state.showGrid = this.classList.contains('active');
+});
+
+document.getElementById('sl-intensity').addEventListener('input', function() {
+  state.intensity = this.value / 100;
+});
+
+// Mobile FAB
+document.getElementById('fab').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+});
+
+// === EXPORT FUNCTIONS ===
+function flashScreen() {
+  const fl = document.getElementById('flash');
+  fl.classList.add('active');
+  setTimeout(() => fl.classList.remove('active'), 100);
+}
+
+document.getElementById('btn-png').addEventListener('click', () => {
+  flashScreen();
+  setTimeout(() => {
+    const cols = 6;
+    const rows = Math.ceil(frameDefinitions.length / cols);
+    const atlasCv = document.createElement('canvas');
+    atlasCv.width = cols * FRAME_SIZE;
+    atlasCv.height = rows * FRAME_SIZE;
+    const ac = atlasCv.getContext('2d');
+    
+    // Transparent background
+    ac.clearRect(0, 0, atlasCv.width, atlasCv.height);
+    
+    frameDefinitions.forEach((def, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const cv = renderFrame(def, i * 0.5);
+      ac.drawImage(cv, col * FRAME_SIZE, row * FRAME_SIZE);
+    });
+    
+    atlasCv.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'abyss-lure-atlas.png';
+      a.click();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+  }, 150);
+});
+
+document.getElementById('btn-svg').addEventListener('click', () => {
+  flashScreen();
+  setTimeout(() => {
+    let svgPaths = '';
+    const defs = frameDefinitions.map((def, i) => {
+      const col = i % 6;
+      const row = Math.floor(i / 6);
+      const ox = col * FRAME_SIZE;
+      const oy = row * FRAME_SIZE;
+      
+      if (def.category === 'hero') {
+        // Generate silhouette path for anglerfish
+        const s = 0.9;
+        const cx = ox + FRAME_SIZE/2;
+        const cy = oy + FRAME_SIZE/2;
+        return `<g transform="translate(${cx},${cy}) scale(${s})">
+          <path d="M-36,0 C-36,-36 -6,-54 12,-38 C30,-27 42,-9 39,3 C42,16 30,38 12,32 C-6,42 -30,27 -36,0 Z" fill="#1A1A1A" stroke="none"/>
+          <path d="M-22,-27 C-17,-42 6,-48 9,-30 C6,-24 -3,-18 -22,-27 Z" fill="#141414"/>
+          <circle cx="-18" cy="-9" r="6" fill="#0a0a0a"/>
+          <circle cx="-18" cy="-9" r="2.5" fill="${CYAN}" opacity="0.9"/>
+          <circle cx="-26" cy="-33" r="5" fill="${CYAN}" opacity="0.7" filter="url(#glow)"/>
+        </g>`;
+      } else if (def.idx <= 3) {
+        const colors = [CYAN, MAGENTA, '#00FF88', '#FFaa00'];
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          <line x1="0" y1="20" x2="0" y2="-10" stroke="#2a2a2a" stroke-width="2"/>
+          <circle cx="0" cy="-14" r="8" fill="${colors[def.idx]}" opacity="0.6" filter="url(#glow)"/>
+          <circle cx="0" cy="-14" r="3" fill="white"/>
+        </g>`;
+      } else if (def.idx <= 5) {
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          <path d="M-15,8 L-13,-5 L-11,8 M-9,8 L-7,-3 L-5,8 M-3,8 L-1,-6 L1,8 M3,8 L5,-4 L7,8 M9,8 L11,-2 L13,8" fill="none" stroke="#ddd" stroke-width="1.5"/>
+        </g>`;
+      } else if (def.idx === 6) {
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          <circle cx="0" cy="0" r="15" fill="#0a0a12"/>
+          <circle cx="1" cy="-1" r="5" fill="${CYAN}" filter="url(#glow)"/>
+        </g>`;
+      } else if (def.idx <= 9) {
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          ${Array.from({length:5},(_,j)=>`<circle cx="${Math.sin(j*2)*6}" cy="${-j*5}" r="${3-j*0.3}" fill="none" stroke="${CYAN}" opacity="0.4"/>`).join('')}
+        </g>`;
+      } else if (def.idx <= 11) {
+        const col = def.idx === 10 ? CYAN : MAGENTA;
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          ${Array.from({length:3},(_,j)=>`<circle cx="0" cy="0" r="${5+j*6}" fill="none" stroke="${col}" opacity="${0.5-j*0.15}"/>`).join('')}
+          <circle cx="0" cy="0" r="4" fill="white" filter="url(#glow)"/>
+        </g>`;
+      } else if (def.idx === 12) {
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          <rect x="-25" y="-6" width="50" height="12" fill="#1a1a1a" stroke="#333" rx="1"/>
+          <rect x="-22" y="-3" width="32" height="6" fill="${MAGENTA}" filter="url(#glow-m)"/>
+        </g>`;
+      } else {
+        return `<g transform="translate(${ox+FRAME_SIZE/2},${oy+FRAME_SIZE/2})">
+          <circle cx="0" cy="0" r="14" fill="#2a2a2a"/>
+          <rect x="-5" y="-6" width="4" height="12" fill="${CYAN}"/>
+          <rect x="1" y="-6" width="4" height="12" fill="${CYAN}"/>
+        </g>`;
+      }
+    }).join('\n');
+    
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${6*FRAME_SIZE} ${Math.ceil(frameDefinitions.length/6)*FRAME_SIZE}" width="${6*FRAME_SIZE}" height="${Math.ceil(frameDefinitions.length/6)*FRAME_SIZE}">
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glow-m" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="#000000"/>
+  ${defs}
+</svg>`;
+    
+    const blob = new Blob([svg], {type: 'image/svg+xml'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'abyss-lure-silhouettes.svg';
+    a.click();
+    URL.revokeObjectURL(url);
+  }, 150);
+});
+
+// Keyboard navigation for filmstrip
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') {
+    selectFrame(Math.min(state.selectedFrame + 1, frameDefinitions.length - 1));
+    filmstrip.children[state.selectedFrame]?.scrollIntoView({behavior:'smooth', inline:'center'});
+  } else if (e.key === 'ArrowLeft') {
+    selectFrame(Math.max(state.selectedFrame - 1, 0));
+    filmstrip.children[state.selectedFrame]?.scrollIntoView({behavior:'smooth', inline:'center'});
+  }
+});
+
+})();
+</script>
+</body>
+</html>
