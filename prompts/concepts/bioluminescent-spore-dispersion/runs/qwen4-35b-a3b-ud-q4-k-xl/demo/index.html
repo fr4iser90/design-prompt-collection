@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bioluminescent Spore Dispersion</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #050a0f;
+  }
+  
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+  
+  .ui-hint {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-weight: 200;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+    letter-spacing: 0.5px;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 2s ease;
+  }
+  
+  .ui-hint.fade {
+    opacity: 0;
+  }
+  
+  @media (prefers-reduced-motion: reduce) {
+    .ui-hint { transition: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sporeCanvas"></canvas>
+<div class="ui-hint" id="hint">move to disturb the stillness</div>
+
+<script>
+// ============================================
+// SIMPLEX NOISE IMPLEMENTATION
+// ============================================
+class SimplexNoise {
+  constructor(seed = Math.random()) {
+    this.p = new Uint8Array(256);
+    this.perm = new Uint8Array(512);
+    this.permMod12 = new Uint8Array(512);
+    
+    // Seed the permutation array
+    for (let i = 0; i < 256; i++) {
+      this.p[i] = i;
+    }
+    
+    // Shuffle using seed
+    let n = seed * 2147483647;
+    for (let i = 255; i > 0; i--) {
+      n = (n * 16807) % 2147483647;
+      const j = n % (i + 1);
+      [this.p[i], this.p[j]] = [this.p[j], this.p[i]];
+    }
+    
+    for (let i = 0; i < 512; i++) {
+      this.perm[i] = this.p[i & 255];
+      this.permMod12[i] = this.perm[i] % 12;
+    }
+    
+    // Gradients for 3D simplex noise
+    this.grad3 = [
+      [1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],
+      [1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],
+      [0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]
+    ];
+  }
+  
+  dot(g, x, y, z) {
+    return g[0] * x + g[1] * y + g[2] * z;
+  }
+  
+  noise3D(xin, yin, zin) {
+    const F3 = 1.0 / 3.0;
+    const G3 = 1.0 / 6.0;
+    
+    let n0, n1, n2, n3;
+    
+    const s = (xin + yin + zin) * F3;
+    const i = Math.floor(xin + s);
+    const j = Math.floor(yin + s);
+    const k = Math.floor(zin + s);
+    
+    const t = (i + j + k) * G3;
+    const X0 = i - t;
+    const Y0 = j - t;
+    const Z0 = k - t;
+    
+    const x0 = xin - X0;
+    const y0 = yin - Y0;
+    const z0 = zin - Z0;
+    
+    let i1, j1, k1, i2, j2, k2;
+    
+    if (x0 >= y0) {
+      if (y0 >= z0) { i1=1; j1=0; k1=0; i2=1; j2=1; k2=0; }
+      else if (x0 >= z0) { i1=1; j1=0; k1=0; i2=1; j2=0; k2=1; }
+      else { i1=0; j1=0; k1=1; i2=1; j2=0; k2=1; }
+    } else {
+      if (y0 < z0) { i1=0; j1=0; k1=1; i2=0; j2=1; k2=1; }
+      else if (x0 < z0) { i1=0; j1=1; k1=0; i2=0; j2=1; k2=1; }
+      else { i1=0; j1=1; k1=0; i2=1; j2=1; k2=0; }
+    }
+    
+    const x1 = x0 - i1 + G3;
+    const y1 = y0 - j1 + G3;
+    const z1 = z0 - k1 + G3;
+    const x2 = x0 - i2 + 2.0 * G3;
+    const y2 = y0 - j2 + 2.0 * G3;
+    const z2 = z0 - k2 + 2.0 * G3;
+    const x3 = x0 - 1.0 + 3.0 * G3;
+    const y3 = y0 - 1.0 + 3.0 * G3;
+    const z3 = z0 - 1.0 + 3.0 * G3;
+    
+    const ii = i & 255;
+    const jj = j & 255;
+    const kk = k & 255;
+    
+    const gi0 = this.permMod12[ii + this.perm[jj + this.perm[kk]]];
+    const gi1 = this.permMod12[ii + i1 + this.perm[jj + j1 + this.perm[kk + k1]]];
+    const gi2 = this.permMod12[ii + i2 + this.perm[jj + j2 + this.perm[kk + k2]]];
+    const gi3 = this.permMod12[ii + 1 + this.perm[jj + 1 + this.perm[kk + 1]]];
+    
+    let t0 = 0.6 - x0*x0 - y0*y0 - z0*z0;
+    if (t0 < 0) n0 = 0.0;
+    else { t0 *= t0; n0 = t0 * t0 * this.dot(this.grad3[gi0], x0, y0, z0); }
+    
+    let t1 = 0.6 - x1*x1 - y1*y1 - z1*z1;
+    if (t1 < 0) n1 = 0.0;
+    else { t1 *= t1; n1 = t1 * t1 * this.dot(this.grad3[gi1], x1, y1, z1); }
+    
+    let t2 = 0.6 - x2*x2 - y2*y2 - z2*z2;
+    if (t2 < 0) n2 = 0.0;
+    else { t2 *= t2; n2 = t2 * t2 * this.dot(this.grad3[gi2], x2, y2, z2); }
+    
+    let t3 = 0.6 - x3*x3 - y3*y3 - z3*z3;
+    if (t3 < 0) n3 = 0.0;
+    else { t3 *= t3; n3 = t3 * t3 * this.dot(this.grad3[gi3], x3, y3, z3); }
+    
+    return 32.0 * (n0 + n1 + n2 + n3);
+  }
+}
+
+// ============================================
+// MAIN SIMULATION
+// ============================================
+(function() {
+  'use strict';
+  
+  const canvas = document.getElementById('sporeCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const hint = document.getElementById('hint');
+  
+  // Configuration
+  const CONFIG = {
+    backgroundColor: '#050a0f',
+    sporeCount: 280,
+    sporeMinSize: 2,
+    sporeMaxSize: 8,
+    driftSpeedBase: 0.3,
+    swayStrength: 0.8,
+    interactionRadius: 150,
+    repulseStrength: 2.5,
+    brightenAmount: 0.2,
+    brightenDuration: 500,
+    entranceFadeTime: 3000,
+    glowCoreColor: [0, 245, 212],
+    glowHaloColor: [10, 42, 42],
+    foliageColor: '#0f1a14'
+  };
+  
+  // State
+  let width, height;
+  let mouseX = -1000, mouseY = -1000;
+  let startTime = Date.now();
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  
+  const noise = new SimplexNoise(42);
+  const spores = [];
+  
+  // Foliage layers for background depth
+  const foliageLayers = [];
+  
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    generateFoliage();
+  }
+  
+  function generateFoliage() {
+    foliageLayers.length = 0;
+    const layerCount = 5;
+    
+    for (let l = 0; l < layerCount; l++) {
+      const shapes = [];
+      const count = 15 + Math.floor(Math.random() * 10);
+      
+      for (let i = 0; i < count; i++) {
+        shapes.push({
+          x: Math.random() * width,
+          y: height * 0.3 + Math.random() * height * 0.8,
+          w: 30 + Math.random() * 80,
+          h: 60 + Math.random() * 200,
+          rotation: (Math.random() - 0.5) * 0.5,
+          opacity: 0.02 + Math.random() * 0.04
+        });
+      }
+      foliageLayers.push({ shapes, depth: l / layerCount });
+    }
+  }
+  
+  class Spore {
+    constructor(delay = 0) {
+      this.delay = delay;
+      this.reset(true);
+    }
+    
+    reset(initial = false) {
+      this.x = Math.random() * width;
+      this.y = initial ? Math.random() * height : height + 20;
+      this.baseSize = CONFIG.sporeMinSize + Math.random() * (CONFIG.sporeMaxSize - CONFIG.sporeMinSize);
+      this.depth = Math.random(); // 0 = far, 1 = near
+      this.size = this.baseSize * (0.5 + this.depth * 0.5);
+      
+      // Drift speed varies by depth (parallax)
+      this.driftSpeed = CONFIG.driftSpeedBase * (0.3 + this.depth * 0.7);
+      
+      // Noise offset for unique motion per spore
+      this.noiseOffsetX = Math.random() * 1000;
+      this.noiseOffsetY = Math.random() * 1000;
+      
+      // Velocity from interaction
+      this.vx = 0;
+      this.vy = 0;
+      
+      // Brightness state
+      this.baseBrightness = 0.4 + Math.random() * 0.3;
+      this.brightness = this.baseBrightness;
+      this.interactTime = 0;
+      
+      // Entrance animation
+      this.entranceOpacity = 0;
+      this.spawnTime = Date.now() + this.delay;
+      
+      // Color variation within spectrum
+      this.hueShift = Math.random();
+    }
+    
+    getColor(brightness) {
+      // Interpolate between cyan-green variants
+      const r = CONFIG.glowCoreColor[0];
+      const g = Math.floor(CONFIG.glowCoreColor[1] * (0.8 + this.hueShift * 0.2));
+      const b = Math.floor(CONFIG.glowCoreColor[2] * (0.9 + this.hueShift * 0.1));
+      return { r, g, b, a: brightness };
+    }
+    
+    update(dt, time) {
+      // Check spawn time
+      if (Date.now() < this.spawnTime) return;
+      
+      // Entrance fade
+      const elapsed = Date.now() - this.spawnTime;
+      if (elapsed < CONFIG.entranceFadeTime) {
+        this.entranceOpacity = elapsed / CONFIG.entranceFadeTime;
+      } else {
+        this.entranceOpacity = 1;
+      }
+      
+      // Perlin noise-based lateral sway
+      const noiseScale = 0.003;
+      const timeScale = 0.0005;
+      const swayX = noise.noise3D(
+        this.x * noiseScale + this.noiseOffsetX,
+        this.y * noiseScale,
+        time * timeScale
+      ) * CONFIG.swayStrength * (reducedMotion ? 0.3 : 1);
+      
+      // Upward drift with parallax
+      const drift = this.driftSpeed * (reducedMotion ? 0.3 : 1);
+      
+      // Apply movement
+      this.x += swayX + this.vx;
+      this.y -= drift + this.vy;
+      
+      // Damping for interaction velocity
+      this.vx *= 0.92;
+      this.vy *= 0.92;
+      
+      // Mouse interaction
+      const dx = this.x - mouseX;
+      const dy = this.y - mouseY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      
+      if (dist < CONFIG.interactionRadius && dist > 0) {
+        const force = (1 - dist / CONFIG.interactionRadius) * CONFIG.repulseStrength;
+        const angle = Math.atan2(dy, dx);
+        
+        this.vx += Math.cos(angle) * force;
+        this.vy -= Math.sin(angle) * force;
+        
+        // Trigger brightening
+        this.interactTime = Date.now();
+      }
+      
+      // Brightness decay after interaction
+      const timeSinceInteract = Date.now() - this.interactTime;
+      if (timeSinceInteract < CONFIG.brightenDuration) {
+        const progress = timeSinceInteract / CONFIG.brightenDuration;
+        const easeOut = 1 - Math.pow(progress, 2);
+        this.brightness = this.baseBrightness + CONFIG.brightenAmount * easeOut;
+      } else {
+        this.brightness += (this.baseBrightness - this.brightness) * 0.05;
+      }
+      
+      // Pulse effect
+      const pulse = Math.sin(time * 0.002 + this.noiseOffsetX) * 0.1;
+      this.brightness = Math.max(0.1, Math.min(1, this.brightness + pulse * this.entranceOpacity));
+      
+      // Reset if off screen
+      if (this.y < -50 || this.x < -50 || this.x > width + 50) {
+        this.reset(false);
+      }
+    }
+    
+    draw(ctx) {
+      if (this.entranceOpacity <= 0) return;
+      
+      const alpha = this.brightness * this.entranceOpacity;
+      const size = this.size;
+      
+      // Outer glow halo
+      const gradient = ctx.createRadialGradient(
+        this.x, this.y, 0,
+        this.x, this.y, size * 3
+      );
+      
+      const coreColor = this.getColor(alpha);
+      const haloAlpha = alpha * 0.3;
+      
+      gradient.addColorStop(0, `rgba(${coreColor.r}, ${coreColor.g}, ${coreColor.b}, ${alpha})`);
+      gradient.addColorStop(0.3, `rgba(${coreColor.r}, ${coreColor.g}, ${coreColor.b}, ${alpha * 0.6})`);
+      gradient.addColorStop(0.6, `rgba(${CONFIG.glowHaloColor[0]}, ${CONFIG.glowHaloColor[1]}, ${CONFIG.glowHaloColor[2]}, ${haloAlpha})`);
+      gradient.addColorStop(1, 'rgba(10, 42, 42, 0)');
+      
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, size * 3, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      
+      // Bright core
+      const coreGradient = ctx.createRadialGradient(
+        this.x, this.y, 0,
+        this.x, this.y, size
+      );
+      
+      coreGradient.addColorStop(0, `rgba(255, 255, 255, ${alpha * 0.8})`);
+      coreGradient.addColorStop(0.5, `rgba(${coreColor.r}, ${coreColor.g}, ${coreColor.b}, ${alpha})`);
+      coreGradient.addColorStop(1, `rgba(${coreColor.r}, ${coreColor.g}, ${coreColor.b}, 0)`);
+      
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, size, 0, Math.PI * 2);
+      ctx.fillStyle = coreGradient;
+      ctx.fill();
+    }
+  }
+  
+  function init() {
+    resize();
+    
+    // Create spores with staggered entrance
+    for (let i = 0; i < CONFIG.sporeCount; i++) {
+      const delay = Math.random() * CONFIG.entranceFadeTime;
+      spores.push(new Spore(delay));
+    }
+    
+    // Hide hint after first interaction or timeout
+    setTimeout(() => hint.classList.add('fade'), 5000);
+  }
+  
+  function drawBackground() {
+    // Base gradient
+    const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
+    bgGradient.addColorStop(0, '#050a0f');
+    bgGradient.addColorStop(0.5, '#060d14');
+    bgGradient.addColorStop(1, '#040810');
+    ctx.fillStyle = bgGradient;
+    ctx.fillRect(0, 0, width, height);
+    
+    // Foliage hints
+    ctx.save();
+    for (const layer of foliageLayers) {
+      for (const shape of layer.shapes) {
+        ctx.save();
+        ctx.translate(shape.x, shape.y);
+        ctx.rotate(shape.rotation);
+        ctx.globalAlpha = shape.opacity;
+        ctx.fillStyle = CONFIG.foliageColor;
+        
+        // Organic leaf-like shape
+        ctx.beginPath();
+        ctx.ellipse(0, 0, shape.w / 2, shape.h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    
+    // Subtle ambient light from below
+    const ambientGradient = ctx.createRadialGradient(
+      width / 2, height * 1.2, 0,
+      width / 2, height * 1.2, height * 0.8
+    );
+    ambientGradient.addColorStop(0, 'rgba(0, 245, 212, 0.015)');
+    ambientGradient.addColorStop(0.5, 'rgba(0, 100, 80, 0.008)');
+    ambientGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = ambientGradient;
+    ctx.fillRect(0, 0, width, height);
+  }
+  
+  function animate(timestamp) {
+    const time = timestamp || 0;
+    
+    // Draw background
+    drawBackground();
+    
+    // Set additive blending for glows
+    ctx.globalCompositeOperation = 'lighter';
+    
+    // Update and draw spores (sorted by depth for proper layering)
+    spores.sort((a, b) => a.depth - b.depth);
+    
+    for (const spore of spores) {
+      spore.update(16, time);
+      spore.draw(ctx);
+    }
+    
+    // Reset composite operation
+    ctx.globalCompositeOperation = 'source-over';
+    
+    requestAnimationFrame(animate);
+  }
+  
+  // Event listeners
+  window.addEventListener('resize', resize);
+  
+  canvas.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    hint.classList.add('fade');
+  });
+  
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    mouseX = touch.clientX;
+    mouseY = touch.clientY;
+    hint.classList.add('fade');
+  }, { passive: false });
+  
+  canvas.addEventListener('mouseleave', () => {
+    mouseX = -1000;
+    mouseY = -1000;
+  });
+  
+  canvas.addEventListener('touchend', () => {
+    mouseX = -1000;
+    mouseY = -1000;
+  });
+  
+  // Reduced motion preference
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+  });
+  
+  // Initialize
+  init();
+  animate();
+})();
+</script>
+</body>
+</html>

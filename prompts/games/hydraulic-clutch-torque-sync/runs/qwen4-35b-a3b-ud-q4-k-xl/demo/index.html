@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hydraulic Clutch Torque Sync</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0B111A;font-family:'IBM Plex Mono',monospace;color:#fff}
+#gameCanvas{display:block;width:100%;height:100%}
+#ui-overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between}
+#top-bar{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 30px}
+#bottom-bar{display:flex;justify-content:center;align-items:center;padding:15px 30px}
+#rpm-display{font-family:'Bebas Neue',sans-serif;font-size:64px;letter-spacing:3px;line-height:1;text-shadow:0 0 20px rgba(0,255,204,0.3)}
+#gear-display{font-family:'IBM Plex Mono',monospace;font-size:18px;text-align:right;color:#00FFCC}
+#status-light{display:flex;align-items:center;gap:10px;font-size:14px}
+#clutch-indicator{width:12px;height:12px;border-radius:50%;background:#333;box-shadow:0 0 5px rgba(0,0,0,0.5);transition:all 0.1s}
+#clutch-indicator.engaged{background:#FF5500;box-shadow:0 0 15px #FF5500}
+#instructions{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;font-size:16px;line-height:1.8;opacity:0.8;pointer-events:none}
+@media (prefers-reduced-motion: reduce){#gameCanvas{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="ui-overlay">
+  <div id="top-bar">
+    <div id="rpm-display">0 RPM</div>
+    <div id="gear-display">GEAR 1<br><span style="font-size:12px;color:#666">TARGET: 5000 RPM</span></div>
+  </div>
+  <div id="bottom-bar">
+    <div id="status-light">
+      <div id="clutch-indicator"></div>
+      <span>CLUTCH DISENGAGED</span>
+    </div>
+  </div>
+</div>
+<div id="instructions">HOLD SPACEBAR TO ENGAGE<br>RELEASE AT PEAK PRESSURE + SHIFT GATE<br>PRESS R TO RESTART</div>
+
+<script>
+// ============================================
+// HYDRAULIC CLUTCH TORQUE SYNC
+// Single-file Canvas 2D rhythm-timing game
+// ============================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Responsive canvas sizing
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Audio Context for synthesized sounds
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+// Sound generators
+function playIdleHum() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 60;
+  gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.5);
+}
+
+function playPressureBuild(intensity) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.value = 100 + intensity * 200;
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.1);
+}
+
+function playSuccessClunk() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.15);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.2);
+}
+
+function playShearNoise() {
+  if (!audioCtx) return;
+  const bufferSize = audioCtx.sampleRate * 0.3;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+  noise.connect(gain);
+  gain.connect(audioCtx.destination);
+  noise.start();
+}
+
+// Game State
+const state = {
+  rpm: 0,
+  targetRPM: 5000,
+  gear: 1,
+  maxGear: 5,
+  flywheelAngle: 0,
+  flywheelSpeed: 0.02, // radians per frame
+  pressureWavePhase: 0,
+  pressureAmplitude: 0.3,
+  clutchEngaged: false,
+  gameState: 'playing', // 'playing', 'won', 'lost'
+  screenShake: { x: 0, y: 0, intensity: 0 },
+  particles: [],
+  lastTime: performance.now(),
+  shiftGateAngle: 0, // Fixed position for now
+  timingWindowGood: 200, // ms
+  timingWindowPerfect: 100, // ms
+  perfectShifts: 0
+};
+
+// Particle system
+class Particle {
+  constructor(x, y, color, speed, life) {
+    this.x = x;
+    this.y = y;
+    this.vx = (Math.random() - 0.5) * speed;
+    this.vy = (Math.random() - 0.5) * speed;
+    this.color = color;
+    this.life = life;
+    this.maxLife = life;
+    this.size = Math.random() * 3 + 1;
+  }
+  
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vy += 0.1; // gravity
+    this.life--;
+  }
+  
+  draw(ctx) {
+    const alpha = this.life / this.maxLife;
+    ctx.fillStyle = this.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function emitParticles(x, y, count, color, speed) {
+  for (let i = 0; i < count; i++) {
+    state.particles.push(new Particle(x, y, color, speed, 60));
+  }
+}
+
+// Input handling
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  
+  if (e.code === 'Space') {
+    e.preventDefault();
+    initAudio();
+    if (!state.clutchEngaged && state.gameState === 'playing') {
+      state.clutchEngaged = true;
+      document.getElementById('clutch-indicator').classList.add('engaged');
+      document.querySelector('#status-light span').textContent = 'CLUTCH ENGAGED';
+    }
+  }
+  
+  if (e.code === 'KeyR') {
+    resetGame();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  
+  if (e.code === 'Space' && state.clutchEngaged && state.gameState === 'playing') {
+    attemptShift();
+    state.clutchEngaged = false;
+    document.getElementById('clutch-indicator').classList.remove('engaged');
+    document.querySelector('#status-light span').textContent = 'CLUTCH DISENGAGED';
+  }
+});
+
+// Game logic
+function attemptShift() {
+  const currentTime = performance.now();
+  const pressurePeak = Math.sin(state.pressureWavePhase) > 0.9; // Peak threshold
+  const markerInGate = isMarkerInShiftGate();
+  
+  if (pressurePeak && markerInGate) {
+    // Success!
+    handleSuccessfulShift(pressurePeak && isPerfectTiming());
+  } else {
+    // Failure
+    handleFailedShift();
+  }
+}
+
+function isMarkerInShiftGate() {
+  const gateStart = state.shiftGateAngle - 0.3; // 0.3 radians wide
+  const gateEnd = state.shiftGateAngle + 0.3;
+  const normalizedAngle = ((state.flywheelAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return normalizedAngle >= gateStart && normalizedAngle <= gateEnd;
+}
+
+function isPerfectTiming() {
+  // Check if we're very close to peak
+  return Math.sin(state.pressureWavePhase) > 0.95;
+}
+
+function handleSuccessfulShift(isPerfect) {
+  const rpmIncrease = 800 + Math.random() * 400; // 800-1200 RPM
+  state.rpm = Math.min(state.rpm + rpmIncrease, state.targetRPM);
+  state.gear++;
+  
+  if (isPerfect) {
+    state.perfectShifts++;
+    emitParticles(canvas.width / 2, canvas.height / 2, 30, 'rgb(0, 255, 204)', 8);
+  } else {
+    emitParticles(canvas.width / 2, canvas.height / 2, 20, 'rgb(0, 255, 204)', 5);
+  }
+  
+  playSuccessClunk();
+  triggerScreenShake(5);
+  
+  // Increase flywheel speed
+  state.flywheelSpeed += 0.005;
+  
+  // Update UI
+  document.getElementById('rpm-display').textContent = `${Math.round(state.rpm)} RPM`;
+  document.getElementById('gear-display').innerHTML = `GEAR ${state.gear}<br><span style="font-size:12px;color:#666">TARGET: ${state.targetRPM} RPM</span>`;
+  
+  // Check win condition
+  if (state.rpm >= state.targetRPM) {
+    state.gameState = 'won';
+    setTimeout(() => {
+      alert('TRANSMISSION OPTIMAL\n\nFinal RPM: ' + Math.round(state.rpm) + '\nPerfect Shifts: ' + state.perfectShifts);
+    }, 100);
+  }
+}
+
+function handleFailedShift() {
+  state.gameState = 'lost';
+  emitParticles(canvas.width / 2, canvas.height / 2, 50, 'rgb(255, 0, 0)', 12);
+  playShearNoise();
+  triggerScreenShake(15);
+  
+  setTimeout(() => {
+    alert('CLUTCH SHEARED\n\nFinal RPM: ' + Math.round(state.rpm) + '\nGear Reached: ' + state.gear);
+  }, 100);
+}
+
+function triggerScreenShake(intensity) {
+  state.screenShake.intensity = intensity;
+}
+
+function resetGame() {
+  state.rpm = 0;
+  state.gear = 1;
+  state.flywheelAngle = 0;
+  state.flywheelSpeed = 0.02;
+  state.clutchEngaged = false;
+  state.gameState = 'playing';
+  state.particles = [];
+  state.perfectShifts = 0;
+  
+  document.getElementById('rpm-display').textContent = '0 RPM';
+  document.getElementById('gear-display').innerHTML = 'GEAR 1<br><span style="font-size:12px;color:#666">TARGET: 5000 RPM</span>';
+  document.getElementById('clutch-indicator').classList.remove('engaged');
+  document.querySelector('#status-light span').textContent = 'CLUTCH DISENGAGED';
+}
+
+// Rendering functions
+function drawBackground() {
+  // Dark industrial background with grid
+  ctx.fillStyle = '#0B111A';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Subtle grid lines
+  ctx.strokeStyle = '#1A2530';
+  ctx.lineWidth = 1;
+  const gridSize = 40;
+  
+  for (let x = 0; x < canvas.width; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  
+  for (let y = 0; y < canvas.height; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+}
+
+function drawFlywheel() {
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  const radius = Math.min(canvas.width, canvas.height) * 0.25;
+  
+  ctx.save();
+  ctx.translate(centerX + state.screenShake.x, centerY + state.screenShake.y);
+  ctx.rotate(state.flywheelAngle);
+  
+  // Motion blur effect (multiple semi-transparent circles)
+  const blurLayers = 3;
+  for (let i = 0; i < blurLayers; i++) {
+    const offset = (i / blurLayers) * state.flywheelSpeed * 10;
+    ctx.globalAlpha = 0.3 - (i * 0.1);
+    ctx.fillStyle = '#1A2530';
+    ctx.beginPath();
+    ctx.arc(Math.cos(offset) * 2, Math.sin(offset) * 2, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  ctx.globalAlpha = 1;
+  
+  // Main flywheel
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+  gradient.addColorStop(0, '#2A3540');
+  gradient.addColorStop(0.7, '#1A2530');
+  gradient.addColorStop(1, '#0F1820');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Metallic rim
+  ctx.strokeStyle = '#3A4550';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  
+  // Shift Gate (cyan arc)
+  ctx.strokeStyle = '#00FFCC';
+  ctx.lineWidth = 8;
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 5, state.shiftGateAngle - 0.3, state.shiftGateAngle + 0.3);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  
+  // Marker dot (white)
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(radius - 15, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Center hub
+  ctx.fillStyle = '#0F1820';
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  
+  ctx.restore();
+}
+
+function drawPressureWave() {
+  const waveX = 80;
+  const waveWidth = 60;
+  const waveHeight = canvas.height * 0.6;
+  const waveY = (canvas.height - waveHeight) / 2;
+  
+  // Draw fluid column background
+  ctx.fillStyle = 'rgba(26, 37, 48, 0.5)';
+  ctx.fillRect(waveX - waveWidth/2, waveY, waveWidth, waveHeight);
+  
+  // Oscillating sine wave
+  ctx.strokeStyle = getPressureColor();
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  
+  for (let i = 0; i <= waveHeight; i += 2) {
+    const t = i / waveHeight;
+    const amplitude = state.pressureAmplitude * (state.clutchEngaged ? 1.5 : 1);
+    const x = waveX + Math.sin(t * Math.PI * 4 + state.pressureWavePhase) * (waveWidth / 2) * amplitude;
+    const y = waveY + i;
+    
+    if (i === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  
+  ctx.stroke();
+  
+  // Pressure indicator glow at peak
+  if (state.clutchEngaged && Math.sin(state.pressureWavePhase) > 0.8) {
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = '#FF5500';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function getPressureColor() {
+  const intensity = (Math.sin(state.pressureWavePhase) + 1) / 2;
+  const r = Math.floor(0 + intensity * 255);
+  const g = Math.floor(255 - intensity * 170);
+  const b = Math.floor(204 - intensity * 204);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function drawParticles() {
+  state.particles.forEach(p => {
+    p.update();
+    p.draw(ctx);
+  });
+  
+  // Remove dead particles
+  state.particles = state.particles.filter(p => p.life > 0);
+}
+
+function drawGameOverMessage() {
+  if (state.gameState !== 'lost' && state.gameState !== 'won') return;
+  
+  ctx.fillStyle = 'rgba(11, 17, 26, 0.8)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  
+  if (state.gameState === 'won') {
+    ctx.font = 'bold 72px "Bebas Neue", sans-serif';
+    ctx.fillStyle = '#00FFCC';
+    ctx.fillText('TRANSMISSION OPTIMAL', canvas.width / 2, canvas.height / 2 - 40);
+    
+    ctx.font = '24px "IBM Plex Mono", monospace';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(`Final RPM: ${Math.round(state.rpm)}`, canvas.width / 2, canvas.height / 2 + 20);
+    ctx.fillText(`Perfect Shifts: ${state.perfectShifts}`, canvas.width / 2, canvas.height / 2 + 50);
+  } else {
+    ctx.font = 'bold 72px "Bebas Neue", sans-serif';
+    ctx.fillStyle = '#FF0000';
+    ctx.fillText('CLUTCH SHEARED', canvas.width / 2, canvas.height / 2 - 40);
+    
+    ctx.font = '24px "IBM Plex Mono", monospace';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(`Final RPM: ${Math.round(state.rpm)}`, canvas.width / 2, canvas.height / 2 + 20);
+    ctx.fillText(`Gear Reached: ${state.gear}`, canvas.width / 2, canvas.height / 2 + 50);
+  }
+  
+  ctx.font = '18px "IBM Plex Mono", monospace';
+  ctx.fillStyle = '#666666';
+  ctx.fillText('Press R to restart', canvas.width / 2, canvas.height / 2 + 100);
+}
+
+// Main game loop
+function gameLoop(currentTime) {
+  const deltaTime = currentTime - state.lastTime;
+  state.lastTime = currentTime;
+  
+  // Update game state
+  if (state.gameState === 'playing') {
+    // Rotate flywheel
+    state.flywheelAngle += state.flywheelSpeed;
+    
+    // Update pressure wave
+    state.pressureWavePhase += 0.02;
+    if (state.clutchEngaged) {
+      playPressureBuild((Math.sin(state.pressureWavePhase) + 1) / 2);
+    }
+    
+    // Screen shake decay
+    if (state.screenShake.intensity > 0) {
+      state.screenShake.x = (Math.random() - 0.5) * state.screenShake.intensity;
+      state.screenShake.y = (Math.random() - 0.5) * state.screenShake.intensity;
+      state.screenShake.intensity *= 0.9;
+      
+      if (state.screenShake.intensity < 0.1) {
+        state.screenShake.intensity = 0;
+        state.screenShake.x = 0;
+        state.screenShake.y = 0;
+      }
+    }
+  }
+  
+  // Render
+  drawBackground();
+  drawPressureWave();
+  drawFlywheel();
+  drawParticles();
+  drawGameOverMessage();
+  
+  requestAnimationFrame(gameLoop);
+}
+
+// Start game
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

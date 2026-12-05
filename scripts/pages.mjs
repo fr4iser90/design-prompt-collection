@@ -98,9 +98,10 @@ header.site p{color:var(--muted);max-width:42rem;line-height:1.5;margin:.6rem 0 
 .card{background:var(--card);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
 .card[hidden]{display:none!important}
 .card img{width:100%;aspect-ratio:1200/630;object-fit:cover;display:block;background:#000}
+.card .thumb-slot{position:relative}
 .card .thumb-fallback{aspect-ratio:1200/630;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;color:var(--muted);border-bottom:1px solid var(--line);text-decoration:none;background:var(--card);font-size:.85rem;text-align:center;padding:1rem}
 .card .thumb-fallback strong{color:var(--ink);font-weight:500;font-size:.9rem}
-.card img.thumb[hidden]{display:none!important}
+.card img.thumb[hidden],.card .thumb-fallback[hidden]{display:none!important}
 .card .body{padding:1rem 1.1rem 1.2rem;display:flex;flex-direction:column;gap:.55rem;flex:1}
 .card h2{font-family:Fraunces,Georgia,serif;font-size:1.15rem;margin:0;font-weight:600}
 .card .summary{color:var(--muted);font-size:.9rem;line-height:1.45;margin:0;flex:1}
@@ -132,6 +133,12 @@ h1.page{font-family:Fraunces,Georgia,serif;font-size:clamp(1.6rem,3vw,2.2rem);ma
 .compare-bar .mode-toggle button:last-child{border-right:0}
 .compare-bar .mode-toggle button[aria-pressed="true"]{background:var(--chip-on);color:var(--accent)}
 .compare-bar .hint{color:var(--muted);font-size:.8rem}
+.shots-gallery{display:grid;gap:1rem;grid-template-columns:1fr}
+@media(min-width:720px){.shots-gallery{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
+.shots-gallery[hidden],.live-compare[hidden]{display:none!important}
+.shot-card{min-width:0;margin:0}
+.shot-card figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem;margin-top:.45rem;font-size:.8rem;color:var(--muted)}
+.shot-card figcaption strong{color:var(--ink);font-weight:500}
 .compare-mobile-tabs{display:none;gap:.4rem;margin-bottom:.75rem}
 .compare-grid{display:grid;gap:1rem}
 @media(min-width:720px){.compare-grid.is-duo{grid-template-columns:1fr 1fr}}
@@ -357,6 +364,8 @@ function writeEntryJs() {
 
   const modeStill = root.querySelector('[data-mode="still"]');
   const modeLive = root.querySelector('[data-mode="live"]');
+  const gallery = root.querySelector(".shots-gallery");
+  const live = root.querySelector(".live-compare");
   const grid = root.querySelector(".compare-grid");
   const mobileTabs = root.querySelectorAll("[data-mobile-pane]");
   const panes = {
@@ -381,8 +390,8 @@ function writeEntryJs() {
   function writeUrl() {
     const p = new URLSearchParams();
     if (mode === "live") p.set("view", "live");
-    if (sel.a) p.set("a", sel.a);
-    if (panes.b && sel.b) p.set("b", sel.b);
+    if (mode === "live" && sel.a) p.set("a", sel.a);
+    if (mode === "live" && panes.b && sel.b) p.set("b", sel.b);
     const q = p.toString();
     history.replaceState(null, "", q ? "?" + q : location.pathname);
   }
@@ -404,32 +413,17 @@ function writeEntryJs() {
     const frame = pane.querySelector(".frame-wrap");
     if (!frame) return;
     frame.innerHTML = "";
-    if (mode === "live") {
-      if (run.demo) {
-        const iframe = document.createElement("iframe");
-        iframe.src = run.demo;
-        iframe.title = run.label || run.slug;
-        iframe.loading = "lazy";
-        frame.appendChild(iframe);
-      } else {
-        const miss = document.createElement("div");
-        miss.className = "no-media";
-        miss.textContent = "No demo for this run";
-        frame.appendChild(miss);
-      }
-    } else if (run.preview) {
-      const img = document.createElement("img");
-      img.src = run.preview;
-      img.alt = (run.label || run.slug) + " preview";
-      frame.appendChild(img);
+    if (run.demo) {
+      const iframe = document.createElement("iframe");
+      iframe.src = run.demo;
+      iframe.title = run.label || run.slug;
+      iframe.loading = "lazy";
+      frame.appendChild(iframe);
     } else {
       const miss = document.createElement("div");
       miss.className = "no-media";
-      miss.innerHTML = run.demo
-        ? "No shot yet<br/><button type=\\"button\\" data-go-live style=\\"margin-top:.6rem;appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--accent);padding:.35rem .7rem;font:inherit;cursor:pointer\\">View live</button>"
-        : "No preview or demo for this run";
+      miss.textContent = "No demo for this run";
       frame.appendChild(miss);
-      miss.querySelector("[data-go-live]")?.addEventListener("click", () => setMode("live"));
     }
     const open = pane.querySelector("[data-open-demo]");
     if (open) {
@@ -444,15 +438,27 @@ function writeEntryJs() {
 
   function setMode(next) {
     mode = next;
-    modeStill?.setAttribute("aria-pressed", mode === "still" ? "true" : "false");
-    modeLive?.setAttribute("aria-pressed", mode === "live" ? "true" : "false");
-    renderPane("a");
-    renderPane("b");
+    const isLive = mode === "live";
+    modeStill?.setAttribute("aria-pressed", !isLive ? "true" : "false");
+    modeLive?.setAttribute("aria-pressed", isLive ? "true" : "false");
+    if (gallery) gallery.hidden = isLive;
+    if (live) live.hidden = !isLive;
+    if (isLive) {
+      renderPane("a");
+      renderPane("b");
+    }
     writeUrl();
   }
 
   modeStill?.addEventListener("click", () => setMode("still"));
   modeLive?.addEventListener("click", () => setMode("live"));
+  root.querySelectorAll("[data-go-live]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const slug = btn.dataset.goLive;
+      if (slug) sel.a = slug;
+      setMode("live");
+    });
+  });
 
   for (const [key, pane] of Object.entries(panes)) {
     pane?.querySelector("select")?.addEventListener("change", (e) => {
@@ -478,6 +484,7 @@ function writeEntryJs() {
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, textarea, select")) return;
     if (e.key === "l" || e.key === "L") setMode(mode === "live" ? "still" : "live");
+    if (mode !== "live") return;
     if (e.key === "1" && panes.a) {
       grid?.classList.remove("show-b");
       mobileTabs.forEach((b) => b.setAttribute("aria-pressed", b.dataset.mobilePane === "a" ? "true" : "false"));
@@ -528,6 +535,34 @@ function paneHtml(key, runs, selected) {
     <a data-open-demo href="#" target="_blank" rel="noopener">open demo</a>
   </div>
 </div>`;
+}
+
+function shotsGalleryHtml(runs) {
+  return runs
+    .map((r) => {
+      const label = shortModel(r.model || r.slug);
+      const metaBits = [];
+      if (r.review_score != null && Number.isFinite(r.review_score)) {
+        metaBits.push(`score ${r.review_score}`);
+      }
+      if (r.has_demo) {
+        metaBits.push(
+          `<a href="runs/${esc(r.slug)}/${esc(r.demo_name || "demo/index.html")}" target="_blank" rel="noopener">open demo</a>`
+        );
+      }
+      const media = r.preview_name
+        ? `<img src="runs/${esc(r.slug)}/${esc(r.preview_name)}" alt="${esc(label)} preview" loading="lazy"/>`
+        : `<div class="no-media">No shot yet${
+            r.has_demo
+              ? `<br/><button type="button" class="chip" data-go-live="${escAttr(r.slug)}" style="margin-top:.6rem">View live</button>`
+              : ""
+          }</div>`;
+      return `<figure class="shot-card">
+  <div class="frame-wrap">${media}</div>
+  <figcaption><strong>${esc(label)}</strong><span>${metaBits.join(" · ")}</span></figcaption>
+</figure>`;
+    })
+    .join("\n");
 }
 
 function ensureCleanOut() {
@@ -611,26 +646,27 @@ function main() {
 <div id="compare-root" data-runs="${escAttr(JSON.stringify(payload))}">
   <div class="compare-bar">
     <div class="mode-toggle" role="group" aria-label="Preview mode">
-      <button type="button" data-mode="still" aria-pressed="true">Still</button>
-      <button type="button" data-mode="live" aria-pressed="false">Live</button>
+      <button type="button" data-mode="still" aria-pressed="true">All shots</button>
+      <button type="button" data-mode="live" aria-pressed="false">Live compare</button>
     </div>
+    <span class="hint">${runs.length} model${runs.length === 1 ? "" : "s"} · <kbd>L</kbd> toggle live</span>
+  </div>
+  <div class="shots-gallery">
+    ${shotsGalleryHtml(runs)}
+  </div>
+  <div class="live-compare" hidden>
     ${
       canCompare
-        ? `<span class="hint">Compare · <kbd>L</kbd> toggle live · <kbd>1</kbd>/<kbd>2</kbd> panes</span>`
-        : `<span class="hint">Single run · <kbd>L</kbd> toggle live</span>`
-    }
-  </div>
-  ${
-    canCompare
-      ? `<div class="compare-mobile-tabs" role="tablist">
+        ? `<div class="compare-mobile-tabs" role="tablist">
     <button type="button" class="chip" data-mobile-pane="a" aria-pressed="true">A</button>
     <button type="button" class="chip" data-mobile-pane="b" aria-pressed="false">B</button>
   </div>`
-      : ""
-  }
-  <div class="compare-grid${canCompare ? " is-duo" : ""}">
-    ${paneHtml("a", runs, a)}
-    ${canCompare ? paneHtml("b", runs, b) : ""}
+        : ""
+    }
+    <div class="compare-grid${canCompare ? " is-duo" : ""}">
+      ${paneHtml("a", runs, a)}
+      ${canCompare ? paneHtml("b", runs, b) : ""}
+    </div>
   </div>
 </div>`;
     }
@@ -739,12 +775,14 @@ function main() {
             runs.length >= 2
               ? `<a href="${href}?a=${escAttr(runs[0].slug)}&amp;b=${escAttr(runs[1].slug)}">Compare</a>`
               : "";
-          const thumb = `<a href="${href}"><img class="thumb" src="${esc(img || "")}" alt="${esc(e.title)}"${img ? "" : " hidden"}/></a>
-               <a href="${href}" class="thumb-fallback"${img ? " hidden" : ""}>${
-                 demos.length
-                   ? "<strong>No shot yet</strong><span>Demo ready — open to compare live</span>"
-                   : "<strong>No preview</strong><span>Shot / demo missing</span>"
-               }</a>`;
+          const thumb = `<div class="thumb-slot">
+  <a href="${href}"><img class="thumb" src="${esc(img || "")}" alt="${esc(e.title)}"${img ? "" : " hidden"}/></a>
+  <a href="${href}" class="thumb-fallback"${img ? " hidden" : ""}>${
+    demos.length
+      ? "<strong>No shot yet</strong><span>Demo ready — open to compare live</span>"
+      : "<strong>No preview</strong><span>Shot / demo missing</span>"
+  }</a>
+</div>`;
           return `<article class="card"
   data-id="${escAttr(e.id)}"
   data-title="${escAttr(e.title)}"

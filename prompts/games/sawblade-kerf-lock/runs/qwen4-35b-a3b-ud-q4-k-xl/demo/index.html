@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Sawblade Kerf Lock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0d0d;display:flex;justify-content:center;align-items:center;font-family:'JetBrains Mono',monospace}
+#game-container{position:relative;width:100%;height:100%;display:flex;justify-content:center;align-items:center}
+canvas{display:block;background:#1a1a1a;outline:none}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;pointer-events:none;z-index:10}
+#overlay.active{pointer-events:auto}
+.overlay-text{font-family:'Bebas Neue',sans-serif;font-size:64px;letter-spacing:4px;text-transform:uppercase;text-shadow:0 0 30px rgba(0,0,0,0.8);opacity:0;transition:opacity 0.5s}
+.overlay-sub{font-family:'JetBrains Mono',monospace;font-size:16px;color:#aaa;margin-top:10px;opacity:0;transition:opacity 0.5s 0.2s}
+#restart-btn{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:3px;padding:12px 40px;background:#ff6b35;color:#1a1a1a;border:none;cursor:pointer;margin-top:20px;opacity:0;transition:opacity 0.5s 0.4s,transform 0.15s;text-transform:uppercase}
+#restart-btn:hover{transform:scale(1.05)}
+#restart-btn:active{transform:scale(0.95)}
+.visible{opacity:1!important}
+#hud{position:absolute;top:0;left:0;width:100%;padding:15px 20px;display:flex;justify-content:space-between;pointer-events:none;z-index:5;font-family:'JetBrains Mono',monospace;font-size:14px;color:#f0f0f0}
+.hud-left,.hud-right{display:flex;flex-direction:column;gap:4px}
+.hud-right{text-align:right}
+.hud-label{color:#888;font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.hud-value{font-weight:700;font-size:18px}
+.hud-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:3px;color:#ff6b35;margin-bottom:4px}
+@media(max-width:600px){
+#hud{padding:8px 12px;font-size:12px}
+.hud-value{font-size:14px}
+.hud-title{font-size:16px}
+.hud-label{font-size:9px}
+.overlay-text{font-size:40px}
+.overlay-sub{font-size:13px}
+#restart-btn{font-size:22px;padding:10px 30px}
+}
+@media(prefers-reduced-motion:reduce){
+.overlay-text,.overlay-sub,#restart-btn{transition:none}
+}
+</style>
+</head>
+<body>
+<div id="game-container" tabindex="0">
+<canvas id="gameCanvas"></canvas>
+<div id="hud">
+<div class="hud-left">
+<div class="hud-title">SAWBLADE KERF LOCK</div>
+<div><span class="hud-label">RPM </span><span class="hud-value" id="hud-rpm">120</span></div>
+<div><span class="hud-label">SCORE </span><span class="hud-value" id="hud-score">0</span></div>
+</div>
+<div class="hud-right">
+<div><span class="hud-label">BOARDS </span><span class="hud-value" id="hud-boards">0/10</span></div>
+<div><span class="hud-label">MISSES </span><span class="hud-value" id="hud-misses">0</span></div>
+<div><span class="hud-label">STREAK </span><span class="hud-value" id="hud-streak">0</span></div>
+</div>
+</div>
+<div id="overlay" class="active">
+<div class="overlay-text visible" id="overlay-title" style="color:#ff6b35">SAWBLADE KERF LOCK</div>
+<div class="overlay-sub visible" id="overlay-sub">Press SPACE or tap to start cutting</div>
+<button id="restart-btn" style="display:none">RESTART</button>
+</div>
+</div>
+<script>
+(function(){
+"use strict";
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlaySub = document.getElementById('overlay-sub');
+const restartBtn = document.getElementById('restart-btn');
+
+// HUD elements
+const hudRpm = document.getElementById('hud-rpm');
+const hudScore = document.getElementById('hud-score');
+const hudBoards = document.getElementById('hud-boards');
+const hudMisses = document.getElementById('hud-misses');
+const hudStreak = document.getElementById('hud-streak');
+
+// Constants
+const ASPECT = 16/9;
+const TOOTH_COUNT = 24;
+const BLADE_RADIUS_RATIO = 0.22;
+const BOARD_HEIGHT_RATIO = 0.06;
+const PERFECT_WINDOW = 2;
+const GOOD_WINDOW = 5;
+const MAX_PARTICLES = 50;
+const WIN_BOARDS = 10;
+const MIN_RPM = 60;
+const MAX_CONSECUTIVE_MISSES = 5;
+
+// State
+let W, H, bladeX, bladeY, bladeRadius, boardH, guideX;
+let state = 'START'; // START, PLAYING, GAME_OVER, WIN
+let lastTime = 0;
+let animFrame;
+
+// Audio context
+let audioCtx = null;
+let humOsc = null;
+let humGain = null;
+
+function initAudio(){
+    if(audioCtx) return;
+    try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        humGain = audioCtx.createGain();
+        humGain.gain.value = 0;
+        humGain.connect(audioCtx.destination);
+        humOsc = audioCtx.createOscillator();
+        humOsc.type = 'sawtooth';
+        humOsc.frequency.value = 60;
+        const humFilter = audioCtx.createBiquadFilter();
+        humFilter.type = 'lowpass';
+        humFilter.frequency.value = 200;
+        humOsc.connect(humFilter);
+        humFilter.connect(humGain);
+        humOsc.start();
+    } catch(e){}
+}
+
+function playHitSound(perfect){
+    if(!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = perfect ? 220 : 160;
+    gain.gain.value = 0.3;
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.15);
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1)*Math.exp(-i/bufSize*5);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf;
+    const ng = audioCtx.createGain();
+    ng.gain.value = perfect ? 0.2 : 0.1;
+    noise.connect(ng);
+    ng.connect(audioCtx.destination);
+    noise.start();
+}
+
+function playMissSound(){
+    if(!audioCtx) return;
+    const bufSize = audioCtx.sampleRate * 0.3;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1)*Math.exp(-i/bufSize*3);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 800;
+    filter.Q.value = 2;
+    const g = audioCtx.createGain();
+    g.gain.value = 0.4;
+    noise.connect(filter);
+    filter.connect(g);
+    g.connect(audioCtx.destination);
+    noise.start();
+}
+
+function updateHum(rpm){
+    if(!humOsc||!humGain) return;
+    humOsc.frequency.value = rpm * 0.8;
+    humGain.gain.value = Math.min(0.06, rpm/3000);
+}
+
+// Classes
+class Blade {
+    constructor(){this.reset()}
+    reset(){
+        this.angle = 0;
+        this.rpm = 120;
+        this.wobbleAmplitude = 0;
+        this.wobblePhase = 0;
+        this.targetRpm = 120;
+    }
+    update(dt){
+        // Smooth RPM transition
+        this.rpm += (this.targetRpm - this.rpm) * dt * 3;
+        if(this.rpm < MIN_RPM - 5) this.rpm = Math.max(this.rpm, 0);
+        
+        const rps = this.rpm / 60;
+        this.angle += rps * Math.PI * 2 * dt;
+        if(this.angle > Math.PI*2) this.angle -= Math.PI*2;
+        
+        this.wobblePhase += dt * (this.rpm * 0.5);
+        this.wobbleAmplitude *= 0.995; // slow decay
+        
+        updateHum(this.rpm);
+    }
+    getWobbleOffset(){
+        const amp = this.wobbleAmplitude;
+        return {
+            x: Math.sin(this.wobblePhase * 3.7) * amp,
+            y: Math.cos(this.wobblePhase * 2.3) * amp * 0.7,
+            angle: Math.sin(this.wobblePhase * 5.1) * amp * 0.02
+        };
+    }
+    getToothAngle(index){
+        return this.angle + (index / TOOTH_COUNT) * Math.PI * 2;
+    }
+    // Returns angular distance from guide position (right side = 0 radians)
+    closestToothDistance(){
+        let minDist = Infinity;
+        for(let i=0;i<TOOTH_COUNT;i++){
+            let ta = this.getToothAngle(i) % (Math.PI*2);
+            if(ta < 0) ta += Math.PI*2;
+            let dist = ta;
+            if(dist > Math.PI) dist = Math.PI*2 - dist;
+            if(dist < minDist) minDist = dist;
+        }
+        return minDist;
+    }
+    draw(ctx, bx, by, radius){
+        const wob = this.getWobbleOffset();
+        const cx = bx + wob.x;
+        const cy = by + wob.y;
+        const rot = this.angle + wob.angle;
+        
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        
+        // Blade body gradient
+        const grad = ctx.createRadialGradient(0,0,radius*0.1, 0,0,radius);
+        grad.addColorStop(0, '#888');
+        grad.addColorStop(0.3, '#aaa');
+        grad.addColorStop(0.7, '#999');
+        grad.addColorStop(1, '#666');
+        
+        // Draw blade disc
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.85, 0, Math.PI*2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = '#555';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        
+        // Center hole
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.08, 0, Math.PI*2);
+        ctx.fillStyle = '#333';
+        ctx.fill();
+        
+        // Arbor washers
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.15, 0, Math.PI*2);
+        ctx.strokeStyle = '#777';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // Ventilation slots
+        for(let i=0;i<6;i++){
+            const a = (i/6)*Math.PI*2;
+            ctx.save();
+            ctx.rotate(a);
+            ctx.beginPath();
+            ctx.ellipse(radius*0.45, 0, radius*0.12, radius*0.03, 0, 0, Math.PI*2);
+            ctx.fillStyle = '#444';
+            ctx.fill();
+            ctx.restore();
+        }
+        
+        // Teeth
+        const toothHeight = radius * 0.15;
+        const toothWidth = Math.PI*2 / TOOTH_COUNT * 0.4;
+        for(let i=0;i<TOOTH_COUNT;i++){
+            const a = (i/TOOTH_COUNT)*Math.PI*2;
+            const outerR = radius;
+            const innerR = radius * 0.85;
+            
+            ctx.save();
+            ctx.rotate(a);
+            ctx.beginPath();
+            ctx.moveTo(innerR * Math.cos(-toothWidth), innerR * Math.sin(-toothWidth));
+            ctx.lineTo(outerR, 0);
+            ctx.lineTo(innerR * Math.cos(toothWidth), innerR * Math.sin(toothWidth));
+            ctx.closePath();
+            
+            const tGrad = ctx.createLinearGradient(innerR, 0, outerR, 0);
+            tGrad.addColorStop(0, '#ccc');
+            tGrad.addColorStop(0.5, '#eee');
+            tGrad.addColorStop(1, '#fff');
+            ctx.fillStyle = tGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#888';
+            ctx.lineWidth = 0.5;
+            ctx.stroke();
+            ctx.restore();
+        }
+        
+        ctx.restore();
+    }
+}
+
+class Board {
+    constructor(){this.reset()}
+    reset(){
+        this.x = W + 50;
+        this.width = W * 0.6;
+        this.height = boardH;
+        this.cutProgress = 0;
+        this.grainSeed = Math.random()*1000;
+        this.scrolling = false;
+        this.scrollSpeed = 0;
+        this.inCutZone = false;
+    }
+    update(dt){
+        if(this.scrolling){
+            this.x -= this.scrollSpeed * dt;
+        }
+        // Check if in cut zone
+        this.inCutZone = (this.x < guideX + 20 && this.x + this.width > guideX - 20);
+        
+        // Reset if off screen left
+        if(this.x + this.width < -50){
+            this.spawnNew();
+        }
+    }
+    spawnNew(){
+        this.x = W + 20;
+        this.cutProgress = 0;
+        this.grainSeed = Math.random()*1000;
+        this.scrolling = true;
+        this.scrollSpeed = W * 0.15;
+    }
+    advanceCut(){
+        this.scrolling = false;
+        this.cutProgress = Math.min(1, this.cutProgress + 0.1);
+    }
+    draw(ctx){
+        const y = bladeY - this.height/2;
+        
+        // Wood body
+        ctx.fillStyle = '#f0e6d3';
+        ctx.fillRect(this.x, y, this.width, this.height);
+        
+        // Wood grain lines
+        ctx.strokeStyle = 'rgba(180,160,130,0.4)';
+        ctx.lineWidth = 1;
+        const seed = this.grainSeed;
+        for(let i=0;i<8;i++){
+            const gy = y + (i+0.5)/8 * this.height;
+            ctx.beginPath();
+            ctx.moveTo(this.x, gy);
+            for(let gx=this.x;gx<this.x+this.width;gx+=20){
+                const offset = Math.sin((gx+seed)*0.02+i)*2;
+                ctx.lineTo(gx, gy+offset);
+            }
+            ctx.stroke();
+        }
+        
+        // Border
+        ctx.strokeStyle = '#c4a882';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(this.x, y, this.width, this.height);
+        
+        // Cut line indicator
+        if(this.cutProgress > 0){
+            ctx.strokeStyle = 'rgba(100,80,60,0.5)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4,4]);
+            ctx.beginPath();
+            ctx.moveTo(guideX, y);
+            ctx.lineTo(guideX, y + this.height * this.cutProgress);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+    }
+}
+
+class Particle {
+    constructor(x,y,type){
+        this.x = x; this.y = y;
+        this.type = type; // 'chip' or 'spark'
+        const angle = Math.random() * Math.PI * 2;
+        const speed = type === 'spark' ? 200 + Math.random()*300 : 100 + Math.random()*200;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed - 100;
+        this.life = 1;
+        this.maxLife = type === 'spark' ? 0.4 : 0.8;
+        this.size = type === 'spark' ? 2 : 3 + Math.random()*4;
+        this.rotation = Math.random() * Math.PI * 2;
+        this.rotSpeed = (Math.random()-0.5)*10;
+    }
+    update(dt){
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.vy += 600 * dt; // gravity
+        this.life -= dt / this.maxLife;
+        this.rotation += this.rotSpeed * dt;
+        return this.life > 0;
+    }
+    draw(ctx){
+        const alpha = Math.max(0, this.life);
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        ctx.globalAlpha = alpha;
+        if(this.type === 'spark'){
+            ctx.fillStyle = '#ff6b35';
+            ctx.shadowColor = '#ff6b35';
+            ctx.shadowBlur = 5;
+            ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+        } else {
+            ctx.fillStyle = '#d4a373';
+            ctx.beginPath();
+            ctx.moveTo(-this.size/2, -this.size/4);
+            ctx.lineTo(this.size/2, -this.size/3);
+            ctx.lineTo(this.size/3, this.size/3);
+            ctx.lineTo(-this.size/3, this.size/4);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+// Game state
+let blade = new Blade();
+let board = new Board();
+let particles = [];
+let score = 0;
+let boardsCut = 0;
+let consecutiveMisses = 0;
+let totalMisses = 0;
+let flashColor = null;
+let flashAlpha = 0;
+let shakeX = 0, shakeY = 0, shakeIntensity = 0;
+let gameStartTime = 0;
+let inputLocked = false;
+let inputLockTimer = 0;
+
+function resize(){
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    
+    if(vw/vh > ASPECT){
+        H = vh;
+        W = Math.floor(H * ASPECT);
+    } else {
+        W = vw;
+        H = Math.floor(W / ASPECT);
+    }
+    
+    if(W > 800 && vw > 800){
+        W = Math.min(W, 800);
+        H = Math.floor(W / ASPECT);
+    }
+    
+    canvas.width = W;
+    canvas.height = H;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    
+    bladeX = W * 0.35;
+    bladeY = H * 0.55;
+    bladeRadius = W * BLADE_RADIUS_RATIO;
+    boardH = H * BOARD_HEIGHT_RATIO;
+    guideX = bladeX + bladeRadius;
+    
+    board.reset();
+}
+
+function startGame(){
+    state = 'PLAYING';
+    blade.reset();
+    board.reset();
+    board.spawnNew();
+    particles = [];
+    score = 0;
+    boardsCut = 0;
+    consecutiveMisses = 0;
+    totalMisses = 0;
+    flashAlpha = 0;
+    shakeIntensity = 0;
+    gameStartTime = performance.now();
+    overlay.classList.remove('active');
+    overlayTitle.classList.remove('visible');
+    overlaySub.classList.remove('visible');
+    restartBtn.style.display = 'none';
+    restartBtn.classList.remove('visible');
+    container.focus();
+    initAudio();
+}
+
+function endGame(won){
+    state = won ? 'WIN' : 'GAME_OVER';
+    overlay.classList.add('active');
+    
+    if(won){
+        overlayTitle.textContent = 'JOB COMPLETE';
+        overlayTitle.style.color = '#ff6b35';
+        const elapsed = ((performance.now() - gameStartTime)/1000).toFixed(1);
+        const efficiency = Math.round((score / (score + totalMisses)) * 100) || 0;
+        overlaySub.innerHTML = `Score: ${score.toFixed(1)} | Time: ${elapsed}s | Efficiency: ${efficiency}%`;
+    } else {
+        const reason = blade.rpm <= MIN_RPM ? 'BLADE STALL' : 'TOOL DAMAGE';
+        overlayTitle.textContent = reason;
+        overlayTitle.style.color = '#e63946';
+        overlaySub.textContent = `Final Score: ${score.toFixed(1)} | Boards Cut: ${boardsCut}`;
+    }
+    
+    overlayTitle.classList.add('visible');
+    overlaySub.classList.add('visible');
+    restartBtn.style.display = 'block';
+    setTimeout(()=>restartBtn.classList.add('visible'), 50);
+}
+
+function attemptCut(){
+    if(state !== 'PLAYING' || inputLocked) return;
+    if(!board.inCutZone) return;
+    
+    inputLocked = true;
+    inputLockTimer = 0.3;
+    
+    const toothDist = blade.closestToothDistance();
+    // Convert angular distance to pixel distance at blade edge
+    const pixelDist = toothDist * bladeRadius;
+    
+    if(pixelDist <= PERFECT_WINDOW){
+        // Perfect hit
+        onPerfectHit();
+    } else if(pixelDist <= GOOD_WINDOW){
+        // Good hit
+        onGoodHit();
+    } else {
+        // Miss
+        onMiss();
+    }
+}
+
+function onPerfectHit(){
+    score += 1;
+    consecutiveMisses = 0;
+    blade.targetRpm *= 1.02;
+    board.advanceCut();
+    boardsCut++;
+    
+    flashColor = '#ff6b35';
+    flashAlpha = 0.4;
+    
+    // Spawn particles
+    spawnParticles(guideX, bladeY, 'perfect');
+    playHitSound(true);
+    
+    if(boardsCut >= WIN_BOARDS){
+        setTimeout(()=>endGame(true), 500);
+    }
+}
+
+function onGoodHit(){
+    score += 0.5;
+    consecutiveMisses = 0;
+    board.advanceCut();
+    boardsCut++;
+    
+    flashColor = '#ffd166';
+    flashAlpha = 0.3;
+    
+    spawnParticles(guideX, bladeY, 'good');
+    playHitSound(false);
+    
+    if(boardsCut >= WIN_BOARDS){
+        setTimeout(()=>endGame(true), 500);
+    }
+}
+
+function onMiss(){
+    totalMisses++;
+    consecutiveMisses++;
+    blade.targetRpm *= 0.90;
+    blade.wobbleAmplitude = Math.min(blade.wobbleAmplitude + 3, 15);
+    
+    flashColor = '#e63946';
+    flashAlpha = 0.5;
+    shakeIntensity = 8;
+    
+    playMissSound();
+    
+    if(consecutiveMisses >= MAX_CONSECUTIVE_MISSES || blade.rpm < MIN_RPM){
+        setTimeout(()=>endGame(false), 300);
+    }
+}
+
+function spawnParticles(x, y, type){
+    const count = type === 'perfect' ? 12 : 6;
+    for(let i=0;i<count && particles.length<MAX_PARTICLES;i++){
+        particles.push(new Particle(x, y, type==='perfect'?'spark':'chip'));
+    }
+    if(type === 'perfect'){
+        for(let i=0;i<5 && particles.length<MAX_PARTICLES;i++){
+            particles.push(new Particle(x, y, 'chip'));
+        }
+    }
+}
+
+function updateHUD(){
+    hudRpm.textContent = Math.round(blade.rpm);
+    hudScore.textContent = score.toFixed(1);
+    hudBoards.textContent = boardsCut + '/' + WIN_BOARDS;
+    hudMisses.textContent = totalMisses;
+    hudStreak.textContent = consecutiveMisses;
+    
+    // Color code
+    hudRpm.style.color = blade.rpm < 80 ? '#e63946' : blade.rpm < 100 ? '#ffd166' : '#f0f0f0';
+    hudStreak.style.color = consecutiveMisses >= 3 ? '#e63946' : '#f0f0f0';
+}
+
+function drawVignette(){
+    const grad = ctx.createRadialGradient(W/2, H/2, W*0.2, W/2, H/2, W*0.8);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+}
+
+function drawGuideMark(){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(guideX, 0);
+    ctx.lineTo(guideX, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // Guide indicator triangle at top
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.moveTo(guideX - 8, 10);
+    ctx.lineTo(guideX + 8, 10);
+    ctx.lineTo(guideX, 22);
+    ctx.closePath();
+    ctx.fill();
+    
+    // Table surface hint
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(0, bladeY + boardH/2 + 5, W, H - bladeY - boardH/2 - 5);
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, bladeY + boardH/2 + 5);
+    ctx.lineTo(W, bladeY + boardH/2 + 5);
+    ctx.stroke();
+    
+    // Miter slot
+    ctx.fillStyle = '#222';
+    ctx.fillRect(guideX - 3, bladeY + boardH/2 + 5, 6, H);
+    
+    ctx.restore();
+}
+
+function drawTimingIndicator(){
+    // Show how close the nearest tooth is to the guide
+    const toothDist = blade.closestToothDistance();
+    const maxDist = Math.PI / TOOTH_COUNT;
+    const normalized = 1 - (toothDist / maxDist);
+    
+    const indX = guideX;
+    const indY = H - 40;
+    const barW = 80;
+    const barH = 8;
+    
+    ctx.fillStyle = '#333';
+    ctx.fillRect(indX - barW/2, indY, barW, barH);
+    
+    let color = '#555';
+    if(normalized > 0.9) color = '#ff6b35';
+    else if(normalized > 0.7) color = '#ffd166';
+    
+    ctx.fillStyle = color;
+    ctx.fillRect(indX - barW/2, indY, barW * normalized, barH);
+    
+    ctx.font = '10px "JetBrains Mono"';
+    ctx.fillStyle = '#888';
+    ctx.textAlign = 'center';
+    ctx.fillText('TIMING', indX, indY - 4);
+}
+
+function render(timestamp){
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+    
+    // Update
+    if(state === 'PLAYING'){
+        blade.update(dt);
+        board.update(dt);
+        
+        if(inputLockTimer > 0){
+            inputLockTimer -= dt;
+            if(inputLockTimer <= 0) inputLocked = false;
+        }
+        
+        // Check fail conditions continuously
+        if(blade.rpm < MIN_RPM && blade.targetRpm < MIN_RPM){
+            endGame(false);
+        }
+    }
+    
+    // Update particles
+    particles = particles.filter(p => p.update(dt));
+    
+    // Screen shake decay
+    if(shakeIntensity > 0){
+        shakeX = (Math.random()-0.5) * shakeIntensity;
+        shakeY = (Math.random()-0.5) * shakeIntensity;
+        shakeIntensity *= 0.9;
+        if(shakeIntensity < 0.5) shakeIntensity = 0;
+    } else {
+        shakeX = 0; shakeY = 0;
+    }
+    
+    // Flash decay
+    if(flashAlpha > 0){
+        flashAlpha *= 0.92;
+        if(flashAlpha < 0.01) flashAlpha = 0;
+    }
+    
+    // Draw
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    
+    // Background
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(-10, -10, W+20, H+20);
+    
+    // Table surface
+    ctx.fillStyle = '#252525';
+    ctx.fillRect(0, bladeY + boardH/2 + 5, W, H);
+    
+    // Draw guide and table details
+    drawGuideMark();
+    
+    // Draw board
+    board.draw(ctx);
+    
+    // Draw blade
+    blade.draw(ctx, bladeX, bladeY, bladeRadius);
+    
+    // Draw kerf line (cut in table)
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(guideX, bladeY + bladeRadius * 0.85);
+    ctx.lineTo(guideX, bladeY + boardH/2 + 5);
+    ctx.stroke();
+    
+    // Particles
+    for(const p of particles) p.draw(ctx);
+    
+    // Vignette
+    drawVignette();
+    
+    // Flash overlay
+    if(flashAlpha > 0 && flashColor){
+        ctx.fillStyle = flashColor;
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalAlpha = 1;
+    }
+    
+    // Timing indicator
+    if(state === 'PLAYING') drawTimingIndicator();
+    
+    ctx.restore();
+    
+    // Update HUD
+    updateHUD();
+    
+    animFrame = requestAnimationFrame(render);
+}
+
+// Input handling
+function handleInput(e){
+    if(e.type === 'keydown'){
+        if(e.code === 'Space'){
+            e.preventDefault();
+            if(state === 'START' || state === 'GAME_OVER' || state === 'WIN'){
+                startGame();
+            } else {
+                attemptCut();
+            }
+        }
+    } else if(e.type === 'touchstart'){
+        e.preventDefault();
+        if(state === 'START' || state === 'GAME_OVER' || state === 'WIN'){
+            startGame();
+        } else {
+            attemptCut();
+        }
+    }
+}
+
+document.addEventListener('keydown', handleInput);
+container.addEventListener('touchstart', handleInput, {passive: false});
+restartBtn.addEventListener('click', ()=> startGame());
+
+// Prevent scrolling on space
+window.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space') e.preventDefault();
+});
+
+// Init
+window.addEventListener('resize', resize);
+resize();
+lastTime = performance.now();
+animFrame = requestAnimationFrame(render);
+container.focus();
+
+})();
+</script>
+</body>
+</html>

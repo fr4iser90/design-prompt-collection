@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Honeycomb Reduction — FlowCore</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#121212}
+canvas{display:block;width:100vw;height:100vh;object-fit:contain}
+#hint{position:fixed;bottom:6px;right:10px;font:400 9px 'IBM Plex Mono',monospace;color:#333;z-index:2;pointer-events:none;letter-spacing:.05em}
+@media(prefers-reduced-motion:reduce){#hint::after{content:'REDUCED MOTION'}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">SPACE / CLICK RESTART</div>
+<script>
+(function(){
+'use strict';
+
+const C=document.getElementById('c'),X=C.getContext('2d');
+const W=1920,H=1080,DUR=8000,SQRT3=Math.sqrt(3);
+C.width=W;C.height=H;
+
+const CHARCOAL='#121212',GREEN='#00FF9D',PINK='#FF3366',WHITE='#FFFFFF',GREY='#888888';
+const GRID_CX=960,GRID_CY=540;
+const HEX_R=38,GAP=3,COLS=16,ROWS=9;
+const ENTRY_X=GRID_CX-(COLS/2)*(HEX_R*1.5+GAP)-40;
+const EXIT_X=GRID_CX+(COLS/2)*(HEX_R*1.5+GAP)+40;
+
+/* ── Hex Grid ── */
+const hexes=[];
+const hr=HEX_R-GAP;
+for(let c=0;c<COLS;c++){
+  for(let r=0;r<ROWS;r++){
+    const x=GRID_CX+(c-(COLS-1)/2)*(hr*1.5+GAP);
+    const yOff=(c%2)?hr*SQRT3/2:0;
+    const y=GRID_CY+(r-(ROWS-1)/2)*hr*SQRT3+yOff;
+    if(y<GRID_CY-320||y>GRID_CY+320)continue;
+    hexes.push({x,y,c,r,act:0});
+  }
+}
+function nearestHex(px,py){
+  let best=null,bd=Infinity;
+  for(const h of hexes){const d=(h.x-px)**2+(h.y-py)**2;if(d<bd){bd=d;best=h}}
+  return best;
+}
+
+/* ── Particles ── */
+const P_COUNT=50;
+const particles=[];
+const labels=['NOx','CO','N2','CO2'];
+for(let i=0;i<P_COUNT;i++){
+  const lane=(i%7)-3;
+  particles.push({
+    delay:(i/P_COUNT)*3200+Math.random()*60,
+    lane,yBase:GRID_CY+lane*32+(Math.random()-.5)*16,
+    freq:1.5+Math.random()*2.5,amp:3+Math.random()*6,phase:Math.random()*Math.PI*2,
+    size:5+Math.random()*5,jag:Math.floor(Math.random()*5)+4,
+    rotSpeed:(Math.random()-.5)*4,rot:Math.random()*Math.PI*2,
+    converted:false,labelIdx:i%2===0?0:1,exitLabel:i%2===0?2:3,
+    splitDone:false,splitTimer:0
+  });
+}
+
+/* ── Oxygen Fragments ── */
+const frags=[];
+
+/* ── Timing helpers ── */
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+function lerp(a,b,t){return a+(b-a)*t}
+function easeOut(t){return 1-(1-t)*(1-t)}
+function easeIn(t){return t*t}
+
+function particleProgress(p,t){
+  const localT=t-p.delay;
+  if(localT<0)return{x:-120,y:p.yBase,phase:'pre',prog:0};
+  const totalTravel=EXIT_X+200-(-120);
+  const entryFrac=(ENTRY_X-(-120))/totalTravel;
+  const exitFrac=((EXIT_X+200)-ENTRY_X)/totalTravel;
+  const rawDist=localT*0.45;
+  const prog=clamp(rawDist/totalTravel,0,1);
+  
+  // Velocity profile: fast entry, slow middle, fast exit
+  let dist;
+  if(prog<=entryFrac){
+    dist=lerp(-120,ENTRY_X,easeOut(prog/entryFrac));
+  }else if(prog>=1-exitFrac){
+    const ep=(prog-(1-exitFrac))/exitFrac;
+    dist=lerp(EXIT_X,EXIT_X+200,easeIn(ep));
+  }else{
+    const mp=(prog-entryFrac)/(1-entryFrac-exitFrac);
+    dist=lerp(ENTRY_X,EXIT_X,mp);
+  }
+  
+  const jitter=Math.sin(localT*0.001*p.freq+p.phase)*p.amp;
+  const y=p.yBase+jitter;
+  
+  let phase='entry';
+  if(dist>=ENTRY_X&&dist<=EXIT_X)phase='inside';
+  if(dist>EXIT_X)phase='exit';
+  
+  return{x:dist,y,phase,prog,localT};
+}
+
+/* ── Drawing Helpers ── */
+function drawHex(cx,cy,r,fill,stroke,lw){
+  X.beginPath();
+  for(let i=0;i<6;i++){
+    const a=Math.PI/3*i-Math.PI/6;
+    const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);
+    i===0?X.moveTo(px,py):X.lineTo(px,py);
+  }
+  X.closePath();
+  if(fill){X.fillStyle=fill;X.fill()}
+  if(stroke){X.strokeStyle=stroke;X.lineWidth=lw||1;X.stroke()}
+}
+
+function drawJagged(cx,cy,size,n,rot,color,alpha){
+  X.save();X.globalAlpha=alpha;X.translate(cx,cy);X.rotate(rot);
+  X.beginPath();
+  for(let i=0;i<n*2;i++){
+    const a=Math.PI/n*i;
+    const r=i%2===0?size:size*0.45;
+    i===0?X.moveTo(r*Math.cos(a),r*Math.sin(a)):X.lineTo(r*Math.cos(a),r*Math.sin(a));
+  }
+  X.closePath();X.fillStyle=color;X.fill();
+  X.restore();
+}
+
+function drawGlow(cx,cy,r,color,intensity){
+  const g=X.createRadialGradient(cx,cy,0,cx,cy,r);
+  g.addColorStop(0,color);g.addColorStop(1,'rgba(0,0,0,0)');
+  X.save();X.globalAlpha=intensity;X.fillStyle=g;
+  X.fillRect(cx-r,cy-r,r*2,r*2);X.restore();
+}
+
+/* ── Render Frame ── */
+function render(t){
+  X.clearRect(0,0,W,H);
+  X.fillStyle=CHARCOAL;X.fillRect(0,0,W,H);
+
+  /* Determine phase intensities */
+  const mechPhase=t>=2000&&t<5000;
+  const payoffPhase=t>=5000;
+  const problemPhase=t<2000;
+
+  /* Ambient honeycomb glow during payoff */
+  if(payoffPhase){
+    const fade=clamp((t-5000)/500,0,1);
+    drawGlow(GRID_CX,GRID_CY,500,GREEN,fade*0.08);
+  }
+
+  /* ── Draw Honeycomb ── */
+  for(const h of hexes){
+    let fill=CHARCOAL,strokeCol='#333333',lw=1;
+    
+    if(h.act>0){
+      const a=clamp(h.act,0,1);
+      if(a>0.5){
+        const ga=(a-0.5)*2;
+        strokeCol=`rgba(0,255,157,${ga*0.7})`;
+        fill=`rgba(0,255,157,${ga*0.08})`;
+        lw=1.5;
+      }else{
+        // White flash
+        const fa=a*2;
+        strokeCol=`rgba(255,255,255,${fa})`;
+        fill=`rgba(255,255,255,${fa*0.15})`;
+        lw=2;
+      }
+    }else if(payoffPhase){
+      const fade=clamp((t-5000)/800,0,1);
+      strokeCol=`rgba(0,255,157,${fade*0.15})`;
+      lw=1;
+    }
+    
+    drawHex(h.x,h.y,hr,fill,strokeCol,lw);
+    
+    // Catalyst node dot
+    if(h.act>0){
+      const a=clamp(h.act,0,1);
+      const nodeR=3+a*2;
+      const nc=a>0.5?GREEN:`rgba(255,255,255,${a*2})`;
+      X.beginPath();X.arc(h.x,h.y,nodeR,0,Math.PI*2);
+      X.fillStyle=nc;X.fill();
+      
+      if(a>0.3){
+        drawGlow(h.x,h.y,12+a*8,a>0.5?GREEN:WHITE,(a-0.3)*0.4);
+      }
+    }
+  }
+
+  /* ── Update & Draw Particles ── */
+  for(const p of particles){
+    const st=particleProgress(p,t);
+    if(st.phase==='pre')continue;
+    
+    const isConverted=p.converted;
+    const color=isConverted?GREEN:PINK;
+    const label=isConverted?labels[p.exitLabel]:labels[p.labelIdx];
+    
+    // Jagged body
+    p.rot+=p.rotSpeed*0.016;
+    const alpha=st.phase==='exit'?clamp(1-(st.x-EXIT_X)/250,0,1):1;
+    if(alpha<=0)continue;
+    
+    drawJagged(st.x,st.y,p.size,p.jag,p.rot,color,alpha);
+    
+    // Glow
+    if(isConverted){
+      drawGlow(st.x,st.y,p.size*3,GREEN,alpha*0.25);
+    }else{
+      drawGlow(st.x,st.y,p.size*2,PINK,alpha*0.15);
+    }
+    
+    // Label (only show some to avoid clutter)
+    if(p.size>7&&alpha>0.5){
+      X.save();X.globalAlpha=alpha*0.8;
+      X.font='500 9px "IBM Plex Mono",monospace';
+      X.fillStyle=color;X.textAlign='center';
+      X.fillText(label,st.x,st.y-p.size-5);
+      X.restore();
+    }
+    
+    // Conversion logic when inside grid
+    if(st.phase==='inside'&&!p.converted&&!p.splitDone){
+      const nearHex=nearestHex(st.x,st.y);
+      if(nearHex&&nearHex.act<=0&&(st.x-ENTRY_X)/(EXIT_X-ENTRY_X)>0.1&&
+         (st.x-ENTRY_X)/(EXIT_X-ENTRY_X)<0.9){
+        // Trigger conversion
+        nearHex.act=1;
+        p.converted=true;
+        p.splitDone=true;
+        p.splitTimer=t;
+        // Spawn oxygen fragment
+        frags.push({
+          x:st.x,y:st.y,vx:1.5+Math.random(),vy:(Math.random()-.5)*3,
+          life:t,born:t,size:2.5,alpha:1
+        });
+      }
+    }
+  }
+
+  /* ── Oxygen Fragments ── */
+  for(let i=frags.length-1;i>=0;i--){
+    const f=frags[i];
+    const age=(t-f.born)/300;
+    if(age>1){frags.splice(i,1);continue}
+    f.x+=f.vx;f.y+=f.vy;
+    f.alpha=1-age;
+    f.size=2.5*(1-age*0.5);
+    X.save();X.globalAlpha=f.alpha;
+    X.beginPath();X.arc(f.x,f.y,f.size,0,Math.PI*2);
+    X.fillStyle=PINK;X.fill();X.restore();
+  }
+
+  /* ── Decay hex activation in payoff ── */
+  if(payoffPhase){
+    for(const h of hexes){
+      if(h.act>0.5){
+        h.act=lerp(h.act,0.3,0.01);
+      }
+    }
+  }
+
+  /* ── Text Overlays ── */
+  
+  // Brand: FlowCore — always visible, top center
+  X.save();
+  X.font='800 22px Syne,sans-serif';
+  X.fillStyle=WHITE;X.globalAlpha=0.6;X.textAlign='center';
+  X.letterSpacing='4px';
+  X.fillText('FLOWCORE',W/2,52);
+  X.restore();
+  
+  // Thin line under brand
+  X.save();X.strokeStyle='#333';X.lineWidth=1;X.globalAlpha=0.3;
+  X.beginPath();X.moveTo(W/2-60,62);X.lineTo(W/2+60,62);X.stroke();
+  X.restore();
+
+  // Phase title cards
+  if(problemPhase){
+    const fadeIn=clamp(t/800,0,1);
+    X.save();X.globalAlpha=fadeIn;
+    
+    // Pill background
+    const tx=100,ty=H-120;
+    X.fillStyle='rgba(18,18,18,0.85)';
+    roundRect(X,tx-16,ty-40,280,80,6);X.fill();
+    X.strokeStyle=PINK;X.lineWidth=1.5;X.globalAlpha=fadeIn*0.6;
+    roundRect(X,tx-16,ty-40,280,80,6);X.stroke();
+    
+    X.globalAlpha=fadeIn;
+    X.font='800 36px Syne,sans-serif';X.fillStyle=WHITE;X.textAlign='left';
+    X.fillText('TOXIC INPUT',tx,ty);
+    X.font='400 14px "IBM Plex Mono",monospace';X.fillStyle=PINK;
+    X.fillText('NOx / CO',tx,ty+24);
+    X.restore();
+  }
+
+  if(mechPhase){
+    const mt=t-2000;
+    const fadeIn=clamp(mt/400,0,1);
+    X.save();X.globalAlpha=fadeIn;
+    X.font='500 16px "IBM Plex Mono",monospace';
+    X.fillStyle=WHITE;X.textAlign='center';X.globalAlpha=fadeIn*0.7;
+    X.fillText('CATALYTIC REDUCTION',W/2,100);
+    
+    // Animated catalyst indicator dots
+    const pulse=Math.sin(mt*0.008)*0.5+0.5;
+    X.fillStyle=GREEN;X.globalAlpha=fadeIn*pulse*0.6;
+    X.beginPath();X.arc(W/2-120,96,4,0,Math.PI*2);X.fill();
+    X.beginPath();X.arc(W/2+120,96,4,0,Math.PI*2);X.fill();
+    X.restore();
+  }
+
+  if(payoffPhase){
+    const pt=t-5000;
+    const fadeIn=clamp(pt/400,0,1);
+    X.save();X.globalAlpha=fadeIn;
+    
+    const tx=W-100,ty=H-120;
+    X.fillStyle='rgba(18,18,18,0.85)';
+    roundRect(X,tx-264,ty-40,280,80,6);X.fill();
+    X.strokeStyle=GREEN;X.lineWidth=1.5;X.globalAlpha=fadeIn*0.6;
+    roundRect(X,tx-264,ty-40,280,80,6);X.stroke();
+    
+    X.globalAlpha=fadeIn;
+    X.font='800 36px Syne,sans-serif';X.fillStyle=WHITE;X.textAlign='right';
+    X.fillText('CLEAN OUTPUT',tx,ty);
+    X.font='400 14px "IBM Plex Mono",monospace';X.fillStyle=GREEN;
+    X.fillText('N₂ / CO₂',tx,ty+24);
+    X.restore();
+  }
+
+  // Timeline bar at very bottom
+  X.save();
+  X.fillStyle='#222';X.fillRect(0,H-3,W,3);
+  X.fillStyle=payoffPhase?GREEN:PINK;
+  X.fillRect(0,H-3,W*(t/DUR),3);
+  X.restore();
+
+  // Timecode
+  X.save();X.font='400 10px "IBM Plex Mono",monospace';
+  X.fillStyle='#444';X.textAlign='left';
+  X.fillText((t/1000).toFixed(1)+'s',12,H-10);
+  X.restore();
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+}
+
+/* ── Animation Loop ── */
+let startTime=null,running=true,rafId=null;
+
+function resetState(){
+  startTime=null;
+  for(const p of particles){p.converted=false;p.splitDone=false;p.splitTimer=0}
+  for(const h of hexes){h.act=0}
+  frags.length=0;
+}
+
+function tick(ts){
+  if(!startTime)startTime=ts;
+  let t=((ts-startTime)%DUR);
+  
+  // Reset state at loop boundary
+  const prevT=((ts-startTime-DUR*0.02)%DUR);
+  if(prevT>t){
+    for(const p of particles){p.converted=false;p.splitDone=false}
+    for(const h of hexes){h.act=0}
+    frags.length=0;
+  }
+  
+  // Pre-compute hex activations based on deterministic simulation
+  // We need to simulate from t=0 to current t for consistency
+  // Instead, we use a deterministic approach: compute which particles should be converted
+  
+  // Actually, let's just run the full simulation each frame deterministically
+  simFrame(t);
+  
+  render(t);
+  
+  if(running)rafId=requestAnimationFrame(tick);
+}
+
+/* Deterministic simulation for consistent looping */
+function simFrame(t){
+  // Reset
+  for(const h of hexes)h.act=0;
+  frags.length=0;
+  
+  for(const p of particles){
+    const st=particleProgress(p,t);
+    if(st.phase!=='inside'){
+      // Check if particle passed through and was converted (for visual continuity)
+      // We track this by checking if the particle's position relative to grid indicates it already converted
+      continue;
+    }
+    
+    // For particles inside the grid, check if they're past the conversion zone
+    const frac=(st.x-ENTRY_X)/(EXIT_X-ENTRY_X);
+    if(frac>0.5){
+      // This particle has been inside long enough — mark as converted
+      p.converted=true;
+      // Activate a hex near its position
+      const nh=nearestHex(st.x,st.y);
+      if(nh)nh.act=1;
+    }
+  }
+  
+  // In payoff phase, activate more hexes for ambient glow
+  if(t>=5000){
+    const glowFade=clamp((t-5000)/800,0,1);
+    for(const h of hexes){
+      if(h.act<glowFade*0.3){
+        h.act=Math.max(h.act,glowFade*0.3);
+      }
+    }
+  }
+  
+  // Generate fragments for recently converted particles
+  for(const p of particles){
+    const st=particleProgress(p,t);
+    if(st.phase==='inside'&&!p.splitDone){
+      const frac=(st.x-ENTRY_X)/(EXIT_X-ENTRY_X);
+      if(frac>0.3&&frac<0.7){
+        p.splitDone=true;
+        frags.push({
+          x:st.x,y:st.y,vx:2+Math.random()*2,vy:(Math.random()-.5)*4,
+          born:t-100,size:2.5,alpha:1
+        });
+      }
+    }
+  }
+  
+  // Animate fragments
+  for(let i=frags.length-1;i>=0;i--){
+    const f=frags[i];
+    const age=(t-f.born)/400;
+    if(age>1){frags.splice(i,1);continue}
+    f.x+=f.vx;f.y+=f.vy;
+    f.alpha=1-age;
+    f.size=2.5*(1-age*0.6);
+  }
+}
+
+/* ── Reduced Motion ── */
+const rmq=window.matchMedia('(prefers-reduced-motion: reduce)');
+function handleReducedMotion(){
+  if(rmq.matches){
+    running=false;
+    if(rafId)cancelAnimationFrame(rafId);
+    // Show static frame at 4.0s
+    simFrame(4000);
+    render(4000);
+  }else{
+    running=true;
+    resetState();
+    rafId=requestAnimationFrame(tick);
+  }
+}
+rmq.addEventListener('change',handleReducedMotion);
+
+/* ── Controls ── */
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();resetState();if(!running){running=true;rafId=requestAnimationFrame(tick)}}
+});
+C.addEventListener('click',()=>{resetState();if(!running&&!rmq.matches){running=true;rafId=requestAnimationFrame(tick)}});
+
+/* ── Init ── */
+if(rmq.matches){
+  handleReducedMotion();
+}else{
+  rafId=requestAnimationFrame(tick);
+}
+
+})();
+</script>
+</body>
+</html>
