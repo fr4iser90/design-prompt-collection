@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 341 | 642 | 300 | 41 |
+| 341 | 648 | 300 | 41 |
 
 ## Quick start
 
@@ -2616,9 +2616,11 @@ Copper bar slides in warm, then oxidizes through four chemically-accurate stages
 
 [prompt](prompts/motion-graphics/oxidized-copper-timeline/prompt.md) · [extended](prompts/motion-graphics/oxidized-copper-timeline/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/oxidized-copper-timeline/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.6s | 183s | 3 | [open](prompts/motion-graphics/oxidized-copper-timeline/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2732,9 +2734,11 @@ Scroll-driven slip-casting sequence: viscous SVG path morphs pour, drain, trim, 
 
 [prompt](prompts/motion-graphics/slip-cast-morph-pour/prompt.md) · [extended](prompts/motion-graphics/slip-cast-morph-pour/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/slip-cast-morph-pour/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 5.9s | 171s | 2 | [open](prompts/motion-graphics/slip-cast-morph-pour/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3801,9 +3805,11 @@ Tap once to brake a spinning gyroscope disc so its needle stops inside the gold 
 
 [prompt](prompts/games/gyroscope-needle-thread/prompt.md) · [extended](prompts/games/gyroscope-needle-thread/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.6s | 244s | — | — |
 
 ---
 
@@ -3951,9 +3957,11 @@ Hold pointer to weld seams on a deep-sea hull; release precisely at seam end or 
 
 [prompt](prompts/games/pressure-hull-weld-seal/prompt.md) · [extended](prompts/games/pressure-hull-weld-seal/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 200s | — | — |
 
 ---
 
@@ -4520,9 +4528,11 @@ Continuous barchan dune heightmap mesh where horizontal drag rotates wind vector
 
 [prompt](prompts/webgl/aeolian-dune-field-simulation/prompt.md) · [extended](prompts/webgl/aeolian-dune-field-simulation/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/aeolian-dune-field-simulation/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.7s | 188s | 2 | [open](prompts/webgl/aeolian-dune-field-simulation/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -5734,9 +5744,11 @@ Draggable subtitle blocks stretch over a waveform band — letters elongate like
 
 [prompt](prompts/interfaces/subtitle-timing-waveform-conductor/prompt.md) · [extended](prompts/interfaces/subtitle-timing-waveform-conductor/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/subtitle-timing-waveform-conductor/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.5s | 150s | 7 | [open](prompts/interfaces/subtitle-timing-waveform-conductor/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 

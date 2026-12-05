@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>Aeolian Dune Field</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Canela&family=Space+Mono:wght@400&display=swap" rel="stylesheet">
+<style*{}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1A0F07}
+canvas#c{display:block;width:100vw;height:100vh;touch-action:none}
+#overlay{position:absolute;top:0;left:0;z-index:1;padding:clamp(1.5rem,4vw,3rem);pointer-events:none;user-select:none}
+#overlay h1{font-family:'Canela',Georgia,'Times New Roman',serif;font-size:clamp(2rem,5vw,4.5rem);font-weight:400;color:#E6C89C;letter-spacing:.02em;line-height:1.1;margin-bottom:.5rem}
+#overlay p{font-family:'Space Mono',monospace;font-size:.75rem;color:rgba(230,200,156,.7);text-transform:uppercase;letter-spacing:.08em}
+@media(prefers-reduced-motion:reduce){#overlay{opacity:1}}
+</style>
+</head>
+<body>
+<div id="overlay"><h1>Aeolian Dune Field</h1><p>drag to rotate wind · 0°–360°</p></div>
+<canvas id="c"></canvas>
+
+<script id="vs-terrain" type="x-shader/x-vertex">#version 300 es
+precision highp float;
+
+layout(location=0) in vec2 aPos;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform float uWindDir;
+uniform float uRevealProgress;
+uniform float uTime;
+
+out vec3 vWorldPos;
+out float vHeight;
+
+// ---- Hash & Value Noise ----
+float hash(vec2 p){
+    return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);
+}
+
+float vnoise(vec2 p){
+    vec2 i=floor(p);
+    vec2 f=fract(p);
+    float a=hash(i);
+    float b=hash(i+vec2(1,0));
+    float c=hash(i+vec2(0,1));
+    float d=hash(i+vec2(1,1));
+    vec2 u=f*f*(3.0-2.0*f);
+    return mix(mix(a,b,u.x),mix(c,d,u.x),u.y);
+}
+
+float fbm(vec2 p,int octaves){
+    float val=0.0,amp=0.5,frq=1.0;
+    for(int i=0;i<8;i++){
+        if(i>=octaves) break;
+        val+=amp*vnoise(p*frq);
+        frq*=2.03;
+        amp*=0.48;
+    }
+    return val;
+}
+
+// ---- Barchan Dune Profile ----
+float barchan(vec2 p, vec2 wind, float seed){
+    vec2 wdir=vec2(cos(wind.x),sin(wind.x));
+    vec2 perp=vec2(-wdir.y,wdir.x);
+
+    // Cell grid with jitter
+    float cellSize=380.0+seed*120.0;
+    vec2 gp=p/cellSize;
+    vec2 gi=floor(gp);
+    vec2 gf=fract(gp);
+
+    float minDist=1e5;
+    float bestJitterX=0.0, bestJitterZ=0.0;
+
+    for(int dx=-1;dx<=1;dx++){
+        for(int dz=-1;dz<=1;dz++){
+            vec2 off=vec2(float(dx),float(dz));
+            vec2 cid=gi+off;
+            float jx=hash(cid+vec2(seed*7.31,seed*13.17));
+            float jz=hash(cid+vec2(seed*23.71,seed*37.13));
+            vec2 center=off+vec2(jx,jz);
+            float dist=length(gf-center);
+            if(dist<minDist){
+                minDist=dist;
+                bestJitterX=jx;
+                bestJitterZ=jz;
+            }
+        }
+    }
+
+    // Local coordinates relative to nearest barchan center
+    vec2 local=(gf-vec2(bestJitterX,bestJitterZ))*cellSize;
+
+    float along=dot(local,wdir);
+    float across=dot(local,perp);
+
+    // Size variation per barchan
+    float sizeVar=0.7+0.6*hash(vec2(bestJitterX,bestJitterZ)+seed*5.0);
+    float W=100.0*sizeVar;
+    float L=160.0*sizeVar;
+
+    // Cross-wind profile (parabolic)
+    float t=across/W;
+    if(abs(t)>1.0) return 0.0;
+    float crossProfile=1.0-t*t;
+
+    // Along-wind profile: gentle windward, steep slip face
+    float height=0.0;
+    if(along<0.0){
+        // Windward (stoss) side: ~12 degree slope
+        float normAlong=along/(L*0.65);
+        height=crossProfile*max(0.0,1.0-normAlong*normAlong);
+    } else {
+        // Leeward (slip) face: ~33 degrees (angle of repose)
+        float normAlong=along/(L*0.35);
+        height=crossProfile*max(0.0,1.0-normAlong);
+    }
+
+    // Horn extension: crescent tips curve downstream
+    float hornFactor=max(0.0,abs(t)-0.4)/0.6;
+    float hornExtend=hornFactor*L*0.25;
+    float hornPos=along-hornExtend;
+    if(hornPos>0.0 && height>0.001){
+        float hornNorm=hornPos/(L*0.4);
+        height*=max(0.0,1.0-hornNorm*hornNorm);
+    }
+
+    height=max(0.0,height);
+
+    // Asymmetry based on wind-relative position
+    float asym=smoothstep(-0.3,0.3,t)*0.15;
+    height*=1.0+asym*sin(bestJitterX*6.283);
+
+    return height;
+}
+
+void main(){
+    vec2 worldXZ=aPos*2000.0; // -2km to +2km
+
+    // Base undulation from FBM noise
+    float base=fbm(worldXZ*0.0015+vec2(uWindDir*0.1),5)*8.0;
+
+    // Barchan dune layer
+    float dunes=barchan(worldXZ,vec2(uWindDir,0.0),42.0)*45.0;
+
+    // Secondary smaller dunes
+    float smallDunes=barchan(worldXZ+vec2(190.0,310.0),vec2(uWindDir,0.0),17.0)*15.0;
+
+    float totalHeight=base+dunes+smallDunes;
+
+    // Reveal animation: radial cascade from camera
+    vec2 camXZ=vec2(0.0,1600.0);
+    float distFromCam=length(worldXZ-camXZ);
+    float maxDist=4500.0;
+    float revealMask=smoothstep(0.0,1.0,(uRevealProgress*1.5-distFromCam/maxDist)*2.0);
+    revealMask=clamp(revealMask,0.0,1.0);
+
+    totalHeight*=revealMask;
+
+    vec3 worldPos=vec3(worldXZ.x,totalHeight,worldXZ.y);
+
+    vWorldPos=worldPos;
+    vHeight=totalHeight;
+
+    gl_Position=uProj*uView*vec4(worldPos,1.0);
+}
+</script>
+
+<script id="fs-terrain" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+
+in vec3 vWorldPos;
+in float vHeight;
+
+uniform vec3 uLightDir;
+uniform float uWindDir;
+
+out vec4 fragColor;
+
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+
+float vnoise(vec2 p){
+    vec2 i=floor(p); vec2 f=fract(p);
+    float a=hash(i),b=hash(i+vec2(1,0)),c=hash(i+vec2(0,1)),d=hash(i+vec2(1,1));
+    vec2 u=f*f*(3.0-2.0*f);
+    return mix(mix(a,b,u.x),mix(c,d,u.x),u.y);
+}
+
+void main(){
+    // Analytic normals from screen-space derivatives
+    vec3 dx=dFdx(vWorldPos);
+    vec3 dy=dFdy(vWorldPos);
+    vec3 N=normalize(cross(dy,dx));
+    if(N.y<0.0) N=-N;
+
+    vec3 L=normalize(uLightDir);
+
+    // Lambertian diffuse
+    float NdotL=max(0.0,dot(N,L));
+
+    // Self-shadow: darken leeward-facing surfaces
+    vec2 windDir=vec2(cos(uWindDir),sin(uWindDir));
+    float leeward=dot(normalize(vec2(dx.z,-dx.x)+vec2(0.001)),windDir);
+    float shadowTerm=1.0-smoothstep(0.0,0.5,leeward)*0.35;
+
+    // Concavity darkening
+    float concavity=smoothstep(5.0,-5.0,vHeight);
+
+    // Slope factor for color variation
+    float slopeFactor=N.y;
+
+    // Color palette
+    vec3 sandBase=vec3(0.761,0.584,0.420);   // #C2956B
+    vec3 sandHigh=vec3(0.902,0.784,0.612);   // #E6C89C
+    vec3 sandDark=vec3(0.545,0.412,0.078);   // #8B6914
+
+    // Blend colors based on lighting and orientation
+    vec3 col=mix(sandDark,sandBase,slopeFactor*0.7+NdotL*0.3);
+    col=mix(col,sandHigh,NdotL*slopeFactor*0.6);
+    col*=shadowTerm;
+    col=mix(col,sandDark*0.6,concavity*0.4);
+
+    // Fragment-level grain noise
+    float grain=vnoise(vWorldPos.xz*3.0)*0.06-0.03;
+    col+=grain;
+
+    // Distance fog toward background
+    float dist=length(vWorldPos.xz);
+    float fog=smoothstep(1500.0,4000.0,dist);
+    vec3 bgCol=vec3(0.102,0.059,0.027); // #1A0F07
+    col=mix(col,bgCol,fog*0.7);
+
+    fragColor=vec4(col,1.0);
+}
+</script>
+
+<script id="vs-post" type="x-shader/x-vertex">#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos;
+out vec2 vUV;
+void main(){
+    vUV=aPos*0.5+0.5;
+    gl_Position=vec4(aPos,0.0,1.0);
+}
+</script>
+
+<script id="fs-post" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+
+in vec2 vUV;
+uniform sampler2D uScene;
+uniform vec2 uResolution;
+uniform float uTime;
+
+out vec4 fragColor;
+
+void main(){
+    vec2 uv=vUV;
+
+    // Heat shimmer: subtle horizontal UV distortion
+    // Phase-shifted sine wave, amplitude scaled by luminance (crest detection)
+    vec3 sceneCol=texture(uScene,uv).rgb;
+    float lum=dot(sceneCol,vec3(0.299,0.587,0.114));
+
+    // Only apply shimmer above luminance threshold (dune crests)
+    float crestMask=smoothstep(0.25,0.5,lum);
+
+    // Horizontal phase shift so it doesn't pulse uniformly
+    float phase=uv.x*40.0+uv.y*15.0;
+    float shimmer=sin(phase+uTime*2.5)*cos(uTime*1.7+uv.y*25.0);
+
+    // Max displacement ~1.5 pixels
+    float maxDisp=1.5/uResolution.y;
+    vec2 offset=vec2(shimmer*maxDisp*crestMask,0.0);
+
+    vec3 finalCol=texture(uScene,uv+offset).rgb;
+
+    fragColor=vec4(finalCol,1.0);
+}
+</script>
+
+<script>
+(function(){
+'use strict';
+
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
+if(!gl){document.body.innerHTML='<p style="color:#E6C89C;padding:2rem;">WebGL2 not supported.</p>';return;}
+
+// ---- Resize ----
+function resize(){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    canvas.width=window.innerWidth*dpr;
+    canvas.height=window.innerHeight*dpr;
+}
+resize();
+window.addEventListener('resize',resize);
+
+// ---- Shader compilation ----
+function createShader(src,type){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,src);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+        console.error(gl.getShaderInfoLog(s));
+        gl.deleteShader(s);
+        return null;
+    }
+    return s;
+}
+
+function createProgram(vsSrc,fsSrc){
+    const vs=createShader(vsSrc,gl.VERTEX_SHADER);
+    const fs=createShader(fsSrc,gl.FRAGMENT_SHADER);
+    const prog=gl.createProgram();
+    gl.attachShader(prog,vs);
+    gl.attachShader(prog,fs);
+    gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
+        console.error(gl.getProgramInfoLog(prog));
+        return null;
+    }
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return prog;
+}
+
+const terrainVS=document.getElementById('vs-terrain').textContent;
+const terrainFS=document.getElementById('fs-terrain').textContent;
+const postVS=document.getElementById('vs-post').textContent;
+const postFS=document.getElementById('fs-post').textContent;
+
+const terrainProg=createProgram(terrainVS,terrainFS);
+const postProg=createProgram(postVS,postFS);
+
+// Terrain uniforms
+const uProj=gl.getUniformLocation(terrainProg,'uProj');
+const uView=gl.getUniformLocation(terrainProg,'uView');
+const uWindDir=gl.getUniformLocation(terrainProg,'uWindDir');
+const uRevealProgress=gl.getUniformLocation(terrainProg,'uRevealProgress');
+const uLightDir=gl.getUniformLocation(terrainProg,'uLightDir');
+const uTimeT=gl.getUniformLocation(terrainProg,'uTime');
+
+// Post uniforms
+const uScene=gl.getUniformLocation(postProg,'uScene');
+const uResolution=gl.getUniformLocation(postProg,'uResolution');
+const uTimeP=gl.getUniformLocation(postProg,'uTime');
+
+// ---- Terrain Geometry ----
+const GRID=256;
+const verts=new Float32Array(GRID*GRID*2);
+for(let j=0;j<GRID;j++){
+    for(let i=0;i<GRID;i++){
+        const idx=(j*GRID+i)*2;
+        verts[idx]=(i/(GRID-1))*2-1;
+        verts[idx+1]=(j/(GRID-1))*2-1;
+    }
+}
+
+const indices=[];
+for(let j=0;j<GRID-1;j++){
+    for(let i=0;i<GRID-1;i++){
+        const a=j*GRID+i;
+        const b=a+1;
+        const c=a+GRID;
+        const d=c+1;
+        indices.push(a,c,b,b,c,d);
+    }
+}
+const indicesArr=new Uint32Array(indices);
+
+const vao=gl.createVertexArray();
+gl.bindVertexArray(vao);
+
+const vbo=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+
+const ebo=gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ebo);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indicesArr,gl.STATIC_DRAW);
+
+const indexCount=indices.length;
+
+// Fullscreen quad for post-process
+const quadVAO=gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+const quadVBO=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,quadVBO);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.bindVertexArray(null);
+
+// ---- Framebuffer ----
+let fbo,fboTex,fboDepth;
+function setupFBO(){
+    if(fbo){gl.deleteFramebuffer(fbo);gl.deleteTexture(fboTex);gl.deleteRenderbuffer(fboDepth);}
+    const w=canvas.width,h=canvas.height;
+
+    fboTex=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,fboTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+
+    fboDepth=gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER,fboDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+
+    fbo=gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fboTex,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,fboDepth);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+setupFBO();
+let lastW=canvas.width,lastH=canvas.height;
+
+// ---- Matrix Utilities ----
+function perspective(fov,aspect,near,far){
+    const f=1.0/Math.tan(fov/2);
+    const nf=1.0/(near-far);
+    return new Float32Array([
+        f/aspect,0,0,0,
+        0,f,0,0,
+        0,0,(far+near)*nf,-1,
+        0,0,2*far*near*nf,0
+    ]);
+}
+
+function lookAt(eye,target,up){
+    const zx=eye[0]-target[0],zy=eye[1]-target[1],zz=eye[2]-target[2];
+    let len=1/Math.sqrt(zx*zx+zy*zy+zz*zz);
+    const fz=zx*len,fy=zy*len,fzz=zz*len;
+    const sx=up[1]*fzz-up[2]*fy,sy=up[2]*fz-up[0]*fzz,sz=up[0]*fy-up[1]*fz;
+    len=1/Math.sqrt(sx*sx+sy*sy+sz*sz);
+    const sxs=sx*len,sys=sy*len,szs=sz*len;
+    const ux=fys*zz-fz*sys,uy=fz*sxs-szs*fz,uz=fzs*sy-fxs*sys; // wrong, fix:
+    // Actually compute properly:
+    const ux2=fy*fzz-fzz*0; // let me redo this cleanly
+    // Recompute
+    const uux=fy*fzz-fzz*0, uuy=fzz*sxs-fxs*fzz, uuz=fxs*0-fy*sxs;
+    // This is getting messy. Let me use a clean implementation.
+    // Right vector R = normalize(cross(forward, up))
+    // Forward = normalize(target - eye) -> negated for z
+    // U = cross(R, forward_negated)
+
+    // Cleaner approach:
+    const fx=target[0]-eye[0], fy2=target[1]-eye[1], fz2=target[2]-eye[2];
+    const fl=1/Math.sqrt(fx*fx+fy2*fy2+fz2*fz2);
+    const fxd=fx*fl,fyd=fy2*fl,fzd=fz2*fl;
+
+    const rxx=fyd*up[2]-fzd*up[1], rxy=fzd*up[0]-fxd*up[2], rxz=fxd*up[1]-fyd*up[0];
+    const rl=1/Math.sqrt(rxx*rxx+rxy*rxy+rxz*rxz);
+    const rxd=rxx*rl,ryd=rxy*rl,rzd=rxz*rl;
+
+    const uxx=ryd*fzd-rzd*fyd, uyy=rzd*fxd-rxd*fzd, uxz=rxd*fyd-ryd*fxd;
+
+    return new Float32Array([
+        rxd,uxx,-fxd,0,
+        ryd,uyy,-fyd,0,
+        rzd,uzx,-fzd,0,
+        -(rxd*eye[0]+ryd*eye[1]+rzd*eye[2]),-(uxx*eye[0]+uyy*eye[1]+uzx*eye[2]),fxd*eye[0]+fyd*eye[1]+fzd*eye[2],1
+    ]);
+}
+
+// Actually let me just write a correct lookAt:
+function makeLookAt(eye,center,up){
+    const zAxis=[eye[0]-center[0],eye[1]-center[1],eye[2]-center[2]];
+    let len=Math.sqrt(zAxis[0]*zAxis[0]+zAxis[1]*zAxis[1]+zAxis[2]*zAxis[2]);
+    zAxis[0]/=len;zAxis[1]/=len;zAxis[2]/=len;
+
+    const xAxis=[up[1]*zAxis[2]-up[2]*zAxis[1],up[2]*zAxis[0]-up[0]*zAxis[2],up[0]*zAxis[1]-up[1]*zAxis[0]];
+    len=Math.sqrt(xAxis[0]*xAxis[0]+xAxis[1]*xAxis[1]+xAxis[2]*xAxis[2]);
+    if(len<1e-6){xAxis[0]=1;xAxis[1]=0;xAxis[2]=0;}else{xAxis[0]/=len;xAxis[1]/=len;xAxis[2]/=len;}
+
+    const yAxis=[zAxis[1]*xAxis[2]-zAxis[2]*xAxis[1],zAxis[2]*xAxis[0]-zAxis[0]*xAxis[2],zAxis[0]*xAxis[1]-zAxis[1]*xAxis[0]];
+
+    return new Float32Array([
+        xAxis[0],yAxis[0],zAxis[0],0,
+        xAxis[1],yAxis[1],zAxis[1],0,
+        xAxis[2],yAxis[2],zAxis[2],0,
+        -(xAxis[0]*eye[0]+xAxis[1]*eye[1]+xAxis[2]*eye[2]),
+        -(yAxis[0]*eye[0]+yAxis[1]*eye[1]+yAxis[2]*eye[2]),
+        -(zAxis[0]*eye[0]+zAxis[1]*eye[1]+zAxis[2]*eye[2]),
+        1
+    ]);
+}
+
+// ---- State ----
+let targetWindDir=0.8;
+let currentWindDir=0.8;
+let startTime=performance.now()/1000;
+let isDragging=false;
+let lastPointerX=0;
+
+// ---- Input ----
+function onPointerDown(e){
+    isDragging=true;
+    lastPointerX=e.clientX!==undefined?e.clientX:e.touches[0].clientX;
+}
+function onPointerMove(e){
+    if(!isDragging)return;
+    const x=e.clientX!==undefined?e.clientX:e.touches[0].clientX;
+    const dx=(x-lastPointerX)/window.innerWidth;
+    targetWindDir+=dx*Math.PI*2;
+    lastPointerX=x;
+}
+function onPointerUp(){isDragging=false;}
+
+canvas.addEventListener('mousedown',onPointerDown);
+canvas.addEventListener('mousemove',onPointerMove);
+window.addEventListener('mouseup',onPointerUp);
+canvas.addEventListener('touchstart',e=>{e.preventDefault();onPointerDown(e.touches[0]);},{passive:false});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();onPointerMove(e.touches[0]);},{passive:false});
+window.addEventListener('touchend',onPointerUp);
+
+// ---- Light direction (sun at ~75° elevation) ----
+const sunElev=75*Math.PI/180;
+const sunAzim=0.3;
+const lightDir=[Math.cos(sunElev)*Math.sin(sunAzim),Math.sin(sunElev),Math.cos(sunElev)*Math.cos(sunAzim)];
+
+// ---- Render Loop ----
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function render(){
+    const now=performance.now()/1000;
+    const elapsed=now-startTime;
+    const time=reducedMotion?0:elapsed;
+
+    // Check resize
+    if(canvas.width!==lastW||canvas.height!==lastH){
+        resize();
+        setupFBO();
+        lastW=canvas.width;lastH=canvas.height;
+    }
+
+    // Lerp wind direction
+    if(!reducedMotion){
+        currentWindDir+=(targetWindDir-currentWindDir)*0.12;
+    }else{
+        currentWindDir=targetWindDir;
+    }
+
+    // Reveal progress
+    let revealProgress;
+    if(reducedMotion){
+        revealProgress=1.0;
+    }else{
+        const raw=Math.min(elapsed/2.0,1.0);
+        // Cubic ease in-out
+        revealProgress=raw<0.5?4*raw*raw*raw:1-Math.pow(-2*raw+2,3)/2;
+    }
+
+    // Camera with ambient drift
+    const driftAngle=reducedMotion?0:Math.sin(time/30*Math.PI*2)*2*Math.PI/180;
+    const camDist=1800;
+    const camHeight=900;
+    const camX=Math.sin(driftAngle)*camDist;
+    const camZ=Math.cos(driftAngle)*camDist;
+    const eye=[camX,camHeight,camZ];
+    const center=[0,0,0];
+    const up=[0,1,0];
+
+    const aspect=canvas.width/canvas.height;
+    const proj=perspective(50*Math.PI/180,aspect,10,8000);
+    const view=makeLookAt(eye,center,up);
+
+    // Pass 1: Render terrain to FBO
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clearColor(0.102,0.059,0.027,1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+
+    gl.useProgram(terrainProg);
+    gl.uniformMatrix4fv(uProj,false,proj);
+    gl.uniformMatrix4fv(uView,false,view);
+    gl.uniform1f(uWindDir,currentWindDir);
+    gl.uniform1f(uRevealProgress,revealProgress);
+    gl.uniform3fv(uLightDir,lightDir);
+    gl.uniform1f(uTimeT,time);
+
+    gl.bindVertexArray(vao);
+    gl.drawElements(gl.TRIANGLES,indexCount,gl.UNSIGNED_INT,0);
+
+    // Pass 2: Post-process (heat shimmer)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.disable(gl.DEPTH_TEST);
+
+    gl.useProgram(postProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,fboTex);
+    gl.uniform1i(uScene,0);
+    gl.uniform2f(uResolution,canvas.width,canvas.height);
+    gl.uniform1f(uTimeP,time);
+
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+    requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+
+})();
+</script>
+</body>
+</html>

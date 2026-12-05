@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tenchō Ceramics Lab — Slip Cast Morph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Unicase:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#E8E0D4;color:#2C2118;overflow-x:hidden}
+body{font-family:'Cormorant Unicase',serif}
+#scroll-container{height:400vh;width:100%;position:relative}
+#stage{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:1}
+#stage-svg{width:100%;height:100%;display:block}
+#wordmark{position:fixed;font-family:'Cormorant Unicase',serif;font-weight:700;color:#2C2118;z-index:5;white-space:nowrap;pointer-events:none;line-height:1;letter-spacing:-0.02em;transition:left .6s ease-in-out,top .6s ease-in-out,transform .6s ease-in-out,font-size .6s ease-in-out,letter-spacing .6s ease-in-out}
+#wordmark.centered{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;letter-spacing:.08em!important}
+#microcopy{position:fixed;left:50%;top:calc(50% + 8vw);transform:translateX(-50%);font-size:14px;color:#2C2118;opacity:0;transition:opacity .6s ease-in-out;z-index:5;pointer-events:none;letter-spacing:.12em;font-family:'Cormorant Unicase',serif;white-space:nowrap}
+#microcopy.visible{opacity:.7}
+@media(prefers-reduced-motion:reduce){
+#wordmark,#microcopy{transition:none!important}
+}
+</style>
+</head>
+<body>
+<div id="scroll-container"></div>
+
+<div id="wordmark">TENCHŌ</div>
+<div id="microcopy">ceramics lab · est. 2019</div>
+
+<svg id="stage-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<filter id="slipNoise" x="-10%" y="-10%" width="120%" height="120%">
+<feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" seed="7" result="n"/>
+<feColorMatrix in="n" type="saturate" values="0" result="bn"/>
+<feComponentTransfer in="bn" result="adj"><feFuncA type="linear" slope="0.18"/></feComponentTransfer>
+<feComposite in="SourceGraphic" in2="adj" operator="over"/>
+</filter>
+<pattern id="grainDots" x="0" y="0" width="7" height="7" patternUnits="userSpaceOnUse">
+<circle cx="3.5" cy="3.5" r="0.9" fill="#2C2118" opacity="0.55"/>
+</pattern>
+<clipPath id="trimClip"><rect id="trimRect" x="-200" y="-200" width="1600" height="1600"/></clipPath>
+</defs>
+
+<rect width="1200" height="800" fill="#E8E0D4"/>
+
+<!-- Plaster mold outline -->
+<g id="moldGroup" opacity="0">
+<path d="M480,280 C475,280 455,340 448,400 C438,490 440,560 448,620 C456,670 475,720 500,740 L700,740 C725,720 744,670 752,620 C760,560 762,490 752,400 C745,340 725,280 720,280 Z" fill="none" stroke="#2C2118" stroke-width="1.5" opacity="0.12"/>
+<path d="M470,275 L730,275" fill="none" stroke="#2C2118" stroke-width="1" opacity="0.08"/>
+</g>
+
+<!-- Main form group (clipped during trim) -->
+<g clip-path="url(#trimClip)">
+<!-- Slip body -->
+<path id="slipBody" d="" fill="#E8E0D4" filter="url(#slipNoise)"/>
+<!-- Grain overlay -->
+<path id="grainOverlay" d="" fill="url(#grainDots)" opacity="0"/>
+<!-- Kiln warmth overlay -->
+<path id="kilnOverlay" d="" fill="#D4A574" opacity="0"/>
+</g>
+
+<!-- Trim flash line -->
+<line id="trimLine" x1="350" y1="340" x2="850" y2="340" stroke="#B8573A" stroke-width="2" opacity="0"/>
+</svg>
+
+<script>
+(function(){
+'use strict';
+
+var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// === EASING ===
+function cubicBezier(x1,y1,x2,y2,t){
+  // Newton's method to find parameter for given t (x-axis)
+  var ax=3*x1, bx=3*(x2-x1)-ax, cx=1-ax-bx;
+  var ay=3*y1, by=3*(y2-y1)-ay, cy=1-ay-by;
+  // Solve for parametric u where x(u) = t
+  var u=t;
+  for(var i=0;i<8;i++){
+    var xu=((cx*u+bx)*u+ax)*u - t;
+    var dxu=(3*cx*u+2*bx)*u+ax;
+    if(Math.abs(dxu)<1e-7) break;
+    u-=xu/dxu;
+  }
+  u=Math.max(0,Math.min(1,u));
+  return ((cy*u+by)*u+ay)*u;
+}
+function pourEase(t){return cubicBezier(0.22,0.61,0.36,1,t)}
+function easeInOut(t){return t<.5?2*t*t:(4-2*t)*t-1}
+
+// === PATH DATA ===
+// Each path is an array of numbers representing M/C/L/Z commands
+// We define paths as flat arrays and interpolate element-wise
+
+// Phase states: {pour, drain, trim, reveal}
+// The slip ribbon + pool shape at each phase
+
+// Coordinates: [command_type, ...values]
+// Using a simplified approach: define key Y positions and widths, generate paths procedurally
+
+// Form parameters at each phase
+var phases = {
+  pour: {
+    ribbonTop: -20,       // top of ribbon (above viewport)
+    ribbonWidthTop: 40,   // narrow at top
+    ribbonWidthMid: 80,   // mid-point width
+    ribbonWidthBot: 300,  // where it meets pool
+    poolTop: 580,         // Y position of pool surface
+    poolBottom: 740,      // bottom of pool
+    poolLeft: 400,        // left extent
+    poolRight: 800,       // right extent
+    innerCutout: 0,       // no cutout yet
+    grainOpacity: 0,
+    kilnOpacity: 0,
+    moldOpacity: 0.12,
+    trimY: 800            // no trim
+  },
+  drain: {
+    ribbonTop: -20,
+    ribbonWidthTop: 35,
+    ribbonWidthMid: 60,
+    ribbonWidthBot: 260,
+    poolTop: 620,
+    poolBottom: 740,
+    poolLeft: 430,
+    poolRight: 770,
+    innerCutout: 1,       // full cutout showing hollow
+    grainOpacity: 0.6,
+    kilnOpacity: 0,
+    moldOpacity: 0.12,
+    trimY: 800
+  },
+  trim: {
+    ribbonTop: -20,
+    ribbonWidthTop: 30,
+    ribbonWidthMid: 50,
+    ribbonWidthBot: 240,
+    poolTop: 640,
+    poolBottom: 740,
+    poolLeft: 448,
+    poolRight: 752,
+    innerCutout: 1,
+    grainOpacity: 0.6,
+    kilnOpacity: 0,
+    moldOpacity: 0.12,
+    trimY: 340            // trim line position
+  },
+  reveal: {
+    ribbonTop: -20,
+    ribbonWidthTop: 28,
+    ribbonWidthMid: 45,
+    ribbonWidthBot: 220,
+    poolTop: 650,
+    poolBottom: 740,
+    poolLeft: 448,
+    poolRight: 752,
+    innerCutout: 1,
+    grainOpacity: 0.3,
+    kilnOpacity: 0.4,
+    moldOpacity: 0.06,
+    trimY: 340
+  }
+};
+
+// Poster frame state (at ~1.5s into pour)
+var posterState = {
+  ribbonTop: -20,
+  ribbonWidthTop: 40,
+  ribbonWidthMid: 80,
+  ribbonWidthBot: 300,
+  poolTop: 580,
+  poolBottom: 740,
+  poolLeft: 400,
+  poolRight: 800,
+  innerCutout: 0,
+  grainOpacity: 0,
+  kilnOpacity: 0,
+  moldOpacity: 0.12,
+  trimY: 800
+};
+
+var emptyState = {
+  ribbonTop: -20,
+  ribbonWidthTop: 0,
+  ribbonWidthMid: 0,
+  ribbonWidthBot: 0,
+  poolTop: 800,
+  poolBottom: 800,
+  poolLeft: 600,
+  poolRight: 600,
+  innerCutout: 0,
+  grainOpacity: 0,
+  kilnOpacity: 0,
+  moldOpacity: 0,
+  trimY: 800
+};
+
+function lerpVal(a,b,t){return a+(b-a)*t}
+
+function lerpState(a,b,t){
+  return {
+    ribbonTop:lerpVal(a.ribbonTop,b.ribbonTop,t),
+    ribbonWidthTop:lerpVal(a.ribbonWidthTop,b.ribbonWidthTop,t),
+    ribbonWidthMid:lerpVal(a.ribbonWidthMid,b.ribbonWidthMid,t),
+    ribbonWidthBot:lerpVal(a.ribbonWidthBot,b.ribbonWidthBot,t),
+    poolTop:lerpVal(a.poolTop,b.poolTop,t),
+    poolBottom:lerpVal(a.poolBottom,b.poolBottom,t),
+    poolLeft:lerpVal(a.poolLeft,b.poolLeft,t),
+    poolRight:lerpVal(a.poolRight,b.poolRight,t),
+    innerCutout:lerpVal(a.innerCutout,b.innerCutout,t),
+    grainOpacity:lerpVal(a.grainOpacity,b.grainOpacity,t),
+    kilnOpacity:lerpVal(a.kilnOpacity,b.kilnOpacity,t),
+    moldOpacity:lerpVal(a.moldOpacity,b.moldOpacity,t),
+    trimY:lerpVal(a.trimY,b.trimY,t)
+  };
+}
+
+// Build SVG path string from state with ambient wobble
+function buildSlipPath(s, time, wobbleAmp){
+  var cx = 600; // center X
+  var rt = s.ribbonTop;
+  var wt = s.ribbonWidthTop / 2;
+  var wm = s.ribbonWidthMid / 2;
+  var wb = s.ribbonWidthBot / 2;
+  var pt = s.poolTop;
+  var pb = s.poolBottom;
+  var pl = s.poolLeft;
+  var pr = s.poolRight;
+  
+  if(wb < 2 && pr - pl < 4) return 'M600,800Z'; // invisible
+  
+  var wa = wobbleAmp || 0;
+  
+  // Ambient wobble on pool surface points
+  function wobble(i){
+    if(!wa) return 0;
+    return wa * Math.sin(time * 2.618 + i * 1.047);
+  }
+  
+  // Pool top edge control points (6 points across the pool width)
+  var poolPoints = [];
+  for(var i=0;i<=5;i++){
+    var px = pl + (pr-pl)*(i/5);
+    var py = pt + wobble(i);
+    // Slight curve - edges higher than center
+    var edgeFactor = Math.abs(i/5 - 0.5) * 2;
+    py -= edgeFactor * 8;
+    poolPoints.push({x:px, y:py});
+  }
+  
+  // Build path: ribbon descending into pool
+  var path = 'M' + (cx-wt) + ',' + rt;
+  
+  // Left side of ribbon going down
+  var ribbonMidY = (rt + pt) / 2;
+  path += ' C' + (cx-wt) + ',' + (rt + (pt-rt)*0.3) + ' ';
+  path += (cx-wm) + ',' + (rt + (pt-rt)*0.6) + ' ';
+  path += (cx-wb) + ',' + pt;
+  
+  // Connect to pool left edge
+  path += ' L' + pl + ',' + poolPoints[0].y;
+  
+  // Pool top edge with wobble (left to right)
+  // Use smooth curves through pool points
+  for(var i=1;i<poolPoints.length;i++){
+    var prev = poolPoints[i-1];
+    var curr = poolPoints[i];
+    var cpx1 = prev.x + (curr.x-prev.x)*0.5;
+    var cpy1 = prev.y;
+    var cpx2 = prev.x + (curr.x-prev.x)*0.5;
+    var cpy2 = curr.y;
+    path += ' C' + cpx1 + ',' + cpy1 + ' ' + cpx2 + ',' + cpy2 + ' ' + curr.x + ',' + curr.y;
+  }
+  
+  // Right side pool edge down to bottom
+  path += ' L' + pr + ',' + pb;
+  
+  // Bottom edge
+  path += ' L' + pl + ',' + pb;
+  
+  // Back up the right side of ribbon
+  path += ' L' + (cx+wb) + ',' + pt;
+  path += ' C' + (cx+wm) + ',' + (rt + (pt-rt)*0.6) + ' ';
+  path += (cx+wt) + ',' + (rt + (pt-rt)*0.3) + ' ';
+  path += (cx+wt) + ',' + rt;
+  
+  path += ' Z';
+  
+  return path;
+}
+
+// Build inner cutout path (hollow cavity revealed during drain)
+function buildInnerCutout(s){
+  if(s.innerCutout < 0.01) return '';
+  var cx = 600;
+  var ic = s.innerCutout;
+  
+  // Vessel interior shape - narrows toward bottom
+  var topW = 100 * ic;
+  var midW = 80 * ic;
+  var botW = 50 * ic;
+  var top = s.poolTop + 20;
+  var bot = s.poolBottom - 20;
+  
+  if(topW < 2) return '';
+  
+  var path = 'M' + (cx-topW) + ',' + top;
+  path += ' C' + (cx-topW) + ',' + (top+(bot-top)*0.3) + ' ';
+  path += (cx-midW) + ',' + (top+(bot-top)*0.6) + ' ';
+  path += (cx-botW) + ',' + bot;
+  path += ' L' + (cx+botW) + ',' + bot;
+  path += ' C' + (cx+midW) + ',' + (top+(bot-top)*0.6) + ' ';
+  path += (cx+topW) + ',' + (top+(bot-top)*0.3) + ' ';
+  path += (cx+topW) + ',' + top;
+  path += ' Z';
+  
+  return path;
+}
+
+// Build vessel silhouette for reveal phase
+function buildVesselSilhouette(s){
+  var cx = 600;
+  var topW = 120;
+  var midW = 95;
+  var botW = 60;
+  var top = 340;
+  var bot = 740;
+  
+  var path = 'M' + (cx-topW) + ',' + top;
+  path += ' C' + (cx-topW-10) + ',' + (top+60) + ' ';
+  path += (cx-midW) + ',' + (top+(bot-top)*0.5) + ' ';
+  path += (cx-botW) + ',' + bot;
+  path += ' L' + (cx+botW) + ',' + bot;
+  path += ' C' + (cx+midW) + ',' + (top+(bot-top)*0.5) + ' ';
+  path += (cx+topW+10) + ',' + (top+60) + ' ';
+  path += (cx+topW) + ',' + top;
+  path += ' Z';
+  
+  return path;
+}
+
+// === DOM REFS ===
+var slipBody = document.getElementById('slipBody');
+var grainOverlay = document.getElementById('grainOverlay');
+var kilnOverlay = document.getElementById('kilnOverlay');
+var moldGroup = document.getElementById('moldGroup');
+var trimRect = document.getElementById('trimRect');
+var trimLine = document.getElementById('trimLine');
+var wordmark = document.getElementById('wordmark');
+var microcopy = document.getElementById('microcopy');
+var stageSvg = document.getElementById('stage-svg');
+
+// === STATE ===
+var autoplayStart = null;
+var autoplayRunning = true;
+var currentScrollPhase = 0;
+var displayState = JSON.parse(JSON.stringify(emptyState));
+var targetState = JSON.parse(JSON.stringify(posterState));
+var trimFlashActive = false;
+var trimFlashTime = 0;
+var lastTrimPhase = -1;
+var startTime = performance.now();
+
+// === WORDMARK POSITIONING ===
+function positionWordmark(phase){
+  var vw = window.innerWidth;
+  var vh = window.innerHeight;
+  var fontSize = vw * 0.12;
+  
+  if(phase >= 3){
+    wordmark.classList.add('centered');
+    wordmark.style.fontSize = (vw * 0.14) + 'px';
+    wordmark.style.left = '';
+    wordmark.style.top = '';
+    wordmark.style.transform = '';
+    microcopy.classList.add('visible');
+  } else {
+    wordmark.classList.remove('centered');
+    microcopy.classList.remove('visible');
+    wordmark.style.fontSize = fontSize + 'px';
+    wordmark.style.right = (vw * 0.06) + 'px';
+    wordmark.style.top = (vh * 0.12) + 'px';
+    wordmark.style.left = 'auto';
+    wordmark.style.transform = 'none';
+    wordmark.style.letterSpacing = '-0.02em';
+  }
+}
+
+// === GET SCROLL PHASE ===
+function getScrollProgress(){
+  var scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+  var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  if(docHeight <= 0) return 0;
+  return Math.max(0, Math.min(1, scrollTop / docHeight));
+}
+
+function getPhaseFromScroll(progress){
+  if(progress < 0.25) return 0; // pour
+  if(progress < 0.50) return 1; // drain
+  if(progress < 0.75) return 2; // trim
+  return 3; // reveal
+}
+
+function getStateForScroll(scroll){
+  var progress = getScrollProgress();
+  
+  if(scroll <= 0.25){
+    var t = scroll / 0.25;
+    return lerpState(emptyState, phases.pour, easeInOut(t));
+  } else if(scroll <= 0.50){
+    var t = (scroll - 0.25) / 0.25;
+    return lerpState(phases.pour, phases.drain, easeInOut(t));
+  } else if(scroll <= 0.75){
+    var t = (scroll - 0.50) / 0.25;
+    return lerpState(phases.drain, phases.trim, easeInOut(t));
+  } else {
+    var t = (scroll - 0.75) / 0.25;
+    return lerpState(phases.trim, phases.reveal, easeInOut(t));
+  }
+}
+
+// === TRIM FLASH ===
+function triggerTrimFlash(){
+  trimFlashActive = true;
+  trimFlashTime = performance.now();
+}
+
+function updateTrimFlash(){
+  if(!trimFlashActive){
+    trimLine.setAttribute('opacity','0');
+    return;
+  }
+  var elapsed = performance.now() - trimFlashTime;
+  if(elapsed < 50){
+    trimLine.setAttribute('opacity', String(elapsed/50));
+  } else if(elapsed < 150){
+    trimLine.setAttribute('opacity','1');
+  } else if(elapsed < 200){
+    trimLine.setAttribute('opacity', String(1-(elapsed-150)/50));
+  } else {
+    trimLine.setAttribute('opacity','0');
+    trimFlashActive = false;
+  }
+}
+
+// === UPDATE CLIP PATH FOR TRIM ===
+function updateTrimClip(state){
+  if(state.trimY < 790){
+    // Clip from top: show everything below trimY
+    // Map trimY from SVG coords to percentage of viewBox height
+    var clipTop = (state.trimY / 800) * 100;
+    trimRect.setAttribute('y', String(state.trimY));
+    trimRect.setAttribute('height', String(800 - state.trimY + 200));
+  } else {
+    trimRect.setAttribute('y', '-200');
+    trimRect.setAttribute('height', '1600');
+  }
+}
+
+// === RENDER ===
+function render(state, time){
+  var wobbleAmp = reducedMotion ? 0 : 0.8;
+  
+  // Build main slip path
+  var slipPath = buildSlipPath(state, time, wobbleAmp);
+  slipBody.setAttribute('d', slipPath);
+  
+  // Inner cutout (drain phase)
+  var cutoutPath = buildInnerCutout(state);
+  if(cutoutPath && state.innerCutout > 0.01){
+    // Create mask effect by drawing cutout in background color
+    grainOverlay.setAttribute('d', cutoutPath);
+    grainOverlay.setAttribute('fill', '#E8E0D4');
+    grainOverlay.setAttribute('opacity', '1');
+    
+    // Apply grain texture on top
+    // We'll use the grain dots pattern as a separate visual
+    // For simplicity, draw grain over the slip area
+    if(state.grainOpacity > 0.01){
+      grainOverlay.setAttribute('fill', 'url(#grainDots)');
+      grainOverlay.setAttribute('opacity', String(state.grainOpacity));
+    }
+  } else {
+    // During pour/trim, apply grain directly to slip body area
+    if(state.grainOpacity > 0.01){
+      grainOverlay.setAttribute('d', slipPath);
+      grainOverlay.setAttribute('fill', 'url(#grainDots)');
+      grainOverlay.setAttribute('opacity', String(state.grainOpacity));
+    } else {
+      grainOverlay.setAttribute('opacity', '0');
+    }
+  }
+  
+  // Kiln overlay
+  if(state.kilnOpacity > 0.01){
+    var vesselPath = buildVesselSilhouette(state);
+    kilnOverlay.setAttribute('d', vesselPath);
+    kilnOverlay.setAttribute('opacity', String(state.kilnOpacity));
+  } else {
+    kilnOverlay.setAttribute('opacity', '0');
+  }
+  
+  // Mold visibility
+  moldGroup.setAttribute('opacity', String(state.moldOpacity / 0.12));
+  
+  // Trim clip
+  updateTrimClip(state);
+  
+  // Trim flash
+  updateTrimFlash();
+}
+
+// === ANIMATION LOOP ===
+function animate(timestamp){
+  if(!startTime) startTime = timestamp;
+  var elapsed = timestamp - startTime;
+  
+  if(reducedMotion){
+    // Static final state
+    var finalState = phases.reveal;
+    render(finalState, 0);
+    positionWordmark(3);
+    return;
+  }
+  
+  var scroll = getScrollProgress();
+  var phase = getPhaseFromScroll(scroll);
+  
+  // Check for trim phase entry
+  if(phase === 2 && lastTrimPhase !== 2){
+    triggerTrimFlash();
+  }
+  lastTrimPhase = phase;
+  
+  // Determine display state
+  if(autoplayRunning && scroll < 0.01){
+    // Autoplay mode
+    var autoplayProgress = Math.min(1, elapsed / 1500);
+    var easedProgress = pourEase(autoplayProgress);
+    displayState = lerpState(emptyState, posterState, easedProgress);
+    
+    if(autoplayProgress >= 1){
+      // Hold at poster state until user scrolls
+      displayState = lerpState(displayState, posterState, 0.1);
+    }
+    
+    positionWordmark(0);
+  } else {
+    // Scroll-driven mode
+    autoplayRunning = false;
+    var scrollState = getStateForScroll(scroll);
+    // Smooth interpolation toward target
+    displayState = lerpState(displayState, scrollState, 0.15);
+    positionWordmark(phase);
+  }
+  
+  render(displayState, elapsed / 1000);
+  
+  requestAnimationFrame(animate);
+}
+
+// === REPLAY ===
+function replay(){
+  autoplayStart = performance.now();
+  startTime = performance.now();
+  autoplayRunning = true;
+  displayState = JSON.parse(JSON.stringify(emptyState));
+  lastTrimPhase = -1;
+  trimFlashActive = false;
+  trimLine.setAttribute('opacity','0');
+}
+
+document.addEventListener('keydown', function(e){
+  if(e.code === 'Space'){
+    e.preventDefault();
+    replay();
+  }
+});
+
+document.addEventListener('click', function(e){
+  replay();
+});
+
+// === RESIZE ===
+function onResize(){
+  positionWordmark(getPhaseFromScroll(getScrollProgress()));
+}
+window.addEventListener('resize', onResize);
+
+// === INIT ===
+if(reducedMotion){
+  // Show static final composition
+  positionWordmark(3);
+  render(phases.reveal, 0);
+} else {
+  positionWordmark(0);
+  requestAnimationFrame(animate);
+}
+
+})();
+</script>
+</body>
+</html>

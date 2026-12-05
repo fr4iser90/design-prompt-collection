@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cue Frame — Timing Conductor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#12131A;font-family:'Space Grotesk',sans-serif;color:#F0EDE6}
+
+#viewport-check{display:none;width:100vw;height:100vh;align-items:center;justify-content:center;text-align:center;font-family:'Space Mono',monospace;font-size:14px;color:#F0EDE6;padding:24px;line-height:1.6}
+
+#app{display:flex;flex-direction:column;width:100vw;height:100vh}
+
+#chrome{height:48px;min-height:48px;background:#12131A;display:flex;align-items:center;padding-left:24px;border-bottom:1px solid rgba(240,237,230,0.06);z-index:100}
+#wordmark{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;letter-spacing:0.08em;color:#F0EDE6;user-select:none}
+#status-dot{width:8px;height:8px;border-radius:50%;background:#FF6B35;margin-left:8px;flex-shrink:0}
+
+#canvas-area{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+#waveform-band{height:35%;position:relative;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid rgba(240,237,230,0.08);scrollbar-width:thin;scrollbar-color:rgba(240,237,230,0.15) transparent}
+#waveform-band::-webkit-scrollbar{height:4px}
+#waveform-band::-webkit-scrollbar-track{background:transparent}
+#waveform-band::-webkit-scrollbar-thumb{background:rgba(240,237,230,0.15);border-radius:2px}
+
+#waveform-inner{height:100%;position:relative;min-width:100%}
+
+.time-ruler{position:absolute;top:0;left:0;right:0;height:20px;z-index:5;display:flex;pointer-events:none}
+.time-tick{position:absolute;top:0;height:100%;display:flex;flex-direction:column;align-items:flex-start}
+.time-tick .tick-line{width:1px;height:6px;background:rgba(240,237,230,0.25)}
+.time-tick .tick-label{font-family:'Space Mono',monospace;font-size:11px;color:rgba(240,237,230,0.5);margin-top:2px;white-space:nowrap;transform:translateX(-50%)}
+
+.waveform-bars{position:absolute;top:22px;left:0;right:0;bottom:4px;display:flex;align-items:center;gap:1px;padding:0 2px}
+.wf-bar{flex:1;min-width:2px;border-radius:1px;transition:opacity 0.1s}
+
+#subtitle-track{flex:1;position:relative;overflow-x:auto;overflow-y:auto;padding:16px 0;scrollbar-width:thin;scrollbar-color:rgba(240,237,230,0.15) transparent}
+#subtitle-track::-webkit-scrollbar{width:4px;height:4px}
+#subtitle-track::-webkit-scrollbar-track{background:transparent}
+#subtitle-track::-webkit-scrollbar-thumb{background:rgba(240,237,230,0.15);border-radius:2px}
+
+#blocks-container{position:relative;min-height:100%;padding:0 24px}
+
+.sub-block{position:relative;background:#1E1F2A;border:1px solid rgba(240,237,230,0.2);border-radius:6px;padding:10px 16px;margin-bottom:8px;cursor:pointer;user-select:none;overflow:hidden;transition:opacity 0.25s ease,border-color 0.2s ease,box-shadow 0.3s ease;min-height:42px;display:flex;align-items:center}
+.sub-block.dimmed{opacity:0.4}
+.sub-block.selected{border:2px solid #FF6B35}
+.sub-block.active-glow{box-shadow:0 0 12px rgba(255,107,53,0.3)}
+
+.edge-handle{position:absolute;top:0;bottom:0;width:3px;background:#FF6B35;cursor:col-resize;z-index:10;border-radius:2px;transition:opacity 0.15s}
+.edge-handle:hover{opacity:0.7}
+.edge-handle.left{left:0}
+.edge-handle.right{right:0}
+
+.block-text{font-family:'Space Grotesk',sans-serif;font-weight:500;font-size:15px;line-height:1.4;color:#F0EDE6;white-space:nowrap;overflow:hidden;display:inline-flex;align-items:center}
+.block-text .char{display:inline-block;transform-origin:center center;will-change:transform}
+
+.block-time{font-family:'Space Mono',monospace;font-size:11px;color:rgba(240,237,230,0.5);margin-left:auto;padding-left:16px;white-space:nowrap;flex-shrink:0}
+
+#playhead{position:absolute;top:0;bottom:0;width:2px;background:#FF6B35;z-index:50;cursor:grab;pointer-events:auto;left:0;transition:left 0s}
+#playhead:active{cursor:grabbing}
+#playhead-handle{position:absolute;top:-4px;left:-5px;width:12px;height:12px;background:#FF6B35;clip-path:polygon(0 0,100% 0,50% 100%);cursor:grab}
+
+.snap-line{position:absolute;top:0;bottom:0;width:1px;z-index:40;pointer-events:none}
+.snap-line svg{width:1px;height:100%;position:absolute;top:0;left:0}
+
+#empty-state{display:none;position:absolute;top:0;left:0;right:0;bottom:0;align-items:center;justify-content:center;flex-direction:column;text-align:center}
+#empty-state.visible{display:flex}
+#empty-state .main-msg{font-family:'Space Mono',monospace;font-size:14px;color:rgba(240,237,230,0.4);margin-bottom:8px}
+#empty-state .sub-msg{font-family:'Space Mono',monospace;font-size:12px;color:rgba(240,237,230,0.3)}
+
+#error-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:#2A1520;border:1px solid #FF3535;border-radius:6px;padding:10px 20px;font-family:'Space Mono',monospace;font-size:13px;color:#FF3535;z-index:200;opacity:0;transition:transform 0.3s cubic-bezier(0.22,1,0.36,1),opacity 0.3s ease;pointer-events:none}
+#error-toast.visible{transform:translateX(-50%) translateY(0);opacity:1}
+
+@media(max-width:959px){
+  #app{display:none!important}
+  #viewport-check{display:flex!important}
+}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important}
+  .sub-block{transition:none!important}
+  .edge-handle{transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<div id="viewport-check">Timing Conductor requires a wider viewport.</div>
+
+<div id="app">
+  <div id="chrome">
+    <span id="wordmark">CUE FRAME</span>
+    <span id="status-dot"></span>
+  </div>
+  <div id="canvas-area">
+    <div id="waveform-band">
+      <div id="waveform-inner">
+        <div class="time-ruler" id="time-ruler"></div>
+        <div class="waveform-bars" id="waveform-bars"></div>
+      </div>
+    </div>
+    <div id="subtitle-track">
+      <div id="blocks-container"></div>
+      <div id="empty-state">
+        <div class="main-msg">No subtitles loaded</div>
+        <div class="sub-msg">Drop an SRT file to begin</div>
+      </div>
+    </div>
+    <div id="playhead">
+      <div id="playhead-handle"></div>
+    </div>
+  </div>
+</div>
+
+<div id="error-toast">Parse error — check file format</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Constants ---
+  const TOTAL_DURATION = 30; // seconds
+  const PX_PER_SECOND = 80;
+  const FPS = 24;
+  const SNAP_THRESHOLD = 12; // px
+  const SPRING_STIFFNESS = 180;
+  const SPRING_DAMPING = 12;
+  const SPRING_MASS = 1;
+  const GLOW_PERIOD = 1200; // ms
+
+  // --- Demo Data ---
+  const subtitleData = [
+    { start: 0.5, end: 3.8, text: "We need to get out of here before they find us." },
+    { start: 4.2, end: 7.5, text: "I don't think running is going to solve anything." },
+    { start: 8.0, end: 10.2, text: "Sometimes it's the only option we have left." },
+    { start: 11.0, end: 15.8, text: "Look at this place — it used to be something beautiful." },
+    { start: 16.5, end: 17.7, text: "Stay close." },
+    { start: 18.5, end: 23.3, text: "If we survive tonight, everything changes after that." }
+  ];
+
+  // --- State ---
+  let blocks = [];
+  let waveformPeaks = [];
+  let waveformBars = [];
+  let playheadTime = 0;
+  let selectedBlockIndex = -1;
+  let activeBlockIndex = -1;
+  let dragState = null; // { blockIndex, edge: 'left'|'right', startX, origStart, origEnd }
+  let playheadDrag = false;
+  let glowPhase = 0;
+  let glowRAF = null;
+  let springAnimations = new Map(); // blockIndex -> { chars: [{el, target, velocity}], raf }
+  let totalWidth = 0;
+
+  // --- Utility ---
+  function timeToPixel(t) { return t * PX_PER_SECOND; }
+  function pixelToTime(px) { return px / PX_PER_SECOND; }
+
+  function formatTimestamp(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    const f = Math.round((seconds % 1) * FPS);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}:${String(f).padStart(2,'0')}`;
+  }
+
+  // --- Waveform Generation ---
+  function generateWaveform() {
+    const barCount = 200;
+    const bars = [];
+    const peaks = [];
+    for (let i = 0; i < barCount; i++) {
+      const cluster = Math.sin(i * 0.15) * 0.3 + Math.sin(i * 0.4) * 0.2 + 0.5;
+      const noise = Math.random() * 0.5;
+      const amp = Math.min(1, Math.max(0.05, cluster + noise * 0.6));
+      bars.push(amp);
+      if (amp > 0.7) {
+        peaks.push({ index: i, x: timeToPixel((i / barCount) * TOTAL_DURATION), amplitude: amp });
+      }
+    }
+    return { bars, peaks };
+  }
+
+  // --- Render Waveform ---
+  function renderWaveform() {
+    const wf = generateWaveform();
+    waveformBars = wf.bars;
+    waveformPeaks = wf.peaks;
+
+    const container = document.getElementById('waveform-bars');
+    container.innerHTML = '';
+    const rulerEl = document.getElementById('time-ruler');
+    rulerEl.innerHTML = '';
+
+    totalWidth = TOTAL_DURATION * PX_PER_SECOND;
+    document.getElementById('waveform-inner').style.width = totalWidth + 'px';
+
+    // Time ruler ticks
+    for (let t = 0; t <= TOTAL_DURATION; t += 0.5) {
+      const tick = document.createElement('div');
+      tick.className = 'time-tick';
+      tick.style.left = timeToPixel(t) + 'px';
+      const line = document.createElement('div');
+      line.className = 'tick-line';
+      tick.appendChild(line);
+      if (t % 1 === 0) {
+        const label = document.createElement('div');
+        label.className = 'tick-label';
+        label.textContent = t.toFixed(0) + 's';
+        tick.appendChild(label);
+      }
+      rulerEl.appendChild(tick);
+    }
+
+    // Bars
+    wf.bars.forEach((amp, i) => {
+      const bar = document.createElement('div');
+      bar.className = 'wf-bar';
+      const h = amp * 85;
+      bar.style.height = h + '%';
+      if (amp > 0.7) {
+        bar.style.background = 'rgba(255,107,53,0.7)';
+      } else {
+        bar.style.background = 'rgba(240,237,230,0.4)';
+      }
+      container.appendChild(bar);
+    });
+  }
+
+  // --- Render Blocks ---
+  function renderBlocks(animate) {
+    const container = document.getElementById('blocks-container');
+    container.innerHTML = '';
+    container.style.width = totalWidth + 'px';
+    container.style.position = 'relative';
+
+    if (subtitleData.length === 0) {
+      document.getElementById('empty-state').classList.add('visible');
+      return;
+    }
+    document.getElementById('empty-state').classList.remove('visible');
+
+    blocks = subtitleData.map((d, i) => ({ ...d }));
+
+    blocks.forEach((block, i) => {
+      const el = document.createElement('div');
+      el.className = 'sub-block';
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `Subtitle ${i + 1}: ${block.text}`);
+      el.dataset.index = i;
+
+      const widthPx = (block.end - block.start) * PX_PER_SECOND;
+      const leftPx = block.start * PX_PER_SECOND;
+
+      el.style.position = 'absolute';
+      el.style.left = leftPx + 'px';
+      el.style.top = (i * 56 + 16) + 'px';
+      el.style.width = widthPx + 'px';
+
+      if (animate) {
+        el.style.width = '0px';
+        el.style.opacity = '0';
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            el.style.transition = 'width 300ms cubic-bezier(0.22,1,0.36,1), opacity 300ms ease';
+            el.style.width = widthPx + 'px';
+            el.style.opacity = '1';
+            setTimeout(() => {
+              el.style.transition = 'opacity 0.25s ease, border-color 0.2s ease, box-shadow 0.3s ease';
+            }, 350);
+          }, i * 80);
+        });
+      }
+
+      // Left handle
+      const lh = document.createElement('div');
+      lh.className = 'edge-handle left';
+      lh.dataset.edge = 'left';
+      lh.dataset.index = i;
+      el.appendChild(lh);
+
+      // Right handle
+      const rh = document.createElement('div');
+      rh.className = 'edge-handle right';
+      rh.dataset.edge = 'right';
+      rh.dataset.index = i;
+      el.appendChild(rh);
+
+      // Text with char spans
+      const textEl = document.createElement('span');
+      textEl.className = 'block-text';
+      textEl.dataset.index = i;
+      for (const ch of block.text) {
+        const span = document.createElement('span');
+        span.className = 'char';
+        span.textContent = ch === ' ' ? '\u00A0' : ch;
+        textEl.appendChild(span);
+      }
+      el.appendChild(textEl);
+
+      // Timestamp display
+      const timeLabel = document.createElement('span');
+      timeLabel.className = 'block-time';
+      timeLabel.dataset.index = i;
+      timeLabel.textContent = formatTimestamp(block.start) + ' → ' + formatTimestamp(block.end);
+      el.appendChild(timeLabel);
+
+      // Click to select
+      el.addEventListener('mousedown', (e) => {
+        if (e.target.classList.contains('edge-handle')) return;
+        selectBlock(i);
+      });
+
+      // Handle drag
+      lh.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        startEdgeDrag(i, 'left', e.clientX);
+      });
+      rh.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        startEdgeDrag(i, 'right', e.clientX);
+      });
+
+      // Keyboard
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          selectBlock(i);
+          e.preventDefault();
+        }
+      });
+
+      container.appendChild(el);
+    });
+
+    updateActiveBlock();
+  }
+
+  // --- Selection ---
+  function selectBlock(index) {
+    if (selectedBlockIndex === index) {
+      selectedBlockIndex = -1;
+    } else {
+      selectedBlockIndex = index;
+    }
+    applySelectionStyles();
+  }
+
+  function deselectAll() {
+    selectedBlockIndex = -1;
+    applySelectionStyles();
+  }
+
+  function applySelectionStyles() {
+    const allBlocks = document.querySelectorAll('.sub-block');
+    allBlocks.forEach((el, i) => {
+      el.classList.remove('selected', 'dimmed');
+      if (selectedBlockIndex >= 0) {
+        if (i === selectedBlockIndex) {
+          el.classList.add('selected');
+        } else {
+          el.classList.add('dimmed');
+        }
+      }
+    });
+  }
+
+  // --- Active Block (Playhead) ---
+  function updateActiveBlock() {
+    const allBlocks = document.querySelectorAll('.sub-block');
+    let newActive = -1;
+    blocks.forEach((b, i) => {
+      if (playheadTime >= b.start && playheadTime <= b.end) {
+        newActive = i;
+      }
+    });
+
+    if (newActive !== activeBlockIndex) {
+      allBlocks.forEach(el => el.classList.remove('active-glow'));
+      activeBlockIndex = newActive;
+      if (activeBlockIndex >= 0) {
+        glowPhase = 0;
+      }
+    }
+  }
+
+  // --- Glow Animation ---
+  function startGlowAnimation() {
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = now - lastTime;
+      lastTime = now;
+
+      if (activeBlockIndex >= 0) {
+        glowPhase += dt;
+        const t = (glowPhase % GLOW_PERIOD) / GLOW_PERIOD;
+        const alpha = 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 - Math.PI / 2));
+        const el = document.querySelector(`.sub-block[data-index="${activeBlockIndex}"]`);
+        if (el) {
+          el.style.boxShadow = `0 0 12px rgba(255,107,53,${alpha})`;
+        }
+      }
+
+      glowRAF = requestAnimationFrame(animate);
+    }
+    glowRAF = requestAnimationFrame(animate);
+  }
+
+  // --- Playhead ---
+  function updatePlayheadPosition() {
+    const ph = document.getElementById('playhead');
+    ph.style.left = timeToPixel(playheadTime) + 'px';
+    updateActiveBlock();
+  }
+
+  function initPlayheadDrag() {
+    const ph = document.getElementById('playhead');
+    const canvasArea = document.getElementById('canvas-area');
+
+    ph.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      playheadDrag = true;
+      ph.style.cursor = 'grabbing';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!playheadDrag) return;
+      const rect = canvasArea.getBoundingClientRect();
+      const scrollLeft = document.getElementById('waveform-band').scrollLeft;
+      let x = e.clientX - rect.left + scrollLeft;
+      playheadTime = Math.max(0, Math.min(TOTAL_DURATION, pixelToTime(x)));
+      updatePlayheadPosition();
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (playheadDrag) {
+        playheadDrag = false;
+        ph.style.cursor = 'grab';
+      }
+    });
+  }
+
+  // --- Edge Drag ---
+  function startEdgeDrag(blockIndex, edge, clientX) {
+    const block = blocks[blockIndex];
+    dragState = {
+      blockIndex,
+      edge,
+      startX: clientX,
+      origStart: block.start,
+      origEnd: block.end
+    };
+    selectBlock(blockIndex);
+  }
+
+  function removeSnapLine() {
+    document.querySelectorAll('.snap-line').forEach(el => el.remove());
+  }
+
+  function showSnapLine(edgeX) {
+    removeSnapLine();
+    const nearestPeak = findNearestPeak(edgeX);
+    if (!nearestPeak) return;
+
+    const dist = Math.abs(nearestPeak.x - edgeX);
+    if (dist <= SNAP_THRESHOLD && dist > 0) {
+      const snapLine = document.createElement('div');
+      snapLine.className = 'snap-line';
+      const minX = Math.min(edgeX, nearestPeak.x);
+      const maxX = Math.max(edgeX, nearestPeak.x);
+      snapLine.style.left = minX + 'px';
+      snapLine.style.width = (maxX - minX) + 'px';
+      snapLine.innerHTML = `<svg><line x1="0" y1="0" x2="${maxX - minX}" y2="0" stroke="#FF6B35" stroke-width="1" stroke-dasharray="4 2" opacity="0.5"/></svg>`;
+      
+      const track = document.getElementById('subtitle-track');
+      track.appendChild(snapLine);
+      return true;
+    }
+    return false;
+  }
+
+  function findNearestPeak(x) {
+    let nearest = null;
+    let minDist = Infinity;
+    waveformPeaks.forEach(p => {
+      const d = Math.abs(p.x - x);
+      if (d < minDist) {
+        minDist = d;
+        nearest = p;
+      }
+    });
+    return nearest;
+  }
+
+  function trySnap(time) {
+    const px = timeToPixel(time);
+    const nearest = findNearestPeak(px);
+    if (nearest && Math.abs(nearest.x - px) <= SNAP_THRESHOLD) {
+      return pixelToTime(nearest.x);
+    }
+    return time;
+  }
+
+  function updateCharStretch(blockIndex, stretchRatio) {
+    const el = document.querySelector(`.sub-block[data-index="${blockIndex}"] .block-text`);
+    if (!el) return;
+    const chars = el.querySelectorAll('.char');
+    const scale = Math.max(0.7, Math.min(1.6, stretchRatio));
+    chars.forEach(ch => {
+      ch.style.transform = `scaleX(${scale})`;
+    });
+  }
+
+  function springBackChars(blockIndex) {
+    const el = document.querySelector(`.sub-block[data-index="${blockIndex}"] .block-text`);
+    if (!el) return;
+    const chars = el.querySelectorAll('.char');
+    
+    // Cancel existing animation for this block
+    if (springAnimations.has(blockIndex)) {
+      cancelAnimationFrame(springAnimations.get(blockIndex).raf);
+    }
+
+    const states = [];
+    chars.forEach(ch => {
+      const currentScale = parseFloat(ch.style.transform.replace(/[^0-9.]/g, '')) || 1;
+      states.push({ el: ch, position: currentScale, velocity: 0 });
+    });
+
+    const animState = { states, raf: null };
+    springAnimations.set(blockIndex, animState);
+
+    let lastTime = performance.now();
+    function step(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.033); // cap at ~30fps delta
+      lastTime = now;
+
+      let allSettled = true;
+      animState.states.forEach(s => {
+        const displacement = s.position - 1.0;
+        const springForce = -SPRING_STIFFNESS * displacement;
+        const dampingForce = -SPRING_DAMPING * s.velocity;
+        const acceleration = (springForce + dampingForce) / SPRING_MASS;
+
+        s.velocity += acceleration * dt;
+        s.position += s.velocity * dt;
+
+        if (Math.abs(s.position - 1.0) > 0.001 || Math.abs(s.velocity) > 0.01) {
+          allSettled = false;
+          s.el.style.transform = `scaleX(${s.position})`;
+        } else {
+          s.el.style.transform = 'scaleX(1)';
+        }
+      });
+
+      if (!allSettled) {
+        animState.raf = requestAnimationFrame(step);
+      } else {
+        springAnimations.delete(blockIndex);
+      }
+    }
+    animState.raf = requestAnimationFrame(step);
+  }
+
+  function initEdgeDragListeners() {
+    const canvasArea = document.getElementById('canvas-area');
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragState) return;
+
+      const dx = e.clientX - dragState.startX;
+      const dt = dx / PX_PER_SECOND;
+      const block = blocks[dragState.blockIndex];
+
+      let newStart = dragState.origStart;
+      let newEnd = dragState.origEnd;
+
+      if (dragState.edge === 'left') {
+        newStart = Math.max(0, dragState.origStart + dt);
+        if (newStart >= newEnd - 0.1) newStart = newEnd - 0.1;
+      } else {
+        newEnd = Math.min(TOTAL_DURATION, dragState.origEnd + dt);
+        if (newEnd <= newStart + 0.1) newEnd = newStart + 0.1;
+      }
+
+      // Snap check
+      const edgePx = dragState.edge === 'left' ? timeToPixel(newStart) : timeToPixel(newEnd);
+      const snapping = showSnapLine(edgePx);
+
+      if (snapping) {
+        if (dragState.edge === 'left') {
+          const snapped = trySnap(newStart);
+          if (snapped !== null) newStart = snapped;
+        } else {
+          const snapped = trySnap(newEnd);
+          if (snapped !== null) newEnd = snapped;
+        }
+      } else {
+        removeSnapLine();
+      }
+
+      block.start = newStart;
+      block.end = newEnd;
+
+      // Update DOM
+      const el = document.querySelector(`.sub-block[data-index="${dragState.blockIndex}"]`);
+      if (el) {
+        el.style.left = (block.start * PX_PER_SECOND) + 'px';
+        el.style.width = ((block.end - block.start) * PX_PER_SECOND) + 'px';
+
+        // Stretch effect
+        const naturalWidth = el.querySelector('.block-text')?.scrollWidth || 100;
+        const currentContentWidth = (block.end - block.start) * PX_PER_SECOND - 50;
+        const ratio = currentContentWidth / naturalWidth;
+        updateCharStretch(dragState.blockIndex, ratio);
+
+        // Update timestamp
+        const tl = el.querySelector('.block-time');
+        if (tl) tl.textContent = formatTimestamp(block.start) + ' → ' + formatTimestamp(block.end);
+      }
+
+      updateActiveBlock();
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (dragState) {
+        springBackChars(dragState.blockIndex);
+        removeSnapLine();
+        dragState = null;
+      }
+    });
+  }
+
+  // --- Keyboard ---
+  function initKeyboard() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        deselectAll();
+        e.preventDefault();
+      }
+
+      const focused = document.activeElement;
+      if (focused && focused.classList.contains('sub-block')) {
+        const idx = parseInt(focused.dataset.index);
+        if (idx >= 0 && idx < blocks.length) {
+          const frameStep = 1 / FPS;
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            blocks[idx].start = Math.max(0, blocks[idx].start - frameStep);
+            blocks[idx].end = Math.max(blocks[idx].start + 0.1, blocks[idx].end - frameStep);
+            updateBlockDOM(idx);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            blocks[idx].start += frameStep;
+            blocks[idx].end += frameStep;
+            updateBlockDOM(idx);
+          }
+        }
+      }
+    });
+  }
+
+  function updateBlockDOM(index) {
+    const block = blocks[index];
+    const el = document.querySelector(`.sub-block[data-index="${index}"]`);
+    if (el) {
+      el.style.left = (block.start * PX_PER_SECOND) + 'px';
+      el.style.width = ((block.end - block.start) * PX_PER_SECOND) + 'px';
+      const tl = el.querySelector('.block-time');
+      if (tl) tl.textContent = formatTimestamp(block.start) + ' → ' + formatTimestamp(block.end);
+    }
+  }
+
+  // --- Error Toast ---
+  function showErrorToast() {
+    const toast = document.getElementById('error-toast');
+    toast.classList.add('visible');
+    setTimeout(() => {
+      toast.classList.remove('visible');
+    }, 4000);
+  }
+
+  // --- Init ---
+  function init() {
+    renderWaveform();
+    renderBlocks(true);
+    initPlayheadDrag();
+    initEdgeDragListeners();
+    initKeyboard();
+    updatePlayheadPosition();
+    startGlowAnimation();
+
+    // Sync scroll between waveform and subtitle track
+    const wfBand = document.getElementById('waveform-band');
+    const subTrack = document.getElementById('subtitle-track');
+
+    subTrack.addEventListener('scroll', () => {
+      wfBand.scrollLeft = subTrack.scrollLeft;
+    });
+    wfBand.addEventListener('scroll', () => {
+      subTrack.scrollLeft = wfBand.scrollLeft;
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
