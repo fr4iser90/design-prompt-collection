@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 318 | 625 | 277 | 41 |
+| 321 | 625 | 280 | 41 |
 
 ## Quick start
 
@@ -4244,6 +4244,20 @@ Build a single-file HTML asset studio for 'PIXEL PULSE', a retro-futuristic 2D g
 
 ---
 
+### Slag Foundry Golem Kit
+
+Production 2D game kit: molten-iron golem hero, 3 enemies, 4 props, UI plates, and VFX — all cast from one crucible-metal vocabulary with forge-glow rim lighting. Filmstrip viewer + PNG atlas download.
+
+**Status:** polished · `game-kit` `2d` `foundry` `molten-metal` `industrial` `assets` `canvas2d` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/slag-foundry-golem-kit/prompt.md) · [extended](prompts/assets/slag-foundry-golem-kit/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Tectonic Plate Fracture
 
 Build a single-file HTML asset studio for 'GEO-SHIFT: Tectonic Plate Fracture', a 2D game-kit pack. The interface must feel like a geological survey terminal. Use Oswald for headers and Source Code Pro for data. The…
@@ -4345,6 +4359,20 @@ Photorealistic WebGL study of a borosilicate bubble trap with interactive liquid
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/webgl/borosilicate-bubble-trap-study/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 7.7s | 288s | 2 | [open](prompts/webgl/borosilicate-bubble-trap-study/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/borosilicate-bubble-trap-study/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 947ms | 143s | 1 | [open](prompts/webgl/borosilicate-bubble-trap-study/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Nave Light
+
+Ray-marched volumetric godrays pierce clerestory windows into a cathedral nave; scroll advances camera along Z-axis through layered fog, dust motes drifting in beam cones with Brownian jitter.
+
+**Status:** polished · `three-js` `volumetric-lighting` `godrays` `raymarching` `atmospheric-scattering` `camera-glide` `glsl` `webgl` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/webgl/cathedral-nave-volumetric-godray/prompt.md) · [extended](prompts/webgl/cathedral-nave-volumetric-godray/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4599,6 +4627,20 @@ A PBR glass envelope containing ionized sodium vapor. Users scrub a 'warm-up' ti
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/webgl/sodium-vapor-crt-glass/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 2.7s | 369s | 1 | [open](prompts/webgl/sodium-vapor-crt-glass/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/sodium-vapor-crt-glass/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.7s | 170s | 1 | [open](prompts/webgl/sodium-vapor-crt-glass/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Inversion Layer
+
+Raw WebGL raymarcher: camera descends through an opaque smog deck via mouse-Y altitude mapping, volumetric density bands dissolve to reveal brutalist block geometry below. Perlin-displaced inversion boundary rendered…
+
+**Status:** polished · `raw-webgl` `raymarching` `volumetric-fog` `heightmap` `inversion-shader` `camera-dive` `single-file-html` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/webgl/thermal-inversion-smog-city/prompt.md) · [extended](prompts/webgl/thermal-inversion-smog-city/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -5413,7 +5455,7 @@ Pricing configurator where feature labels literally thicken in weight as you upg
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 137ms | 58s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 133ms | 60s | — | — |
 
 ---
 
