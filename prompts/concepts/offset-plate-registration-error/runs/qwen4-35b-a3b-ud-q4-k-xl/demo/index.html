@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Offset Plate Registration Error</title>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;900&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow-x:hidden}
+
+body{
+  background:#F5F5F0;
+  font-family:'DM Sans',sans-serif;
+  min-height:200vh;
+  cursor:pointer;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* Paper texture */
+.paper-texture{
+  position:fixed;inset:0;pointer-events:none;z-index:1000;
+  opacity:.35;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode:multiply;
+}
+
+/* Ink dot-gain overlay */
+.dot-gain{
+  position:fixed;inset:0;pointer-events:none;z-index:999;
+  opacity:0;transition:opacity .8s ease;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='2.5' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E");
+  mix-blend-mode:multiply;
+}
+.dot-gain.visible{opacity:.12}
+
+.hero{
+  position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100vh;width:100%;
+  overflow:hidden;
+}
+
+/* Headline container */
+.headline-wrap{
+  position:relative;
+  user-select:none;
+  -webkit-user-select:none;
+}
+
+.plate{
+  font-family:'Bodoni Moda','Playfair Display',serif;
+  font-weight:900;
+  line-height:.92;
+  letter-spacing:-.02em;
+  text-align:center;
+  will-change:transform;
+  backface-visibility:hidden;
+}
+
+.plate-k{
+  color:#1A1A1A;
+  position:relative;
+  z-index:1;
+}
+
+.plate-c,.plate-m,.plate-y{
+  position:absolute;
+  top:0;left:0;right:0;bottom:0;
+  mix-blend-mode:multiply;
+  will-change:transform;
+  transition:transform 1.2s cubic-bezier(.25,.1,.25,1);
+}
+
+.plate-c{color:#00AEEF;z-index:4}
+.plate-m{color:#EC008C;z-index:3}
+.plate-y{color:#FFED00;z-index:2}
+
+/* Entrance animations */
+@keyframes enterK{
+  0%{transform:translate3d(0,40px,0);opacity:0}
+  60%{transform:translate3d(0,-4px,0);opacity:1}
+  100%{transform:translate3d(0,0,0);opacity:1}
+}
+@keyframes enterC{
+  0%{transform:translate3d(-60px,-30px,0);opacity:0}
+  55%{transform:translate3d(5px,3px,0);opacity:1}
+  100%{opacity:1}
+}
+@keyframes enterM{
+  0%{transform:translate3d(50px,-40px,0);opacity:0}
+  55%{transform:translate3d(-3px,5px,0);opacity:1}
+  100%{opacity:1}
+}
+@keyframes enterY{
+  0%{transform:translate3d(30px,60px,0);opacity:0}
+  55%{transform:translate3d(4px,-4px,0);opacity:1}
+  100%{opacity:1}
+}
+
+.plate-k{animation:enterK .9s cubic-bezier(.25,.1,.25,1) forwards;opacity:0}
+.plate-c{animation:enterC 1s cubic-bezier(.25,.1,.25,1) .1s forwards;opacity:0}
+.plate-m{animation:enterM 1s cubic-bezier(.25,.1,.25,1) .2s forwards;opacity:0}
+.plate-y{animation:enterY 1s cubic-bezier(.25,.1,.25,1) .3s forwards;opacity:0}
+
+/* Ambient drift when misregistered */
+@keyframes driftC{
+  0%,100%{transform:translate3d(var(--cx),var(--cy),0)}
+  25%{transform:translate3d(calc(var(--cx)+1.5px),calc(var(--cy)-1px),0)}
+  50%{transform:translate3d(calc(var(--cx)-1px),calc(var(--cy)+1.8px),0)}
+  75%{transform:translate3d(calc(var(--cx)+0.8px),calc(var(--cy)+0.5px),0)}
+}
+@keyframes driftM{
+  0%,100%{transform:translate3d(var(--mx),var(--my),0)}
+  25%{transform:translate3d(calc(var(--mx)-1.2px),calc(var(--my)+1.5px),0)}
+  50%{transform:translate3d(calc(var(--mx)+1.8px),calc(var(--my)-0.8px),0)}
+  75%{transform:translate3d(calc(var(--mx)-0.5px),calc(var(--my)-1.2px),0)}
+}
+@keyframes driftY{
+  0%,100%{transform:translate3d(var(--yx),var(--yy),0)}
+  25%{transform:translate3d(calc(var(--yx)+1px),calc(var(--yy)+1.2px),0)}
+  50%{transform:translate3d(calc(var(--yx)-1.5px),calc(var(--yy)-1.5px),0)}
+  75%{transform:translate3d(calc(var(--yx)+1.3px),calc(var(--yy)-0.6px),0)}
+}
+
+.misregistered .plate-c{animation:driftC 4s ease-in-out infinite}
+.misregistered .plate-m{animation:driftM 4.5s ease-in-out infinite}
+.misregistered .plate-y{animation:driftY 3.8s ease-in-out infinite}
+
+.aligned .plate-c,
+.aligned .plate-m,
+.aligned .plate-y{
+  transform:translate3d(0,0,0)!important;
+  animation:none!important;
+  transition:transform 1.2s cubic-bezier(.25,.1,.25,1);
+}
+
+/* Snap pulse */
+@keyframes snapPulse{
+  0%{filter:brightness(1) contrast(1)}
+  30%{filter:brightness(1.15) contrast(1.1)}
+  100%{filter:brightness(1) contrast(1)}
+}
+.snapping{animation:snapPulse .5s ease-out}
+
+/* Registration marks */
+.reg-mark{
+  position:fixed;
+  width:32px;height:32px;
+  z-index:100;
+  pointer-events:none;
+}
+.reg-mark svg{width:100%;height:100%}
+.reg-mark.tl{top:24px;left:24px}
+.reg-mark.tr{top:24px;right:24px}
+.reg-mark.bl{bottom:24px;left:24px}
+.reg-mark.br{bottom:24px;right:24px}
+
+.reg-mark .reg-c,.reg-mark .reg-m,.reg-mark .reg-y{
+  transition:transform 1.2s cubic-bezier(.25,.1,.25,1);
+}
+
+/* Color bars at bottom */
+.color-bars{
+  position:fixed;bottom:0;left:0;right:0;
+  height:12px;display:flex;z-index:100;
+}
+.color-bars span{flex:1}
+.cb-c{background:#00AEEF}
+.cb-m{background:#EC008C}
+.cb-y{background:#FFED00}
+.cb-k{background:#1A1A1A}
+.cb-r{background:#ED1C24}
+.cb-g{background:#00A651}
+.cb-b{background:#009FE8}
+
+/* Subtext */
+.subtext{
+  position:absolute;
+  bottom:max(12vh, 80px);
+  text-align:center;
+  color:#1A1A1A;
+  font-size:clamp(11px,1.2vw,14px);
+  font-weight:400;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  opacity:0;
+  animation:fadeUp .8s ease .8s forwards;
+  max-width:600px;
+  padding:0 20px;
+  line-height:1.7;
+}
+.subtext em{
+  font-style:normal;
+  font-weight:500;
+  border-bottom:1px solid rgba(26,26,26,.25);
+}
+
+@keyframes fadeUp{
+  0%{opacity:0;transform:translate3d(0,12px,0)}
+  100%{opacity:.7;transform:translate3d(0,0,0)}
+}
+
+/* Status indicator */
+.status{
+  position:fixed;top:24px;left:50%;transform:translateX(-50%);
+  z-index:200;
+  font-family:'DM Sans',sans-serif;
+  font-size:11px;font-weight:500;
+  letter-spacing:.15em;text-transform:uppercase;
+  color:#1A1A1A;
+  opacity:0;
+  transition:opacity .4s ease;
+  display:flex;align-items:center;gap:8px;
+}
+.status.visible{opacity:.5}
+.status-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:#EC008C;
+  transition:background .6s ease;
+}
+.status.aligned .status-dot{background:#00A651}
+
+/* Scroll area styling */
+.scroll-section{
+  height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:16px;
+}
+.scroll-section p{
+  color:#1A1A1A;opacity:.4;
+  font-size:13px;letter-spacing:.1em;text-transform:uppercase;
+}
+
+/* Ink gloss overlay on hero */
+.ink-gloss{
+  position:absolute;inset:0;pointer-events:none;z-index:50;
+  background:radial-gradient(ellipse 60% 50% at 50% 45%,rgba(255,255,255,.08) 0%,transparent 70%);
+  opacity:0;
+  transition:opacity 1s ease;
+}
+.aligned-state .ink-gloss{opacity:1}
+
+/* Reduced motion */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+  .misregistered .plate-c,
+  .misregistered .plate-m,
+  .misregistered .plate-y{animation:none!important}
+  .plate-k{opacity:1!important;animation:none!important}
+  .plate-c,.plate-m,.plate-y{opacity:1!important;animation:none!important}
+}
+
+/* Mobile */
+@media(max-width:768px){
+  .plate{letter-spacing:-.01em}
+  .subtext{font-size:11px;bottom:max(8vh,60px)}
+  .reg-mark{width:20px;height:20px}
+  .reg-mark.tl{top:12px;left:12px}
+  .reg-mark.tr{top:12px;right:12px}
+  .reg-mark.bl{bottom:24px;left:12px}
+  .reg-mark.br{bottom:24px;right:12px}
+}
+</style>
+</head>
+<body>
+
+<div class="paper-texture"></div>
+<div class="dot-gain" id="dotGain"></div>
+
+<!-- Registration marks -->
+<div class="reg-mark tl" aria-hidden="true">
+  <svg viewBox="0 0 32 32">
+    <line x1="16" y1="0" x2="16" y2="32" stroke="#1A1A1A" stroke-width=".5"/>
+    <line x1="0" y1="16" x2="32" y2="16" stroke="#1A1A1A" stroke-width=".5"/>
+    <circle cx="16" cy="16" r="6" fill="none" stroke="#1A1A1A" stroke-width=".5"/>
+    <g class="reg-c"><circle cx="16" cy="16" r="6" fill="none" stroke="#00AEEF" stroke-width=".4"/></g>
+    <g class="reg-m"><circle cx="16" cy="16" r="6" fill="none" stroke="#EC008C" stroke-width=".4"/></g>
+    <g class="reg-y"><circle cx="16" cy="16" r="6" fill="none" stroke="#FFED00" stroke-width=".4"/></g>
+  </svg>
+</div>
+<div class="reg-mark tr" aria-hidden="true">
+  <svg viewBox="0 0 32 32">
+    <line x1="16" y1="0" x2="16" y2="32" stroke="#1A1A1A" stroke-width=".5"/>
+    <line x1="0" y1="16" x2="32" y2="16" stroke="#1A1A1A" stroke-width=".5"/>
+    <circle cx="16" cy="16" r="6" fill="none" stroke="#1A1A1A" stroke-width=".5"/>
+    <g class="reg-c"><circle cx="16" cy="16" r="6" fill="none" stroke="#00AEEF" stroke-width=".4"/></g>
+    <g class="reg-m"><circle cx="16" cy="16" r="6" fill="none" stroke="#EC008C" stroke-width=".4"/></g>
+    <g class="reg-y"><circle cx="16" cy="16" r="6" fill="none" stroke="#FFED00" stroke-width=".4"/></g>
+  </svg>
+</div>
+<div class="reg-mark bl" aria-hidden="true">
+  <svg viewBox="0 0 32 32">
+    <line x1="16" y1="0" x2="16" y2="32" stroke="#1A1A1A" stroke-width=".5"/>
+    <line x1="0" y1="16" x2="32" y2="16" stroke="#1A1A1A" stroke-width=".5"/>
+    <circle cx="16" cy="16" r="6" fill="none" stroke="#1A1A1A" stroke-width=".5"/>
+    <g class="reg-c"><circle cx="16" cy="16" r="6" fill="none" stroke="#00AEEF" stroke-width=".4"/></g>
+    <g class="reg-m"><circle cx="16" cy="16" r="6" fill="none" stroke="#EC008C" stroke-width=".4"/></g>
+    <g class="reg-y"><circle cx="16" cy="16" r="6" fill="none" stroke="#FFED00" stroke-width=".4"/></g>
+  </svg>
+</div>
+<div class="reg-mark br" aria-hidden="true">
+  <svg viewBox="0 0 32 32">
+    <line x1="16" y1="0" x2="16" y2="32" stroke="#1A1A1A" stroke-width=".5"/>
+    <line x1="0" y1="16" x2="32" y2="16" stroke="#1A1A1A" stroke-width=".5"/>
+    <circle cx="16" cy="16" r="6" fill="none" stroke="#1A1A1A" stroke-width=".5"/>
+    <g class="reg-c"><circle cx="16" cy="16" r="6" fill="none" stroke="#00AEEF" stroke-width=".4"/></g>
+    <g class="reg-m"><circle cx="16" cy="16" r="6" fill="none" stroke="#EC008C" stroke-width=".4"/></g>
+    <g class="reg-y"><circle cx="16" cy="16" r="6" fill="none" stroke="#FFED00" stroke-width=".4"/></g>
+  </svg>
+</div>
+
+<!-- Status -->
+<div class="status visible" id="status">
+  <span class="status-dot"></span>
+  <span id="statusText">Registration Error — Click to Align</span>
+</div>
+
+<section class="hero" id="hero">
+  <div class="ink-gloss"></div>
+  <div class="headline-wrap misregistered" id="headlineWrap">
+    <div class="plate plate-k" id="plateK" aria-label="Registration">REGISTRATION</div>
+    <div class="plate plate-c" id="plateC" aria-hidden="true">REGISTRATION</div>
+    <div class="plate plate-m" id="plateM" aria-hidden="true">REGISTRATION</div>
+    <div class="plate plate-y" id="plateY" aria-hidden="true">REGISTRATION</div>
+  </div>
+  <p class="subtext">Four plates. One image. The space between <em>mistake</em> and <em>precision</em> is where print lives.</p>
+</section>
+
+<section class="scroll-section" aria-hidden="true">
+  <p>↑ Scroll up or click headline to realign</p>
+</section>
+
+<!-- Color bars -->
+<div class="color-bars" aria-hidden="true">
+  <span class="cb-c"></span>
+  <span class="cb-m"></span>
+  <span class="cb-y"></span>
+  <span class="cb-k"></span>
+  <span class="cb-r"></span>
+  <span class="cb-g"></span>
+  <span class="cb-b"></span>
+</div>
+
+<script>
+(function(){
+  const wrap = document.getElementById('headlineWrap');
+  const plateC = document.getElementById('plateC');
+  const plateM = document.getElementById('plateM');
+  const plateY = document.getElementById('plateY');
+  const dotGain = document.getElementById('dotGain');
+  const status = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const hero = document.getElementById('hero');
+
+  let aligned = false;
+  let scrollAligned = false;
+
+  // Random offset generator
+  function rand(min, max){ return Math.random()*(max-min)+min; }
+
+  // Set initial random offsets via CSS custom properties
+  function setMisregistration(){
+    const cx = rand(-4, 4).toFixed(1);
+    const cy = rand(-4, 4).toFixed(1);
+    const mx = rand(-4, 4).toFixed(1);
+    const my = rand(-4, 4).toFixed(1);
+    const yx = rand(-3, 3).toFixed(1);
+    const yy = rand(-3, 3).toFixed(1);
+
+    document.documentElement.style.setProperty('--cx', cx+'px');
+    document.documentElement.style.setProperty('--cy', cy+'px');
+    document.documentElement.style.setProperty('--mx', mx+'px');
+    document.documentElement.style.setProperty('--my', my+'px');
+    document.documentElement.style.setProperty('--yx', yx+'px');
+    document.documentElement.style.setProperty('--yy', yy+'px');
+
+    // Also set reg mark offsets
+    const regMarks = document.querySelectorAll('.reg-mark');
+    regMarks.forEach(mark => {
+      const rc = mark.querySelector('.reg-c');
+      const rm = mark.querySelector('.reg-m');
+      const ry = mark.querySelector('.reg-y');
+      if(rc) rc.setAttribute('transform', `translate(${rand(-2,2)},${rand(-2,2)})`);
+      if(rm) rm.setAttribute('transform', `translate(${rand(-2,2)},${rand(-2,2)})`);
+      if(ry) ry.setAttribute('transform', `translate(${rand(-2,2)},${rand(-2,2)})`);
+    });
+  }
+
+  function alignPlates(){
+    if(aligned) return;
+    aligned = true;
+
+    wrap.classList.remove('misregistered');
+    wrap.classList.add('aligned');
+
+    // Align registration marks
+    document.querySelectorAll('.reg-mark').forEach(mark => {
+      ['.reg-c','.reg-m','.reg-y'].forEach(sel => {
+        const g = mark.querySelector(sel);
+        if(g) g.setAttribute('transform','translate(0,0)');
+      });
+    });
+
+    // Show dot gain and ink gloss
+    setTimeout(()=>{
+      dotGain.classList.add('visible');
+      hero.classList.add('aligned-state');
+    }, 600);
+
+    // Snap pulse
+    wrap.classList.add('snapping');
+    setTimeout(()=>wrap.classList.remove('snapping'), 600);
+
+    status.classList.add('aligned');
+    statusText.textContent = 'In Register — Perfect Alignment';
+  }
+
+  function resetPlates(){
+    aligned = false;
+    wrap.classList.remove('aligned');
+    wrap.classList.add('misregistered');
+    dotGain.classList.remove('visible');
+    hero.classList.remove('aligned-state');
+    status.classList.remove('aligned');
+    statusText.textContent = 'Registration Error — Click to Align';
+    setMisregistration();
+  }
+
+  // Initialize
+  setMisregistration();
+
+  // Click/tap to toggle
+  hero.addEventListener('click', ()=>{
+    if(aligned){
+      resetPlates();
+    } else {
+      alignPlates();
+    }
+  });
+
+  // Keyboard accessibility
+  hero.setAttribute('tabindex','0');
+  hero.setAttribute('role','button');
+  hero.setAttribute('aria-label','Toggle plate registration alignment');
+  hero.addEventListener('keydown',(e)=>{
+    if(e.key==='Enter'||e.key===' '){
+      e.preventDefault();
+      if(aligned) resetPlates(); else alignPlates();
+    }
+  });
+
+  // Scroll-based alignment
+  let ticking = false;
+  window.addEventListener('scroll', ()=>{
+    if(ticking) return;
+    ticking = true;
+    requestAnimationFrame(()=>{
+      const scrollY = window.scrollY || window.pageYOffset;
+      const threshold = window.innerHeight * 0.15;
+      
+      if(scrollY > threshold && !aligned){
+        alignPlates();
+        scrollAligned = true;
+      } else if(scrollY <= threshold && scrollAligned && aligned){
+        resetPlates();
+        scrollAligned = false;
+      }
+      ticking = false;
+    });
+  }, {passive:true});
+
+  // Touch devices: more pronounced misregistration
+  if('ontouchstart' in window){
+    const scale = 1.6;
+    const origSet = setMisregistration;
+    setMisregistration = function(){
+      origSet();
+      // Amplify after a tick
+      requestAnimationFrame(()=>{
+        const cx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cx'))||0;
+        const cy = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cy'))||0;
+        document.documentElement.style.setProperty('--cx', (cx*scale)+'px');
+        document.documentElement.style.setProperty('--cy', (cy*scale)+'px');
+      });
+    };
+    setMisregistration();
+  }
+
+  // Hover interaction for desktop
+  hero.addEventListener('mouseenter', ()=>{
+    if(!aligned) alignPlates();
+  });
+
+})();
+</script>
+</body>
+</html>

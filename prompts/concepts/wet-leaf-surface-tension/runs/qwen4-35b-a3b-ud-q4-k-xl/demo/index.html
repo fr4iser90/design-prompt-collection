@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wet Leaf Surface Tension</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital@1&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000}
+canvas{display:block;width:100vw;height:100vh;cursor:default}
+.caption{position:fixed;bottom:24px;right:28px;font-family:'Playfair Display',Georgia,serif;font-style:italic;font-size:13px;color:rgba(255,255,255,.28);letter-spacing:.4px;pointer-events:none;z-index:2;transition:opacity 2s}
+@media(max-width:768px){.caption{font-size:11px;bottom:16px;right:16px}}
+@media(prefers-reduced-motion:reduce){.caption{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="caption">Condensation on waxy cuticle — nocturnal study</div>
+<script>
+(function(){
+"use strict";
+
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let W,H,dpr;
+let leafTexture=null;
+let droplets=[];
+let mouse={x:-9999,y:-9999,active:false};
+let time=0;
+let startTime=performance.now();
+let ripples=[];
+
+// Leaf geometry
+let leafPath=[];
+let leafCenter={x:0,y:0};
+let leafAngle=0;
+let leafEdgePoints=[]; // points along the edge for rolling off
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;
+  H=window.innerHeight;
+  canvas.width=W*dpr;
+  canvas.height=H*dpr;
+  canvas.style.width=W+'px';
+  canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  buildLeaf();
+  buildLeafTexture();
+  initDroplets();
+}
+
+function buildLeaf(){
+  // Leaf occupies most of the canvas with a visible edge in bottom-right corner
+  const cx=W*0.48, cy=H*0.48;
+  leafCenter={x:cx,y:cy};
+  leafAngle=-0.15;
+  
+  // Create leaf shape as a large ellipse rotated, with pointed tip extending to edges
+  const rx=W*0.58, ry=H*0.52;
+  leafPath=[];
+  const steps=120;
+  for(let i=0;i<=steps;i++){
+    const t=i/steps*Math.PI*2;
+    // Ellipse with some organic variation
+    let r=1+0.03*Math.sin(t*5)+0.02*Math.cos(t*7+1);
+    // Make it slightly asymmetric
+    const asym=1+0.05*Math.cos(t*2);
+    let px=cx+rx*r*asym*Math.cos(t+leafAngle);
+    let py=cy+ry*r*Math.sin(t+leafAngle);
+    leafPath.push({x:px,y:py});
+  }
+  
+  // Extract edge points for "rolling off" detection
+  leafEdgePoints=leafPath.filter((_,i)=>i%3===0);
+}
+
+function isInsideLeaf(px,py){
+  // Ray casting algorithm
+  let inside=false;
+  for(let i=0,j=leafPath.length-1;i<leafPath.length;j=i++){
+    const xi=leafPath[i].x,yi=leafPath[i].y;
+    const xj=leafPath[j].x,yj=leafPath[j].y;
+    if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi){
+      inside=!inside;
+    }
+  }
+  return inside;
+}
+
+function distToEdge(px,py){
+  let minD=Infinity;
+  for(const p of leafEdgePoints){
+    const d=Math.hypot(p.x-px,p.y-py);
+    if(d<minD)minD=d;
+  }
+  return minD;
+}
+
+function nearestEdgeDirection(px,py){
+  let minD=Infinity,nearest=leafEdgePoints[0];
+  for(const p of leafEdgePoints){
+    const d=Math.hypot(p.x-px,p.y-py);
+    if(d<minD){minD=d;nearest=p;}
+  }
+  const dx=nearest.x-px,dy=nearest.y-py;
+  const len=Math.hypot(dx,dy)||1;
+  return{dx:dx/len,dy:dy/len};
+}
+
+function buildLeafTexture(){
+  // Pre-render leaf texture to offscreen canvas
+  const oc=document.createElement('canvas');
+  oc.width=W*dpr;
+  oc.height=H*dpr;
+  const octx=oc.getContext('2d');
+  octx.setTransform(dpr,0,0,dpr,0,0);
+  
+  // Clip to leaf shape
+  octx.save();
+  octx.beginPath();
+  octx.moveTo(leafPath[0].x,leafPath[0].y);
+  for(let i=1;i<leafPath.length;i++) octx.lineTo(leafPath[i].x,leafPath[i].y);
+  octx.closePath();
+  octx.clip();
+  
+  // Base fill - near black with green undertone
+  octx.fillStyle='#030a05';
+  octx.fillRect(0,0,W,H);
+  
+  // Subtle radial gradient for depth
+  const grad=octx.createRadialGradient(W*0.35,H*0.3,0,W*0.5,H*0.5,Math.max(W,H)*0.7);
+  grad.addColorStop(0,'rgba(20,55,35,0.12)');
+  grad.addColorStop(0.5,'rgba(8,30,18,0.06)');
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  octx.fillStyle=grad;
+  octx.fillRect(0,0,W,H);
+  
+  // Draw veins
+  drawVeins(octx);
+  
+  // Waxy sheen - subtle directional highlight from top-left
+  const sheenGrad=octx.createLinearGradient(0,0,W*0.8,H*0.8);
+  sheenGrad.addColorStop(0,'rgba(26,59,42,0.08)');
+  sheenGrad.addColorStop(0.3,'rgba(26,59,42,0.03)');
+  sheenGrad.addColorStop(1,'rgba(0,0,0,0)');
+  octx.fillStyle=sheenGrad;
+  octx.fillRect(0,0,W,H);
+  
+  // Very subtle noise for texture (minimal)
+  const imgData=octx.getImageData(0,0,oc.width,oc.height);
+  const data=imgData.data;
+  for(let i=0;i<data.length;i+=4){
+    const noise=(Math.random()-0.5)*4;
+    data[i]=Math.max(0,Math.min(255,data[i]+noise));
+    data[i+1]=Math.max(0,Math.min(255,data[i+1]+noise));
+    data[i+2]=Math.max(0,Math.min(255,data[i+2]+noise));
+  }
+  octx.putImageData(imgData,0,0);
+  
+  octx.restore();
+  leafTexture=oc;
+}
+
+function drawVeins(octx){
+  // Central midrib
+  octx.save();
+  octx.strokeStyle='rgba(18,50,32,0.15)';
+  octx.lineWidth=2.5;
+  octx.lineCap='round';
+  
+  const cx=leafCenter.x,cy=leafCenter.y;
+  const angle=leafAngle;
+  
+  // Midrib - main vein through center
+  octx.beginPath();
+  const startX=cx-Math.cos(angle)*W*0.5;
+  const startY=cy-Math.sin(angle)*H*0.4;
+  const endX=cx+Math.cos(angle)*W*0.5;
+  const endY=cy+Math.sin(angle)*H*0.4;
+  octx.moveTo(startX,startY);
+  // Slight curve
+  octx.quadraticCurveTo(cx+W*0.02,cy-H*0.02,endX,endY);
+  octx.stroke();
+  
+  // Secondary veins branching off
+  octx.lineWidth=1.2;
+  octx.strokeStyle='rgba(18,50,32,0.1)';
+  
+  const numPairs=12;
+  for(let i=0;i<numPairs;i++){
+    const t=(i+1)/(numPairs+1);
+    // Point along midrib
+    const mx=startX+(endX-startX)*t;
+    const my=startY+(endY-startY)*t;
+    
+    // Branch angle varies
+    const branchLen=Math.max(W,H)*0.15*(1-Math.abs(t-0.5)*1.2);
+    
+    for(let side=-1;side<=1;side+=2){
+      const bAngle=angle+side*(0.6+Math.random()*0.3);
+      octx.beginPath();
+      octx.moveTo(mx,my);
+      const ex=mx+Math.cos(bAngle)*branchLen;
+      const ey=my+Math.sin(bAngle)*branchLen;
+      // Curve veins slightly
+      const cpx=mx+Math.cos(bAngle)*branchLen*0.5+side*5;
+      const cpy=my+Math.sin(bAngle)*branchLen*0.5-side*3;
+      octx.quadraticCurveTo(cpx,cpy,ex,ey);
+      octx.stroke();
+      
+      // Tertiary veins (very subtle)
+      if(Math.random()>0.4){
+        octx.lineWidth=0.5;
+        octx.strokeStyle='rgba(18,50,32,0.06)';
+        const tt=0.4+Math.random()*0.3;
+        const tx=mx+(ex-mx)*tt;
+        const ty=my+(ey-my)*tt;
+        const tAngle=bAngle+side*0.5;
+        octx.beginPath();
+        octx.moveTo(tx,ty);
+        octx.lineTo(tx+Math.cos(tAngle)*branchLen*0.3,ty+Math.sin(tAngle)*branchLen*0.3);
+        octx.stroke();
+        octx.lineWidth=1.2;
+        octx.strokeStyle='rgba(18,50,32,0.1)';
+      }
+    }
+  }
+  octx.restore();
+}
+
+class Droplet{
+  constructor(x,y,radius,growing){
+    this.x=x;
+    this.y=y;
+    this.radius=radius;
+    this.targetRadius=radius;
+    this.vx=0;
+    this.vy=0;
+    this.alive=true;
+    this.merging=false;
+    this.rolling=false;
+    this.rollVx=0;
+    this.rollVy=0;
+    this.opacity=growing?0:1;
+    this.growing=growing||false;
+    this.growStart=time;
+    this.wobble=0;
+    this.wobblePhase=Math.random()*Math.PI*2;
+    this.birthDelay=growing?(Math.random()*6+1):0;
+    this.visible=!growing;
+    this.squeeze=0; // for coalescence animation
+  }
+  
+  update(dt){
+    if(!this.alive)return;
+    
+    // Growth animation
+    if(this.growing&&!this.visible){
+      if(time-this.growStart>this.birthDelay){
+        this.visible=true;
+        this.opacity=0;
+      }
+      return;
+    }
+    
+    if(this.growing&&this.visible){
+      const age=time-this.growStart-this.birthDelay;
+      const growDuration=reducedMotion?0.5:8;
+      const progress=Math.min(age/growDuration,1);
+      // Ease out cubic
+      const ease=1-Math.pow(1-progress,3);
+      this.radius=this.targetRadius*ease;
+      this.opacity=ease;
+      if(progress>=1)this.growing=false;
+    }
+    
+    if(this.rolling){
+      // Roll toward edge with acceleration
+      this.rollVy+=15*dt;
+      this.x+=this.rollVx*dt;
+      this.y+=this.rollVy*dt;
+      this.opacity-=dt*0.8;
+      if(this.opacity<=0||!isInsideLeaf(this.x,this.y)){
+        this.alive=false;
+      }
+      return;
+    }
+    
+    // Mouse interaction - attraction/coalescence
+    if(mouse.active&&!reducedMotion){
+      const dx=mouse.x-this.x;
+      const dy=mouse.y-this.y;
+      const dist=Math.hypot(dx,dy);
+      const influence=120;
+      
+      if(dist<influence&&dist>1){
+        // Gentle pull toward cursor
+        const force=(1-dist/influence)*15;
+        this.vx+=dx/dist*force*dt;
+        this.vy+=dy/dist*force*dt;
+        
+        // Check for coalescence with nearby droplets
+        for(const other of droplets){
+          if(other===this||!other.alive||!other.visible||other.merging||other.rolling)continue;
+          const odx=other.x-this.x;
+          const ody=other.y-this.y;
+          const oDist=Math.hypot(odx,ody);
+          const mergeThreshold=this.radius+other.radius;
+          
+          if(oDist<mergeThreshold*1.2&&oDist>mergeThreshold*0.5&&dist<influence){
+            // Merge! Volume conservation
+            const v1=this.radius*this.radius;
+            const v2=other.radius*other.radius;
+            const newR=Math.sqrt(v1+v2);
+            
+            // Position at volume-weighted center
+            const totalV=v1+v2;
+            this.x=(this.x*v1+other.x*v2)/totalV;
+            this.y=(this.y*v1+other.y*v2)/totalV;
+            this.targetRadius=newR;
+            this.radius=newR;
+            
+            other.alive=false;
+            
+            // Add ripple
+            ripples.push({x:this.x,y:this.y,r:0,maxR:newR*3,alpha:0.3,time:time});
+          }
+        }
+      }
+    }
+    
+    // Damping
+    this.vx*=0.92;
+    this.vy*=0.92;
+    this.x+=this.vx*dt;
+    this.y+=this.vy*dt;
+    
+    // Keep on leaf
+    if(!isInsideLeaf(this.x,this.y)){
+      // Push back toward center
+      const dx=leafCenter.x-this.x;
+      const dy=leafCenter.y-this.y;
+      const d=Math.hypot(dx,dy)||1;
+      this.x+=dx/d*3;
+      this.y+=dy/d*3;
+      this.vx*=0.5;
+      this.vy*=0.5;
+    }
+    
+    // Edge proximity check for rolling
+    const edgeDist=distToEdge(this.x,this.y);
+    if(edgeDist<15&&mouse.active){
+      const dir=nearestEdgeDirection(this.x,this.y);
+      this.rollVx=dir.dx*40;
+      this.rollVy=dir.dy*40;
+      this.rolling=true;
+    }
+    
+    // Wobble when moving
+    const speed=Math.hypot(this.vx,this.vy);
+    this.wobble=speed*0.02;
+    this.wobblePhase+=dt*8;
+  }
+  
+  startRolling(){
+    if(this.rolling||!this.alive)return;
+    const dir=nearestEdgeDirection(this.x,this.y);
+    this.rollVx=dir.dx*30+this.vx;
+    this.rollVy=dir.dy*30+this.vy;
+    this.rolling=true;
+  }
+}
+
+function initDroplets(){
+  droplets=[];
+  const count=Math.min(Math.floor(W*H/25000),35);
+  
+  for(let i=0;i<count;i++){
+    let x,y,attempts=0;
+    do{
+      x=W*0.1+Math.random()*W*0.8;
+      y=H*0.1+Math.random()*H*0.8;
+      attempts++;
+    }while(!isInsideLeaf(x,y)&&attempts<50);
+    
+    if(attempts<50){
+      // Varied sizes - mostly small, few larger
+      const sizeRand=Math.random();
+      let r;
+      if(sizeRand<0.5)r=2+Math.random()*3;
+      else if(sizeRand<0.8)r=4+Math.random()*4;
+      else if(sizeRand<0.95)r=7+Math.random()*5;
+      else r=11+Math.random()*6;
+      
+      droplets.push(new Droplet(x,y,r,true));
+    }
+  }
+}
+
+function drawDroplet(d){
+  if(!d.alive||!d.visible||d.opacity<=0)return;
+  
+  const r=d.radius;
+  if(r<0.5)return;
+  
+  const alpha=d.opacity;
+  const x=d.x,y=d.y;
+  
+  // Slight deformation based on wobble
+  const wobbleX=r*(1+d.wobble*Math.sin(d.wobblePhase)*0.05);
+  const wobbleY=r*(1-d.wobble*Math.sin(d.wobblePhase)*0.05);
+  
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  
+  // Shadow beneath droplet (contact shadow on leaf)
+  ctx.beginPath();
+  ctx.ellipse(x+r*0.1,y+r*0.15,wobbleX*1.1,wobbleY*0.9,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.4)';
+  ctx.fill();
+  
+  // Main droplet body - refractive distortion effect
+  // Dark base (refracted background)
+  ctx.beginPath();
+  if(wobbleX&&wobbleY){
+    ctx.ellipse(x,y,wobbleX,wobbleY,0,0,Math.PI*2);
+  }else{
+    ctx.arc(x,y,r,0,Math.PI*2);
+  }
+  
+  // Gradient simulating refraction - darker at edges, slightly lighter where light passes through
+  const refGrad=ctx.createRadialGradient(x-r*0.15,y-r*0.1,0,x,y,r);
+  refGrad.addColorStop(0,'rgba(5,15,10,0.6)');
+  refGrad.addColorStop(0.5,'rgba(3,10,6,0.75)');
+  refGrad.addColorStop(0.8,'rgba(2,6,4,0.85)');
+  refGrad.addColorStop(1,'rgba(1,4,2,0.95)');
+  ctx.fillStyle=refGrad;
+  ctx.fill();
+  
+  // Internal refraction ring (Fresnel-like effect at edges)
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  const fresnelGrad=ctx.createRadialGradient(x,y,r*0.6,x,y,r);
+  fresnelGrad.addColorStop(0,'rgba(26,59,42,0)');
+  fresnelGrad.addColorStop(0.7,'rgba(26,59,42,0.05)');
+  fresnelGrad.addColorStop(1,'rgba(26,59,42,0.15)');
+  ctx.fillStyle=fresnelGrad;
+  ctx.fill();
+  
+  // Caustic/refraction bright spot (inverted image of light source, bottom of droplet)
+  if(r>3){
+    ctx.beginPath();
+    ctx.arc(x+r*0.15,y+r*0.2,r*0.25,0,Math.PI*2);
+    const causticGrad=ctx.createRadialGradient(x+r*0.15,y+r*0.2,0,x+r*0.15,y+r*0.2,r*0.25);
+    causticGrad.addColorStop(0,'rgba(26,59,42,0.12)');
+    causticGrad.addColorStop(1,'rgba(26,59,42,0)');
+    ctx.fillStyle=causticGrad;
+    ctx.fill();
+  }
+  
+  // Primary specular highlight (sharp, from moonlight top-left)
+  const specX=x-r*0.3;
+  const specY=y-r*0.35;
+  const specR=r*0.18;
+  
+  ctx.beginPath();
+  ctx.arc(specX,specY,specR,0,Math.PI*2);
+  const specGrad=ctx.createRadialGradient(specX,specY,0,specX,specY,specR);
+  specGrad.addColorStop(0,'rgba(224,240,255,0.9)');
+  specGrad.addColorStop(0.3,'rgba(224,240,255,0.5)');
+  specGrad.addColorStop(1,'rgba(224,240,255,0)');
+  ctx.fillStyle=specGrad;
+  ctx.fill();
+  
+  // Tiny sharp specular dot
+  if(r>4){
+    ctx.beginPath();
+    ctx.arc(specX-r*0.02,specY-r*0.02,r*0.06,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.95)';
+    ctx.fill();
+  }
+  
+  // Secondary specular (dimmer, opposite side - reflected environment)
+  if(r>5){
+    ctx.beginPath();
+    ctx.arc(x+r*0.2,y+r*0.25,r*0.08,0,Math.PI*2);
+    const secSpec=ctx.createRadialGradient(x+r*0.2,y+r*0.25,0,x+r*0.2,y+r*0.25,r*0.08);
+    secSpec.addColorStop(0,'rgba(224,240,255,0.2)');
+    secSpec.addColorStop(1,'rgba(224,240,255,0)');
+    ctx.fillStyle=secSpec;
+    ctx.fill();
+  }
+  
+  // Rim highlight (top-left edge catches light)
+  if(r>3){
+    ctx.beginPath();
+    ctx.arc(x,y,r-0.5,-Math.PI*0.9,-Math.PI*0.2);
+    ctx.strokeStyle=`rgba(224,240,255,${0.08+Math.min(r*0.005,0.08)})`;
+    ctx.lineWidth=0.8;
+    ctx.stroke();
+  }
+  
+  ctx.restore();
+}
+
+function drawRipple(rip){
+  const age=time-rip.time;
+  const progress=age/0.8;
+  if(progress>1)return false;
+  
+  const r=rip.r+rip.maxR*progress;
+  const alpha=rip.alpha*(1-progress);
+  
+  ctx.beginPath();
+  ctx.arc(rip.x,rip.y,r,0,Math.PI*2);
+  ctx.strokeStyle=`rgba(224,240,255,${alpha})`;
+  ctx.lineWidth=1*(1-progress);
+  ctx.stroke();
+  
+  return true;
+}
+
+function drawLeafEdge(){
+  // Subtle edge glow where leaf meets darkness
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(leafPath[0].x,leafPath[0].y);
+  for(let i=1;i<leafPath.length;i++){
+    ctx.lineTo(leafPath[i].x,leafPath[i].y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle='rgba(26,59,42,0.15)';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+let lastTime=performance.now();
+
+function animate(now){
+  const dt=Math.min((now-lastTime)/1000,0.05);
+  lastTime=now;
+  time=(now-startTime)/1000;
+  
+  // Clear
+  ctx.fillStyle='#000000';
+  ctx.fillRect(0,0,W,H);
+  
+  // Ambient breathing (subtle scale)
+  let breathe=1;
+  if(!reducedMotion){
+    breathe=1+Math.sin(time*0.3)*0.003;
+  }
+  
+  ctx.save();
+  if(breathe!==1){
+    ctx.translate(W/2,H/2);
+    ctx.scale(breathe,breathe);
+    ctx.translate(-W/2,-H/2);
+  }
+  
+  // Draw leaf texture
+  if(leafTexture){
+    ctx.drawImage(leafTexture,0,0,W*dpr,H*dpr,0,0,W,H);
+  }
+  
+  // Leaf edge definition
+  drawLeafEdge();
+  
+  // Update and draw droplets
+  for(const d of droplets){
+    d.update(dt);
+  }
+  
+  // Sort by size for layering (smaller on top looks more natural for dew)
+  const sorted=[...droplets].filter(d=>d.alive&&d.visible).sort((a,b)=>b.radius-a.radius);
+  for(const d of sorted){
+    drawDroplet(d);
+  }
+  
+  // Remove dead droplets and respawn occasionally
+  droplets=droplets.filter(d=>d.alive);
+  if(droplets.length<15&&Math.random()<dt*0.5&&isInsideLeaf(
+    W*0.15+Math.random()*W*0.7,
+    H*0.15+Math.random()*H*0.7
+  )){
+    let nx,ny,att=0;
+    do{
+      nx=W*0.15+Math.random()*W*0.7;
+      ny=H*0.15+Math.random()*H*0.7;
+      att++;
+    }while(!isInsideLeaf(nx,ny)&&att<20);
+    if(att<20){
+      const nd=new Droplet(nx,ny,2+Math.random()*5,false);
+      nd.growing=true;
+      nd.birthDelay=0;
+      nd.growStart=time;
+      droplets.push(nd);
+    }
+  }
+  
+  // Draw ripples
+  ripples=ripples.filter(rip=>drawRipple(rip));
+  
+  ctx.restore();
+  
+  requestAnimationFrame(animate);
+}
+
+// Event handlers
+canvas.addEventListener('mousemove',e=>{
+  mouse.x=e.clientX;
+  mouse.y=e.clientY;
+  mouse.active=true;
+});
+
+canvas.addEventListener('mouseleave',()=>{
+  mouse.active=false;
+  mouse.x=-9999;
+  mouse.y=-9999;
+});
+
+canvas.addEventListener('click',e=>{
+  const cx=e.clientX,cy=e.clientY;
+  
+  // Find nearest droplet and make it roll
+  let nearest=null,minD=Infinity;
+  for(const d of droplets){
+    if(!d.alive||!d.visible||d.rolling)continue;
+    const dist=Math.hypot(d.x-cx,d.y-cy);
+    if(dist<minD&&dist<100){
+      minD=dist;
+      nearest=d;
+    }
+  }
+  
+  if(nearest){
+    nearest.startRolling();
+  }
+  
+  // Ripple effect
+  ripples.push({x:cx,y:cy,r:0,maxR:60,alpha:0.2,time:time});
+});
+
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  const touch=e.touches[0];
+  mouse.x=touch.clientX;
+  mouse.y=touch.clientY;
+  mouse.active=true;
+},{passive:false});
+
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  const touch=e.touches[0];
+  mouse.x=touch.clientX;
+  mouse.y=touch.clientY;
+},{passive:false});
+
+canvas.addEventListener('touchend',()=>{
+  mouse.active=false;
+  mouse.x=-9999;
+  mouse.y=-9999;
+});
+
+window.addEventListener('resize',resize);
+resize();
+requestAnimationFrame(animate);
+
+})();
+</script>
+</body>
+</html>

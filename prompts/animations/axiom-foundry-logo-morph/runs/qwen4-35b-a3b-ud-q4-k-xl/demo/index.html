@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Axiom Foundry — Logo Morph</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0C1B16;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Subtle grid */
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    opacity: 0.04;
+    background-image:
+      linear-gradient(rgba(201,162,39,0.5) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(201,162,39,0.5) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  /* Registration marks */
+  .reg-mark {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+  }
+  .reg-mark::before, .reg-mark::after {
+    content: '';
+    position: absolute;
+    background: rgba(201,162,39,0.15);
+  }
+  .reg-mark::before { width: 1px; height: 100%; left: 50%; }
+  .reg-mark::after { height: 1px; width: 100%; top: 50%; }
+  .reg-tl { top: 24px; left: 24px; }
+  .reg-tr { top: 24px; right: 24px; }
+  .reg-bl { bottom: 24px; left: 24px; }
+  .reg-br { bottom: 24px; right: 24px; }
+
+  /* Dust particles canvas */
+  #dustCanvas {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* SVG logo container */
+  .logo-container {
+    position: relative;
+    z-index: 2;
+    width: 72vmin;
+    max-width: 800px;
+    cursor: pointer;
+  }
+
+  .logo-svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* Monogram circle */
+  .mono-circle {
+    fill: none;
+    stroke: #C9A227;
+    stroke-width: 2;
+    stroke-dasharray: 314;
+    stroke-dashoffset: 314;
+    transform-origin: center;
+  }
+
+  .mono-circle.drawn {
+    animation: drawCircle 800ms ease-out forwards;
+  }
+
+  @keyframes drawCircle {
+    to { stroke-dashoffset: 0; }
+  }
+
+  /* Inner monogram mark (stylized A) */
+  .mono-inner {
+    fill: none;
+    stroke: #C9A227;
+    stroke-width: 1.5;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    opacity: 0;
+  }
+
+  .mono-inner.drawn {
+    animation: drawInner 600ms 400ms ease-out forwards;
+  }
+
+  @keyframes drawInner {
+    to { stroke-dashoffset: 0; opacity: 1; }
+  }
+
+  /* Collapse phase */
+  .monogram-group {
+    transform-origin: center;
+    transition: all 600ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .monogram-group.collapsing {
+    animation: collapseMonogram 600ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  @keyframes collapseMonogram {
+    0% { transform: scale(1); opacity: 1; }
+    60% { transform: scaleX(0.02) scaleY(0.8); opacity: 0.8; }
+    100% { transform: scaleX(0) scaleY(0.1); opacity: 0; }
+  }
+
+  /* Wordmark letters */
+  .wordmark-group {
+    opacity: 0;
+  }
+
+  .wordmark-group.visible {
+    opacity: 1;
+  }
+
+  .letter-path {
+    fill: none;
+    stroke: #C9A227;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 200;
+    stroke-dashoffset: 200;
+  }
+
+  .letter-path.reveal {
+    animation: drawLetter 500ms ease-out forwards;
+  }
+
+  .letter-fill {
+    fill: #C9A227;
+    opacity: 0;
+  }
+
+  .letter-fill.reveal {
+    animation: fillIn 400ms 300ms ease-out forwards;
+  }
+
+  @keyframes drawLetter {
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes fillIn {
+    to { opacity: 1; }
+  }
+
+  /* Metallic sweep */
+  .sweep-rect {
+    fill: url(#sweepGradient);
+    opacity: 0;
+  }
+
+  .sweep-rect.active {
+    animation: metallicSweep 800ms ease-in-out forwards;
+  }
+
+  @keyframes metallicSweep {
+    0% { transform: translateX(-200px); opacity: 0.7; }
+    100% { transform: translateX(600px); opacity: 0; }
+  }
+
+  /* Breathe animation */
+  .breathe {
+    animation: breatheAnim 4s ease-in-out infinite;
+  }
+
+  @keyframes breatheAnim {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.004); }
+  }
+
+  /* Subtitle */
+  .subtitle {
+    position: absolute;
+    bottom: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(201,162,39,0.5);
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 600ms ease;
+    font-weight: 300;
+  }
+
+  .subtitle.visible {
+    opacity: 1;
+  }
+
+  /* Click hint */
+  .click-hint {
+    position: absolute;
+    bottom: 8%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(201,162,39,0.3);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  .click-hint.hidden { opacity: 0; animation: none; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.6; }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .mono-circle, .mono-inner { 
+      stroke-dashoffset: 0 !important; 
+      opacity: 1 !important;
+      animation: none !important;
+    }
+    .monogram-group { display: none; }
+    .wordmark-group { opacity: 1 !important; }
+    .letter-path { stroke-dashoffset: 0 !important; animation: none !important; }
+    .letter-fill { opacity: 1 !important; animation: none !important; }
+    .sweep-rect { display: none; }
+    .breathe { animation: none !important; }
+    .subtitle { opacity: 1 !important; }
+    .click-hint { display: none; }
+    #dustCanvas { display: none; }
+  }
+
+  @media (max-width: 600px) {
+    .logo-container { width: 72vw; }
+    .grid-overlay { background-size: 40px 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="grid-overlay"></div>
+  <div class="reg-mark reg-tl"></div>
+  <div class="reg-mark reg-tr"></div>
+  <div class="reg-mark reg-bl"></div>
+  <div class="reg-mark reg-br"></div>
+  <canvas id="dustCanvas"></canvas>
+
+  <div class="logo-container" id="logoContainer">
+    <svg class="logo-svg" viewBox="0 0 500 200" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="sweepGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#C9A227" stop-opacity="0"/>
+          <stop offset="40%" stop-color="#fffde0" stop-opacity="0.6"/>
+          <stop offset="60%" stop-color="#fffde0" stop-opacity="0.6"/>
+          <stop offset="100%" stop-color="#C9A227" stop-opacity="0"/>
+        </linearGradient>
+        <clipPath id="sweepClip">
+          <rect x="50" y="60" width="400" height="80"/>
+        </clipPath>
+      </defs>
+
+      <!-- Monogram group -->
+      <g class="monogram-group" id="monogramGroup">
+        <circle class="mono-circle" id="monoCircle" cx="250" cy="100" r="50"/>
+        <!-- Stylized A inside circle -->
+        <path class="mono-inner" id="monoInner" d="M235 120 L250 75 L265 120 M240 108 L260 108"/>
+      </g>
+
+      <!-- Wordmark group: AXIOM as SVG paths -->
+      <g class="wordmark-group" id="wordmarkGroup">
+        <!-- A -->
+        <path class="letter-path" id="lp-a" d="M60 130 L80 70 L100 130 M67 110 L93 110" style="stroke-dasharray:180;stroke-dashoffset:180"/>
+        <path class="letter-fill" id="lf-a" d="M60 130 L80 70 L100 130 M67 110 L93 110" fill="none" stroke="#C9A227" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+
+        <!-- X -->
+        <path class="letter-path" id="lp-x" d="M120 70 L155 130 M155 70 L120 130" style="stroke-dasharray:140;stroke-dashoffset:140"/>
+        <path class="letter-fill" id="lf-x" d="M120 70 L155 130 M155 70 L120 130" fill="none" stroke="#C9A227" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+
+        <!-- I -->
+        <path class="letter-path" id="lp-i" d="M175 70 L175 130" style="stroke-dasharray:60;stroke-dashoffset:60"/>
+        <path class="letter-fill" id="lf-i" d="M175 70 L175 130" fill="none" stroke="#C9A227" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+
+        <!-- O -->
+        <ellipse class="letter-path" id="lp-o" cx="215" cy="100" rx="22" ry="30" style="stroke-dasharray:165;stroke-dashoffset:165"/>
+        <ellipse class="letter-fill" id="lf-o" cx="215" cy="100" rx="22" ry="30" fill="none" stroke="#C9A227" stroke-width="3" opacity="0"/>
+
+        <!-- M -->
+        <path class="letter-path" id="lp-m" d="M260 130 L260 70 L280 105 L300 70 L300 130" style="stroke-dasharray:200;stroke-dashoffset:200"/>
+        <path class="letter-fill" id="lf-m" d="M260 130 L260 70 L280 105 L300 70 L300 130" fill="none" stroke="#C9A227" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+
+        <!-- Metallic sweep overlay -->
+        <g clip-path="url(#sweepClip)">
+          <rect class="sweep-rect" id="sweepRect" x="-100" y="55" width="120" height="90" rx="4"/>
+        </g>
+      </g>
+
+      <!-- Decorative underline -->
+      <line class="underline" id="underline" x1="55" y1="145" x2="55" y2="145" stroke="#C9A227" stroke-width="0.5" opacity="0.4"/>
+    </svg>
+  </div>
+
+  <div class="subtitle" id="subtitle">Precision Hardware Studio</div>
+  <div class="click-hint" id="clickHint">Click to activate</div>
+</div>
+
+<script>
+(function() {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // If reduced motion, show final state immediately
+  if (reducedMotion) {
+    document.getElementById('monogramGroup').style.display = 'none';
+    document.getElementById('wordmarkGroup').style.opacity = '1';
+    document.getElementById('subtitle').classList.add('visible');
+    document.getElementById('clickHint').style.display = 'none';
+    // Show all letter paths
+    document.querySelectorAll('.letter-path').forEach(el => {
+      el.style.strokeDashoffset = '0';
+    });
+    document.querySelectorAll('.letter-fill').forEach(el => {
+      el.setAttribute('opacity', '1');
+    });
+    return;
+  }
+
+  // Dust particles
+  const canvas = document.getElementById('dustCanvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  const isMobile = window.innerWidth < 600;
+  const particleCount = isMobile ? 25 : 60;
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  function createParticle() {
+    return {
+      x: Math.random() * canvas.width,
+      y: canvas.height + 10,
+      size: Math.random() * 1.5 + 0.5,
+      speedY: -(Math.random() * 0.3 + 0.1),
+      speedX: (Math.random() - 0.5) * 0.2,
+      opacity: Math.random() * 0.4 + 0.1,
+      life: 0,
+      maxLife: Math.random() * 400 + 200
+    };
+  }
+
+  for (let i = 0; i < particleCount; i++) {
+    const p = createParticle();
+    p.y = Math.random() * canvas.height;
+    p.life = Math.random() * p.maxLife;
+    particles.push(p);
+  }
+
+  function animateDust() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach((p, i) => {
+      p.x += p.speedX;
+      p.y += p.speedY;
+      p.life++;
+
+      if (p.life > p.maxLife || p.y < -10) {
+        particles[i] = createParticle();
+        return;
+      }
+
+      const fadeFactor = 1 - (p.life / p.maxLife);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(201, 162, 39, ${p.opacity * fadeFactor})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(animateDust);
+  }
+  animateDust();
+
+  // Animation sequence
+  const monoCircle = document.getElementById('monoCircle');
+  const monoInner = document.getElementById('monoInner');
+  const monogramGroup = document.getElementById('monogramGroup');
+  const wordmarkGroup = document.getElementById('wordmarkGroup');
+  const subtitle = document.getElementById('subtitle');
+  const clickHint = document.getElementById('clickHint');
+  const sweepRect = document.getElementById('sweepRect');
+  const underline = document.getElementById('underline');
+  const logoContainer = document.getElementById('logoContainer');
+
+  let morphStarted = false;
+  let entranceDone = false;
+
+  // Entrance: draw circle
+  setTimeout(() => {
+    monoCircle.classList.add('drawn');
+    monoInner.classList.add('drawn');
+    setTimeout(() => {
+      entranceDone = true;
+      monogramGroup.classList.add('breathe');
+    }, 1000);
+  }, 300);
+
+  // Auto-trigger after entrance
+  setTimeout(() => {
+    startMorph();
+  }, 2500);
+
+  logoContainer.addEventListener('click', () => {
+    if (!morphStarted && entranceDone) {
+      startMorph();
+    }
+  });
+
+  function startMorph() {
+    if (morphStarted) return;
+    morphStarted = true;
+    clickHint.classList.add('hidden');
+    monogramGroup.classList.remove('breathe');
+
+    // Phase 1: Collapse monogram (0-600ms)
+    monogramGroup.classList.add('collapsing');
+
+    // Phase 2: Reveal wordmark with staggered letter draw (600ms+)
+    setTimeout(() => {
+      monogramGroup.style.display = 'none';
+      wordmarkGroup.classList.add('visible');
+
+      const letters = ['a', 'x', 'i', 'o', 'm'];
+      const delays = [0, 80, 160, 240, 320];
+
+      letters.forEach((letter, idx) => {
+        setTimeout(() => {
+          const lp = document.getElementById(`lp-${letter}`);
+          const lf = document.getElementById(`lf-${letter}`);
+          
+          lp.style.transition = 'stroke-dashoffset 400ms ease-out';
+          lp.style.strokeDashoffset = '0';
+          
+          setTimeout(() => {
+            lf.style.transition = 'opacity 300ms ease-out';
+            lf.setAttribute('opacity', '1');
+          }, 200);
+        }, delays[idx]);
+      });
+
+      // Phase 3: Metallic sweep (after letters form)
+      setTimeout(() => {
+        sweepRect.classList.add('active');
+        sweepRect.style.opacity = '0.8';
+      }, 700);
+
+      // Underline reveal
+      setTimeout(() => {
+        underline.style.transition = 'all 500ms ease-out';
+        underline.setAttribute('x2', '305');
+      }, 900);
+
+      // Subtitle
+      setTimeout(() => {
+        subtitle.classList.add('visible');
+      }, 1100);
+
+    }, 600);
+  }
+})();
+</script>
+</body>
+</html>

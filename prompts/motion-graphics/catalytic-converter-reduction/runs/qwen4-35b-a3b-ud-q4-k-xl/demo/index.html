@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Honeycomb Reduction — FlowCore</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#121212}
+body{display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:min(100vw,177.78vh);height:min(56.25vw,100vh)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const W=1920,H=1080;
+const dpr=Math.min(window.devicePixelRatio||1,2);
+canvas.width=W*dpr;canvas.height=H*dpr;
+
+const CHARCOAL='#121212',GREEN='#00FF9D',RED='#FF3366';
+const DURATION=8.0;
+const HEX_R=38,GAP=5,COLS=12,ROWS=10;
+const HONEY_X=580,HONEY_Y=140;
+const SQRT3=Math.sqrt(3);
+const hexW=SQRT3*(HEX_R+GAP),hexH=1.5*(HEX_R+GAP);
+
+let animTime=0,lastTS=null,rafId=null;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setTransform(){ctx.setTransform(dpr,0,0,dpr,0,0);}
+
+// ── Honeycomb geometry ──
+const cells=[];
+for(let c=0;c<COLS;c++){
+  for(let r=0;r<ROWS;r++){
+    const x=HONEY_X+c*hexW+(r%2)*hexW*0.5;
+    const y=HONEY_Y+r*hexH;
+    if(x>HONEY_X+COLS*hexW+hexW)continue;
+    cells.push({x,y,col:c,row:r,flashT:-1,active:false});
+  }
+}
+const cellMap=new Map();
+cells.forEach(c=>cellMap.set(Math.round(c.x)+','+Math.round(c.y),c));
+
+function nearestCell(px,py){
+  let best=null,bd=Infinity;
+  for(const c of cells){const dx=c.x-px,dy=c.y-py,d=dx*dx+dy*dy;if(d<bd){bd=d;best=c;}}
+  return bd<(hexW*hexW*2)?best:null;
+}
+
+// ── Particles ──
+const NUM=60;
+const labels=['NOx','CO'];
+const outLabels=['N₂','CO₂'];
+const particles=[];
+
+function resetParticle(p,i){
+  p.phase=i%3;
+  p.baseY=180+Math.random()*720;
+  p.freq=1.5+Math.random()*2.5;
+  p.amp=6+Math.random()*14;
+  p.label=labels[i%2];
+  p.outLabel=outLabels[i%2];
+  p.sz=4+Math.random()*5;
+  p.rot=Math.random()*Math.PI*2;
+  p.splitDone=false;
+  p.entryDelay=(i/NUM)*3.2+Math.random()*0.4;
+  p.speed=350+Math.random()*150;
+  p.exitSpeed=600+Math.random()*200;
+  p.transformed=false;
+  p.oxy={x:0,y:0,vx:0,vy:0,alpha:1,active:false};
+  p.x=-p.entryDelay*p.speed;
+  p.y=p.baseY;
+}
+
+for(let i=0;i<NUM;i++){const p={};resetParticle(p,i);particles.push(p);}
+
+function getParticleX(p,t){
+  if(t<=0)return -999;
+  if(p.phase===0){
+    // Fast entry from left
+    return -100+t*p.speed;
+  }else if(p.phase===1){
+    // Slower traversal through honeycomb
+    const startX=-100+p.entryDelay*p.speed;
+    const endX=HONEY_X+COLS*hexW+50;
+    const progress=Math.min((t-2.0)/2.5,1);
+    return startX+(endX-startX)*progress;
+  }else{
+    // Fast exit to right
+    const startX=HONEY_X+COLS*hexW+50;
+    return startX+(t-5.0)*p.exitSpeed;
+  }
+}
+
+function updateParticles(t,dt){
+  for(let i=0;i<NUM;i++){
+    const p=particles[i];
+    p.x=getParticleX(p,t);
+    p.y=p.baseY+Math.sin(t*p.freq+i*0.7)*p.amp;
+
+    if(!p.transformed&&p.x>HONEY_X+80&&p.x<HONEY_X+COLS*hexW-50&&t>=2.0){
+      p.transformed=true;
+      const cell=nearestCell(p.x,p.y);
+      if(cell)cell.flashT=t;
+      p.oxy.active=true;
+      p.oxy.x=p.x;p.oxy.y=p.y;
+      p.oxy.vx=60+Math.random()*80;
+      p.oxy.vy=(Math.random()-0.5)*120;
+      p.oxy.alpha=1;
+    }
+
+    if(p.transformed&&p.oxy.active){
+      p.oxy.x+=p.oxy.vx*dt;
+      p.oxy.y+=p.oxy.vy*dt;
+      p.oxy.alpha-=dt*4.5;
+      if(p.oxy.alpha<=0)p.oxy.active=false;
+    }
+
+    // Reset for loop
+    if(t>7.2&&p.phase!==2){
+      resetParticle(p,i);
+      p.phase=0;
+    }
+    if(t>=7.9){
+      resetParticle(p,i);
+    }
+  }
+}
+
+// ── Drawing helpers ──
+function drawHex(cx,cy,r){
+  ctx.beginPath();
+  for(let i=0;i<6;i++){
+    const a=Math.PI/3*i-Math.PI/6;
+    const px=cx+r*Math.cos(a),py=cy+r*Math.sin(a);
+    i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+  }
+  ctx.closePath();
+}
+
+function drawHoneycomb(t){
+  const activePhase=t>=2.0&&t<5.0;
+  const glowPhase=t>=5.0;
+  const globalGlow=glowPhase?Math.min((t-5.0)/0.5,1):0;
+
+  for(const cell of cells){
+    const colDist=Math.abs(cell.col-COLS*0.5)/(COLS*0.5);
+    const rowDist=Math.abs(cell.row-ROWS*0.5)/(ROWS*0.5);
+    const distFactor=1-colDist*0.15-rowDist*0.1;
+    const depthAlpha=0.15+distFactor*0.2;
+
+    // Determine cell state
+    let strokeColor,fillColor,nodeR=0,nodeColor=null,nodeAlpha=0;
+
+    if(glowPhase){
+      strokeColor=`rgba(0,255,157,${depthAlpha*0.4+globalGlow*0.15})`;
+      fillColor=`rgba(0,255,157,${globalGlow*0.03})`;
+    }else if(activePhase){
+      strokeColor=`rgba(0,255,157,${depthAlpha*0.2})`;
+      fillColor='rgba(18,18,18,0.6)';
+    }else{
+      strokeColor=`rgba(60,60,60,${depthAlpha})`;
+      fillColor='rgba(18,18,18,0.8)';
+    }
+
+    // Flash animation
+    if(cell.flashT>=0){
+      const elapsed=t-cell.flashT;
+      if(elapsed>=0&&elapsed<0.6){
+        if(elapsed<0.08){
+          nodeColor='#FFFFFF';nodeAlpha=1;nodeR=HEX_R*0.4*(1+elapsed/0.08*0.8);
+        }else if(elapsed<0.25){
+          const f=1-(elapsed-0.08)/0.17;
+          nodeColor=GREEN;nodeAlpha=f*0.9;nodeR=HEX_R*0.35*(1+f*0.5);
+        }else if(elapsed<0.6){
+          nodeColor=GREEN;nodeAlpha=(1-(elapsed-0.25)/0.35)*0.4;nodeR=HEX_R*0.2;
+        }
+        if(elapsed<0.15){
+          strokeColor=`rgba(255,255,255,${0.6*(1-elapsed/0.15)})`;
+        }
+      }else if(elapsed>=0.6){
+        cell.flashT=-1;
+        if(glowPhase||activePhase){
+          strokeColor=glowPhase?`rgba(0,255,157,${depthAlpha*0.35})`:`rgba(0,255,157,${depthAlpha*0.25})`;
+        }
+      }
+    }
+
+    // Draw hex
+    drawHex(cell.x,cell.y,HEX_R);
+    ctx.fillStyle=fillColor;ctx.fill();
+    ctx.strokeStyle=strokeColor;ctx.lineWidth=1.2;ctx.stroke();
+
+    // Catalyst node
+    if(nodeColor&&nodeAlpha>0){
+      ctx.beginPath();
+      ctx.arc(cell.x,cell.y,nodeR,0,Math.PI*2);
+      ctx.fillStyle=nodeColor;
+      ctx.globalAlpha=nodeAlpha;
+      ctx.fill();
+      // Glow
+      if(nodeAlpha>0.3){
+        ctx.beginPath();
+        ctx.arc(cell.x,cell.y,nodeR*2.5,0,Math.PI*2);
+        const g=ctx.createRadialGradient(cell.x,cell.y,0,nodeR*2.5);
+        g.addColorStop(0,nodeColor.replace(')',`,${nodeAlpha*0.3})`).replace('rgb','rgba').replace('#',''));
+        // Simple approach: use shadow
+        ctx.globalAlpha=nodeAlpha*0.15;
+        ctx.fillStyle=nodeColor;
+        ctx.fill();
+      }
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // Ambient glow during payoff
+  if(globalGlow>0){
+    const cx=HONEY_X+COLS*hexW*0.5;
+    const cy=HONEY_Y+ROWS*hexH*0.5;
+    const grd=ctx.createRadialGradient(cx,cy,50,cx,cy,500);
+    grd.addColorStop(0,`rgba(0,255,157,${globalGlow*0.06})`);
+    grd.addColorStop(1,'rgba(0,255,157,0)');
+    ctx.fillStyle=grd;
+    ctx.fillRect(cx-600,cy-400,1200,800);
+  }
+}
+
+function drawJaggedParticle(x,y,size,rot,color,alpha){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(rot);
+  ctx.globalAlpha=alpha;
+  ctx.beginPath();
+  const pts=5;
+  for(let i=0;i<pts;i++){
+    const a=(Math.PI*2/pts)*i;
+    const r=size*(i%2===0?1:0.6);
+    const px=r*Math.cos(a),py=r*Math.sin(a);
+    i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+  }
+  ctx.closePath();
+  ctx.fillStyle=color;
+  ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha=1;
+}
+
+function drawSmoothParticle(x,y,size,color,alpha){
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  // Glow
+  ctx.shadowColor=color;
+  ctx.shadowBlur=size*3;
+  ctx.beginPath();
+  ctx.arc(x,y,size,0,Math.PI*2);
+  ctx.fillStyle=color;
+  ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.restore();
+  ctx.globalAlpha=1;
+}
+
+function drawParticles(t){
+  for(const p of particles){
+    if(p.x<-50||p.x>W+50)continue;
+    const isClean=p.transformed;
+    const color=isClean?GREEN:RED;
+    const alpha=t<0.1?t/0.1:1;
+
+    if(isClean){
+      drawSmoothParticle(p.x,p.y,p.sz*1.1,color,alpha);
+      // Label
+      if(p.x>HONEY_X+COLS*hexW-100&&p.x<W-100){
+        ctx.font='500 11px "IBM Plex Mono",monospace';
+        ctx.fillStyle=GREEN;
+        ctx.globalAlpha=alpha*0.8;
+        ctx.fillText(p.outLabel,p.x+p.sz+6,p.y-4);
+        ctx.globalAlpha=1;
+      }
+    }else{
+      drawJaggedParticle(p.x,p.y,p.sz,p.rot+Math.sin(t*3+p.freq)*0.3,color,alpha);
+      // Oxygen fragment
+      if(p.oxy.active){
+        ctx.beginPath();
+        ctx.arc(p.oxy.x,p.oxy.y,p.sz*0.45,0,Math.PI*2);
+        ctx.fillStyle=RED;
+        ctx.globalAlpha=p.oxy.alpha;
+        ctx.fill();
+        ctx.globalAlpha=1;
+      }
+      // Label (only on visible ones near left side)
+      if(p.x>-20&&p.x<HONEY_X+100){
+        ctx.font='500 10px "IBM Plex Mono",monospace';
+        ctx.fillStyle=RED;
+        ctx.globalAlpha=alpha*0.7;
+        ctx.fillText(p.label,p.x+p.sz+5,p.y-5);
+        ctx.globalAlpha=1;
+      }
+    }
+  }
+}
+
+function drawText(t){
+  // Brand lockup — top center
+  ctx.textAlign='center';
+  ctx.font='800 22px "Syne",sans-serif';
+  ctx.fillStyle='#FFFFFF';
+  ctx.globalAlpha=0.7;
+  ctx.fillText('FlowCore',W/2,55);
+  ctx.globalAlpha=1;
+
+  // Subtle line under brand
+  ctx.strokeStyle='rgba(255,255,255,0.1)';
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(W/2-60,65);ctx.lineTo(W/2+60,65);
+  ctx.stroke();
+
+  // Phase 1 text: TOXIC INPUT (bottom-left)
+  if(t>=0.3&&t<5.5){
+    let alpha=1;
+    if(t<0.8)alpha=(t-0.3)/0.5;
+    else if(t>5.0)alpha=1-(t-5.0)/0.5;
+    if(alpha>0){
+      ctx.textAlign='left';
+      ctx.globalAlpha=alpha;
+      ctx.font='800 52px "Syne",sans-serif';
+      ctx.fillStyle='#FFFFFF';
+      ctx.fillText('TOXIC INPUT',100,H-120);
+      ctx.font='400 16px "IBM Plex Mono",monospace';
+      ctx.fillStyle='#888888';
+      ctx.fillText('NOx / CO',100,H-85);
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // Phase 2 text: CATALYTIC REDUCTION (top-center)
+  if(t>=2.0&&t<5.5){
+    let alpha=1;
+    if(t<2.4)alpha=(t-2.0)/0.4;
+    else if(t>5.0)alpha=1-(t-5.0)/0.5;
+    if(alpha>0){
+      ctx.textAlign='center';
+      ctx.globalAlpha=alpha;
+      ctx.font='500 18px "IBM Plex Mono",monospace';
+      ctx.fillStyle='#888888';
+      ctx.fillText('CATALYTIC REDUCTION',W/2,H-50);
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // Phase 3 text: CLEAN OUTPUT (bottom-right)
+  if(t>=5.0){
+    let alpha=1;
+    if(t<5.5)alpha=(t-5.0)/0.5;
+    else if(t>7.5)alpha=1-(t-7.5)/0.5;
+    if(alpha>0){
+      ctx.textAlign='right';
+      ctx.globalAlpha=alpha;
+      ctx.font='800 52px "Syne",sans-serif';
+      ctx.fillStyle='#FFFFFF';
+      ctx.fillText('CLEAN OUTPUT',W-100,H-120);
+      ctx.font='400 16px "IBM Plex Mono",monospace';
+      ctx.fillStyle='#888888';
+      ctx.fillText('N₂ / CO₂',W-100,H-85);
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // Timing marker
+  ctx.textAlign='left';
+  ctx.font='400 12px "IBM Plex Mono",monospace';
+  ctx.fillStyle='rgba(136,136,136,0.4)';
+  ctx.fillText(t.toFixed(1)+'s / '+DURATION.toFixed(1)+'s',30,H-20);
+
+  // Title at top
+  ctx.textAlign='right';
+  ctx.font='500 13px "IBM Plex Mono",monospace';
+  ctx.fillStyle='rgba(136,136,136,0.35)';
+  ctx.fillText('THE HONEYCOMB REDUCTION',W-30,30);
+}
+
+function drawScanlines(){
+  ctx.fillStyle='rgba(0,0,0,0.03)';
+  for(let y=0;y<H;y+=3){
+    ctx.fillRect(0,y,W,1);
+  }
+}
+
+function render(t){
+  setTransform();
+  // Clear
+  ctx.fillStyle=CHARCOAL;
+  ctx.fillRect(0,0,W,H);
+
+  // Subtle vignette
+  const vg=ctx.createRadialGradient(W/2,H/2,H*0.3,W/2,H/2,H*0.9);
+  vg.addColorStop(0,'rgba(18,18,18,0)');
+  vg.addColorStop(1,'rgba(0,0,0,0.4)');
+  ctx.fillStyle=vg;
+  ctx.fillRect(0,0,W,H);
+
+  drawHoneycomb(t);
+  drawParticles(t);
+  drawText(t);
+  drawScanlines();
+}
+
+function tick(ts){
+  if(lastTS===null)lastTS=ts;
+  const dt=Math.min((ts-lastTS)/1000,0.05);
+  lastTS=ts;
+  animTime+=dt;
+  if(animTime>=DURATION)animTime-=DURATION;
+
+  updateParticles(animTime,dt);
+  render(animTime);
+  rafId=requestAnimationFrame(tick);
+}
+
+function showStaticFrame(){
+  const t=4.0;
+  // Build particle states for t=4.0
+  for(let i=0;i<NUM;i++){
+    const p=particles[i];
+    resetParticle(p,i);
+    p.x=getParticleX(p,t);
+    p.y=p.baseY+Math.sin(t*p.freq+i*0.7)*p.amp;
+    if(p.x>HONEY_X+80&&p.x<HONEY_X+COLS*hexW-50){
+      p.transformed=true;
+      const cell=nearestCell(p.x,p.y);
+      if(cell)cell.flashT=t-0.15;
+    }
+  }
+  render(t);
+}
+
+function start(){
+  if(reducedMotion){
+    showStaticFrame();
+    return;
+  }
+  animTime=0;lastTS=null;
+  if(rafId)cancelAnimationFrame(rafId);
+  rafId=requestAnimationFrame(tick);
+}
+
+// Restart on click or space
+document.addEventListener('click',()=>{
+  if(!reducedMotion){
+    animTime=0;lastTS=null;
+    for(let i=0;i<NUM;i++)resetParticle(particles[i],i);
+    cells.forEach(c=>{c.flashT=-1;});
+  }
+});
+document.addEventListener('keydown',(e)=>{
+  if(e.code==='Space'){
+    e.preventDefault();
+    if(!reducedMotion){
+      animTime=0;lastTS=null;
+      for(let i=0;i<NUM;i++)resetParticle(particles[i],i);
+      cells.forEach(c=>{c.flashT=-1;});
+    }
+  }
+});
+
+start();
+})();
+</script>
+</body>
+</html>

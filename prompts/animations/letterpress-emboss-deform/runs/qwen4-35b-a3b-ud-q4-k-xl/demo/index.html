@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Letterpress Emboss Deform</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --paper: #E6E6E6;
+    --ink: #FFFFFF;
+    --light-angle: 45deg;
+  }
+
+  body {
+    background: var(--paper);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Paper texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    opacity: 0.03;
+    background-image: 
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px),
+      repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(0,0,0,0.02) 2px, rgba(0,0,0,0.02) 4px);
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  .stage {
+    perspective: 800px;
+    perspective-origin: 50% 50%;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  .letterpress-wrap {
+    position: relative;
+    transform-style: preserve-3d;
+  }
+
+  /* The main text element */
+  .lp-text {
+    font-size: clamp(3rem, 10vw, 8rem);
+    font-weight: 900;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-align: center;
+    position: relative;
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+                text-shadow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+    
+    /* Rest state: floating above paper */
+    transform: translateZ(20px) scale(1.0);
+    text-shadow:
+      /* Soft diffuse shadow from floating */
+      0px 20px 30px rgba(0,0,0,0.15),
+      0px 15px 20px rgba(0,0,0,0.1),
+      0px 10px 10px rgba(0,0,0,0.08),
+      /* Subtle top-left light edge */
+      -1px -1px 2px rgba(255,255,255,0.9),
+      1px 1px 2px rgba(0,0,0,0.05);
+  }
+
+  /* Pressed/debossed state */
+  .lp-text.pressed {
+    transform: translateZ(-2px) scale(0.985);
+    text-shadow:
+      /* Deep inset shadow - top/left (paper folding over) */
+      inset 2px 2px 4px rgba(0,0,0,0.4),
+      /* Simulated inset with regular shadows */
+      -2px -2px 3px rgba(0,0,0,0.5),
+      -1px -1px 2px rgba(0,0,0,0.3),
+      /* Bottom/right highlight - paper bulging up */
+      2px 2px 0px rgba(255,255,255,0.9),
+      3px 3px 2px rgba(255,255,255,0.6),
+      4px 4px 6px rgba(255,255,255,0.3),
+      /* Deep indentation shadow */
+      0px 0px 8px rgba(0,0,0,0.15);
+  }
+
+  /* SVG filter for true inset effect on pressed state */
+  .deboss-filter {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+
+  /* Canvas-based emboss container */
+  .emboss-container {
+    position: relative;
+    display: inline-block;
+  }
+
+  .emboss-canvas {
+    display: block;
+    max-width: 90vw;
+  }
+
+  /* Secondary line */
+  .lp-sub {
+    font-size: clamp(1rem, 3vw, 1.8rem);
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    text-align: center;
+    margin-top: 0.5em;
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+                text-shadow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+                opacity 0.6s ease;
+    transform: translateZ(15px);
+    text-shadow:
+      0px 12px 20px rgba(0,0,0,0.1),
+      0px 8px 10px rgba(0,0,0,0.06),
+      -1px -1px 2px rgba(255,255,255,0.8);
+    opacity: 0.85;
+  }
+
+  .lp-sub.pressed {
+    transform: translateZ(-1px) scale(0.99);
+    text-shadow:
+      -1px -1px 2px rgba(0,0,0,0.45),
+      -0.5px -0.5px 1px rgba(0,0,0,0.25),
+      1px 1px 0px rgba(255,255,255,0.85),
+      2px 2px 3px rgba(255,255,255,0.4),
+      0px 0px 4px rgba(0,0,0,0.1);
+    opacity: 1;
+  }
+
+  /* Instruction text */
+  .instruction {
+    position: fixed;
+    bottom: 2rem;
+    font-family: 'Playfair Display', serif;
+    font-size: 0.85rem;
+    color: #aaa;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.7;
+    transition: opacity 0.3s;
+  }
+
+  .instruction.hidden { opacity: 0; }
+
+  /* Stamp indicator dots */
+  .stamp-dots {
+    position: fixed;
+    bottom: 4rem;
+    display: flex;
+    gap: 8px;
+  }
+  .stamp-dots span {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ccc;
+    transition: background 0.3s, transform 0.3s;
+  }
+  .stamp-dots span.active {
+    background: #999;
+    transform: scale(1.3);
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .lp-text, .lp-sub {
+      transition-duration: 0.01ms !important;
+    }
+    .lp-text {
+      transform: none !important;
+    }
+    .lp-sub {
+      transform: none !important;
+    }
+    .lp-text.pressed {
+      transform: none !important;
+    }
+    .lp-sub.pressed {
+      transform: none !important;
+    }
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 600px) {
+    .lp-text {
+      font-size: clamp(2.5rem, 12vw, 5rem);
+    }
+    .lp-sub {
+      font-size: clamp(0.8rem, 3.5vw, 1.2rem);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- SVG Filters for advanced emboss effects -->
+<svg class="deboss-filter">
+  <defs>
+    <filter id="deboss" x="-20%" y="-20%" width="140%" height="140%">
+      <!-- Create the indent shape -->
+      <feFlood flood-color="#E6E6E6" result="bg"/>
+      <feComposite in="bg" in2="SourceGraphic" operator="over" result="base"/>
+      
+      <!-- Top-left dark shadow (inside of depression) -->
+      <feOffset in="SourceAlpha" dx="2" dy="2" result="offsetDark"/>
+      <feGaussianBlur in="offsetDark" stdDeviation="2" result="blurDark"/>
+      <feFlood flood-color="rgba(0,0,0,0.5)" result="darkColor"/>
+      <feComposite in="darkColor" in2="blurDark" operator="in" result="innerDark"/>
+      
+      <!-- Bottom-right light shadow (raised lip) -->
+      <feOffset in="SourceAlpha" dx="2" dy="2" result="offsetLight"/>
+      <feGaussianBlur in="offsetLight" stdDeviation="1" result="blurLight"/>
+      <feFlood flood-color="rgba(255,255,255,0.8)" result="lightColor"/>
+      <feComposite in="lightColor" in2="blurLight" operator="in" result="innerLight"/>
+      
+      <!-- Combine -->
+      <feMerge>
+        <feMergeNode in="innerDark"/>
+        <feMergeNode in="innerLight"/>
+      </feMerge>
+    </filter>
+  </defs>
+</svg>
+
+<div class="stage" id="stage">
+  <div class="letterpress-wrap">
+    <div class="lp-text" id="mainText">LETTERPRESS</div>
+    <div class="lp-sub" id="subText">Emboss & Deform</div>
+  </div>
+</div>
+
+<div class="stamp-dots" id="dots"></div>
+<div class="instruction" id="instruction">Click or hover to press · Auto-stamping active</div>
+
+<script>
+(function() {
+  const mainText = document.getElementById('mainText');
+  const subText = document.getElementById('subText');
+  const stage = document.getElementById('stage');
+  const instruction = document.getElementById('instruction');
+  const dotsContainer = document.getElementById('dots');
+  
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  
+  // State
+  let isPressed = false;
+  let isAutoLooping = true;
+  let autoTimeout = null;
+  let loopPhase = 0;
+  let userInteracted = false;
+  
+  // Create stamp cycle dots (4 phases: approach, press, hold, release)
+  for (let i = 0; i < 4; i++) {
+    const dot = document.createElement('span');
+    dotsContainer.appendChild(dot);
+  }
+  const dots = dotsContainer.querySelectorAll('span');
+  
+  function setPhase(phase) {
+    dots.forEach((d, i) => d.classList.toggle('active', i === phase));
+  }
+
+  // ---- Easing functions ----
+  function cubicBezier(t, p1x, p1y, p2x, p2y) {
+    // Newton-Raphson approximation for cubic bezier
+    let x = t;
+    for (let i = 0; i < 8; i++) {
+      const currentX = ((1-x)**3)*0 + 3*((1-x)**2)*x*p1x + 3*(1-x)*(x**2)*p2x + (x**3)*1;
+      const dx = 3*((1-x)**2)*p1x + 6*(1-x)*x*(p2x-p1x) + 3*(x**2)*(1-p2x);
+      if (Math.abs(dx) < 1e-6) break;
+      x -= (currentX - t) / dx;
+    }
+    return ((1-x)**3)*0 + 3*((1-x)**2)*x*p1y + 3*(1-x)*(x**2)*p2y + (x**3)*1;
+  }
+
+  function heavyEase(t) {
+    return cubicBezier(t, 0.2, 0.8, 0.2, 1);
+  }
+
+  function elasticOut(t) {
+    return 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 2.5);
+  }
+
+  // ---- Shadow interpolation ----
+  // Rest state shadows
+  const restShadows = [
+    { ox: 0, oy: 20, blur: 30, color: [0,0,0], alpha: 0.15 },
+    { ox: 0, oy: 15, blur: 20, color: [0,0,0], alpha: 0.10 },
+    { ox: 0, oy: 10, blur: 10, color: [0,0,0], alpha: 0.08 },
+    { ox: -1, oy: -1, blur: 2, color: [255,255,255], alpha: 0.9 },
+    { ox: 1, oy: 1, blur: 2, color: [0,0,0], alpha: 0.05 },
+  ];
+
+  // Pressed state shadows (deboss)
+  const pressShadows = [
+    { ox: -2, oy: -2, blur: 3, color: [0,0,0], alpha: 0.50 },   // top-left deep inset
+    { ox: -1, oy: -1, blur: 2, color: [0,0,0], alpha: 0.30 },   // top-left secondary
+    { ox: 2, oy: 2, blur: 0, color: [255,255,255], alpha: 0.90 },// bottom-right crisp highlight
+    { ox: 3, oy: 3, blur: 2, color: [255,255,255], alpha: 0.60 },// bottom-right soft glow
+    { ox: 4, oy: 4, blur: 6, color: [255,255,255], alpha: 0.30 },// bottom-right wide glow
+    { ox: 0, oy: 0, blur: 8, color: [0,0,0], alpha: 0.15 },     // ambient occlusion
+  ];
+
+  // Sub text shadows
+  const subRestShadows = [
+    { ox: 0, oy: 12, blur: 20, color: [0,0,0], alpha: 0.10 },
+    { ox: 0, oy: 8, blur: 10, color: [0,0,0], alpha: 0.06 },
+    { ox: -1, oy: -1, blur: 2, color: [255,255,255], alpha: 0.8 },
+  ];
+
+  const subPressShadows = [
+    { ox: -1, oy: -1, blur: 2, color: [0,0,0], alpha: 0.45 },
+    { ox: -0.5, oy: -0.5, blur: 1, color: [0,0,0], alpha: 0.25 },
+    { ox: 1, oy: 1, blur: 0, color: [255,255,255], alpha: 0.85 },
+    { ox: 2, oy: 2, blur: 3, color: [255,255,255], alpha: 0.40 },
+    { ox: 0, oy: 0, blur: 4, color: [0,0,0], alpha: 0.10 },
+  ];
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function interpolateShadowSet(restSet, pressSet, t) {
+    const len = Math.max(restSet.length, pressSet.length);
+    const parts = [];
+    for (let i = 0; i < len; i++) {
+      const r = restSet[Math.min(i, restSet.length - 1)];
+      const p = pressSet[Math.min(i, pressSet.length - 1)];
+      const ox = lerp(r.ox, p.ox, t);
+      const oy = lerp(r.oy, p.oy, t);
+      const blur = lerp(r.blur, p.blur, t);
+      const cr = Math.round(lerp(r.color[0], p.color[0], t));
+      const cg = Math.round(lerp(r.color[1], p.color[1], t));
+      const cb = Math.round(lerp(r.color[2], p.color[2], t));
+      const a = lerp(r.alpha, p.alpha, t);
+      parts.push(`${ox.toFixed(1)}px ${oy.toFixed(1)}px ${blur.toFixed(1)}px rgba(${cr},${cg},${cb},${a.toFixed(3)})`);
+    }
+    return parts.join(', ');
+  }
+
+  function applyState(progress) {
+    // progress: 0 = float/rest, 1 = fully pressed
+    const zMain = lerp(20, -2, progress);
+    const scaleMain = lerp(1.0, 0.985, progress);
+    const zSub = lerp(15, -1, progress);
+    const scaleSub = lerp(1.0, 0.99, progress);
+
+    mainText.style.transform = `translateZ(${zMain}px) scale(${scaleMain})`;
+    mainText.style.textShadow = interpolateShadowSet(restShadows, pressShadows, progress);
+
+    subText.style.transform = `translateZ(${zSub}px) scale(${scaleSub})`;
+    subText.style.textShadow = interpolateShadowSet(subRestShadows, subPressShadows, progress);
+    subText.style.opacity = lerp(0.85, 1.0, progress);
+
+    // Remove CSS class-based transitions, we control everything via JS
+    mainText.classList.remove('pressed');
+    subText.classList.remove('pressed');
+  }
+
+  // ---- Animation engine ----
+  let animFrame = null;
+  let animStart = null;
+  let animDuration = 0;
+  let animFrom = 0;
+  let animTo = 0;
+  let animEasing = heavyEase;
+  let onAnimComplete = null;
+
+  function animateTo(target, duration, easing, callback) {
+    animFrom = getCurrentProgress();
+    animTo = target;
+    animDuration = duration;
+    animEasing = easing || heavyEase;
+    onAnimComplete = callback || null;
+    animStart = performance.now();
+    
+    if (!animFrame) {
+      animFrame = requestAnimationFrame(tick);
+    }
+  }
+
+  let currentProgress = 0;
+
+  function getCurrentProgress() {
+    return currentProgress;
+  }
+
+  function tick(now) {
+    if (animStart === null) {
+      animFrame = requestAnimationFrame(tick);
+      return;
+    }
+
+    const elapsed = now - animStart;
+    const rawT = Math.min(elapsed / animDuration, 1);
+    const easedT = animEasing(rawT);
+
+    currentProgress = lerp(animFrom, animTo, easedT);
+    applyState(currentProgress);
+
+    if (rawT < 1) {
+      animFrame = requestAnimationFrame(tick);
+    } else {
+      animFrame = null;
+      animStart = null;
+      if (onAnimComplete) onAnimComplete();
+      onAnimComplete = null;
+    }
+  }
+
+  // ---- Auto stamp loop ----
+  let loopTimer = null;
+
+  function startStampCycle() {
+    if (reducedMotion) return;
+    
+    const PHASE_APPROACH = 0;
+    const PHASE_PRESS = 1;
+    const PHASE_HOLD = 2;
+    const PHASE_RELEASE = 3;
+
+    function runCycle() {
+      if (!isAutoLooping || userInteracted) return;
+
+      // Phase 1: Approach (already at rest)
+      setPhase(PHASE_APPROACH);
+      
+      // Phase 2: Press down (heavy, weighty)
+      loopTimer = setTimeout(() => {
+        if (!isAutoLooping || userInteracted) return;
+        setPhase(PHASE_PRESS);
+        animateTo(1, 700, heavyEase, () => {
+          // Phase 3: Hold
+          setPhase(PHASE_HOLD);
+          loopTimer = setTimeout(() => {
+            if (!isAutoLooping || userInteracted) return;
+            // Phase 4: Release with slight overshoot
+            setPhase(PHASE_RELEASE);
+            animateTo(0, 500, elasticOut, () => {
+              // Pause then repeat
+              loopTimer = setTimeout(runCycle, 2000);
+            });
+          }, 500);
+        });
+      }, 300);
+    }
+
+    // Start first cycle after a brief delay
+    loopTimer = setTimeout(runCycle, 800);
+  }
+
+  function stopStampCycle() {
+    clearTimeout(loopTimer);
+    loopTimer = null;
+  }
+
+  // ---- Interaction ----
+  let pressTimeout = null;
+
+  function handlePressStart() {
+    userInteracted = true;
+    stopStampCycle();
+    instruction.classList.add('hidden');
+    
+    animateTo(1, 400, heavyEase, () => {
+      // Small bounce on impact
+      animateTo(0.95, 100, (t) => t, () => {
+        animateTo(1, 150, heavyEase);
+      });
+    });
+  }
+
+  function handlePressEnd() {
+    animateTo(0, 600, elasticOut, () => {
+      // Resume auto-loop after interaction
+      userInteracted = false;
+      startStampCycle();
+    });
+  }
+
+  // Mouse events
+  stage.addEventListener('mouseenter', handlePressStart);
+  stage.addEventListener('mouseleave', handlePressEnd);
+  stage.addEventListener('mousedown', (e) => e.preventDefault());
+
+  // Touch events
+  stage.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    handlePressStart();
+  }, { passive: false });
+
+  stage.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    handlePressEnd();
+  });
+
+  // Click fallback
+  stage.addEventListener('click', () => {
+    // Toggle on click for mobile tap
+    if (userInteracted) {
+      handlePressEnd();
+    } else {
+      handlePressStart();
+      clearTimeout(pressTimeout);
+      pressTimeout = setTimeout(handlePressEnd, 800);
+    }
+  });
+
+  // ---- Init ----
+  applyState(0);
+  startStampCycle();
+
+})();
+</script>
+</body>
+</html>

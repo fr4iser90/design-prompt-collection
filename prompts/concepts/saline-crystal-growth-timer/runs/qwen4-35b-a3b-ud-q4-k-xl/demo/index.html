@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saline Crystal Growth Timer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Roboto+Slab:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#f8f9fc;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Roboto Slab',serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1.brand{font-family:'Space Mono',monospace;font-size:clamp(14px,2.5vw,22px);letter-spacing:.3em;text-transform:uppercase;color:#1e1b4b;margin-bottom:16px;font-weight:700;opacity:.85;z-index:10}
+#tank-wrap{position:relative;width:min(80vmin,560px);height:min(80vmin,560px)}
+canvas#tank{width:100%;height:100%;border-radius:8px;cursor:crosshair;touch-action:none}
+#timer-overlay{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:5;text-align:center}
+#digits{font-family:'Space Mono',monospace;font-size:clamp(36px,8vmin,64px);font-weight:700;color:#1e1b4b;text-shadow:0 0 20px rgba(224,231,255,.9),0 0 40px rgba(224,231,255,.6);transition:color .3s,text-shadow .3s}
+#digits.light{color:#e0e7ff;text-shadow:0 0 20px rgba(30,27,75,.8),0 0 40px rgba(30,27,75,.5)}
+#sublabel{font-family:'Roboto Slab',serif;font-size:clamp(9px,1.5vmin,12px);letter-spacing:.25em;text-transform:uppercase;color:#6366f1;margin-top:4px;opacity:.7}
+#controls{display:flex;gap:12px;margin-top:16px;z-index:10}
+#controls button{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.15em;text-transform:uppercase;background:transparent;border:1.5px solid #c7d2fe;color:#4338ca;padding:8px 18px;border-radius:4px;cursor:pointer;transition:all .2s}
+#controls button:hover{background:#eef2ff;border-color:#6366f1}
+#controls button.active{background:#6366f1;color:#fff;border-color:#6366f1}
+#agitate-hint{position:absolute;bottom:-28px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#a5b4fc;opacity:0;transition:opacity .5s;white-space:nowrap}
+#agitate-hint.show{opacity:1}
+@media(prefers-reduced-motion:reduce){#tank{transition:none}}
+</style>
+</head>
+<body>
+<h1 class="brand">Saline Crystal Growth Timer</h1>
+<div id="tank-wrap">
+<canvas id="tank"></canvas>
+<div id="timer-overlay">
+<div id="digits">02:00</div>
+<div id="sublabel">crystallization progress</div>
+</div>
+<div id="agitate-hint">click & drag to agitate</div>
+</div>
+<div id="controls">
+<button id="btn-start" class="active">Start</button>
+<button id="btn-pause">Pause</button>
+<button id="btn-reset">Reset</button>
+</div>
+
+<script>
+const canvas = document.getElementById('tank');
+const ctx = canvas.getContext('2d');
+const digitsEl = document.getElementById('digits');
+const sublabelEl = document.getElementById('sublabel');
+const hintEl = document.getElementById('agitate-hint');
+const btnStart = document.getElementById('btn-start');
+const btnPause = document.getElementById('btn-pause');
+const btnReset = document.getElementById('btn-reset');
+
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+let W, H, S;
+
+function resize() {
+  const wrap = document.getElementById('tank-wrap');
+  const rect = wrap.getBoundingClientRect();
+  W = rect.width; H = rect.height;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S = Math.min(W, H);
+}
+resize();
+window.addEventListener('resize', () => { resize(); initGrid(); });
+
+// --- Grid-based crystal growth ---
+const CELL = 4; // cell size in px
+let COLS, ROWS, grid, distField;
+const STATE_LIQUID = 0, STATE_GROWING = 1, STATE_SOLID = 2;
+
+function initGrid() {
+  COLS = Math.ceil(W / CELL);
+  ROWS = Math.ceil(H / CELL);
+  const n = COLS * ROWS;
+  grid = new Float32Array(n); // 0=liquid, grows toward 1=solid
+  distField = new Float32Array(n);
+
+  // Compute distance from edges (Chebyshev-ish for geometric feel)
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const dx = Math.min(x, COLS - 1 - x);
+      const dy = Math.min(y, ROWS - 1 - y);
+      // Diamond distance for octagonal/crystal shape
+      const cx = COLS / 2, cy = ROWS / 2;
+      const ddx = Math.abs(x - cx) / cx;
+      const ddy = Math.abs(y - cy) / cy;
+      // Mix of diamond and square for faceted look
+      const diamond = ddx + ddy;
+      const square = Math.max(ddx, ddy);
+      distField[y * COLS + x] = Math.min(diamond * 0.6 + square * 0.4, 1.0);
+    }
+  }
+
+  // Nucleation seeds at corners and edge midpoints
+  const seeds = [
+    [0, 0], [COLS-1, 0], [0, ROWS-1], [COLS-1, ROWS-1],
+    [Math.floor(COLS/2), 0], [Math.floor(COLS/2), ROWS-1],
+    [0, Math.floor(ROWS/2)], [COLS-1, Math.floor(ROWS/2)],
+    // Extra edge seeds for richer pattern
+    [Math.floor(COLS*0.25), 0], [Math.floor(COLS*0.75), 0],
+    [Math.floor(COLS*0.25), ROWS-1], [Math.floor(COLS*0.75), ROWS-1],
+    [0, Math.floor(ROWS*0.25)], [0, Math.floor(ROWS*0.75)],
+    [COLS-1, Math.floor(ROWS*0.25)], [COLS-1, Math.floor(ROWS*0.75)],
+  ];
+
+  for (const [sx, sy] of seeds) {
+    if (sx >= 0 && sx < COLS && sy >= 0 && sy < ROWS) {
+      grid[sy * COLS + sx] = 0.3 + Math.random() * 0.2;
+    }
+  }
+}
+initGrid();
+
+// --- Crystal direction vectors (8-fold symmetry for cubic crystals) ---
+const DIRS = [
+  [1,0],[−1,0],[0,1],[0,−1],
+  [1,1],[1,−1],[−1,1],[−1,−1]
+].map(([dx,dy])=>{
+  // Fix the minus signs (they may be unicode)
+  return [dx, dy];
+});
+// Redefine properly
+const CRYSTAL_DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+// --- Particles for agitation ---
+let particles = [];
+class Particle {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.5 + Math.random() * 2;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.life = 1;
+    this.size = 1 + Math.random() * 3;
+  }
+  update(dt) {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vx *= 0.96;
+    this.vy *= 0.96;
+    this.life -= dt * 2;
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = this.life * 0.8;
+    ctx.fillStyle = '#a5b4fc';
+    // Draw as small diamond
+    const s = this.size * this.life;
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y - s);
+    ctx.lineTo(this.x + s * 0.6, this.y);
+    ctx.lineTo(this.x, this.y + s);
+    ctx.lineTo(this.x - s * 0.6, this.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// --- Ripples ---
+let ripples = [];
+class Ripple {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.radius = 0;
+    this.maxRadius = 40 + Math.random() * 30;
+    this.life = 1;
+  }
+  update(dt) {
+    this.radius += dt * 80;
+    this.life = 1 - this.radius / this.maxRadius;
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = `rgba(99,102,241,${this.life * 0.4})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    // Octagonal ripple for crystal theme
+    const sides = 8;
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2 - Math.PI / 8;
+      const px = this.x + Math.cos(a) * this.radius;
+      const py = this.y + Math.sin(a) * this.radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// --- State ---
+const TOTAL_TIME = 120; // seconds
+let timeRemaining = TOTAL_TIME;
+let running = false;
+let paused = false;
+let complete = false;
+let lastTime = performance.now();
+let mouseX = -1000, mouseY = -1000;
+let mouseDown = false;
+let isAgitating = false;
+let agitateTimer = 0;
+let globalGrowthRate = 0.015;
+let flashAlpha = 0;
+let entrancePhase = true;
+let entranceTimer = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// --- Color interpolation ---
+function lerpColor(t) {
+  // From liquid (#e0e7ff) through crystal core (#6366f1) to solid (#1e1b4b)
+  if (t < 0.5) {
+    const p = t * 2;
+    const r = Math.round(224 + (99 - 224) * p);
+    const g = Math.round(231 + (102 - 231) * p);
+    const b = Math.round(255 + (241 - 255) * p);
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const p = (t - 0.5) * 2;
+    const r = Math.round(99 + (30 - 99) * p);
+    const g = Math.round(102 + (27 - 102) * p);
+    const b = Math.round(241 + (75 - 241) * p);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+
+function lerpColorFast(t) {
+  if (t < 0.5) {
+    const p = t * 2;
+    return [
+      224 + (99 - 224) * p,
+      231 + (102 - 231) * p,
+      255 + (241 - 255) * p
+    ];
+  } else {
+    const p = (t - 0.5) * 2;
+    return [
+      99 + (30 - 99) * p,
+      102 + (27 - 102) * p,
+      241 + (75 - 241) * p
+    ];
+  }
+}
+
+// Precompute color lookup
+const COLOR_STEPS = 64;
+const colorLUT = [];
+for (let i = 0; i <= COLOR_STEPS; i++) {
+  const t = i / COLOR_STEPS;
+  const [r, g, b] = lerpColorFast(t);
+  colorLUT.push([Math.round(r), Math.round(g), Math.round(b)]);
+}
+
+function getColor(val) {
+  const idx = Math.min(COLOR_STEPS, Math.max(0, Math.round(val * COLOR_STEPS)));
+  const [r, g, b] = colorLUT[idx];
+  return `rgb(${r},${g},${b})`;
+}
+
+// --- Growth simulation ---
+let growthBuffer = null;
+
+function simulateGrowth(dt) {
+  if (!growthBuffer) growthBuffer = new Float32Array(COLS * ROWS);
+
+  const rate = globalGrowthRate * dt * (isAgitating ? 0.15 : 1.0);
+  const n = COLS * ROWS;
+
+  // Copy current state
+  growthBuffer.set(grid);
+
+  let totalSolid = 0;
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const idx = y * COLS + x;
+      if (grid[idx] >= 0.99) { totalSolid++; continue; }
+
+      // Check neighbors for crystal influence
+      let maxNeighbor = 0;
+      for (const [dx, dy] of CRYSTAL_DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+          const nval = grid[ny * COLS + nx];
+          if (nval > maxNeighbor) maxNeighbor = nval;
+        }
+      }
+
+      // Growth depends on neighbor state and distance from edge
+      const edgeDist = distField[idx];
+      // Crystals grow faster near edges, slower in center initially
+      const edgeBoost = 1.0 - edgeDist * 0.3;
+
+      if (maxNeighbor > 0.1) {
+        // Anisotropic growth: prefer axis-aligned directions
+        let aniso = 0;
+        for (const [dx, dy] of CRYSTAL_DIRS) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+            const nval = grid[ny * COLS + nx];
+            if (nval > 0.1) {
+              // Axis-aligned gets bonus
+              const isAxis = (dx === 0 || dy === 0);
+              aniso += nval * (isAxis ? 1.2 : 0.8);
+            }
+          }
+        }
+        growthBuffer[idx] = Math.min(1.0, grid[idx] + aniso * rate * edgeBoost * 0.3);
+      } else if (grid[idx] > 0) {
+        // Self-growth for seeded cells
+        growthBuffer[idx] = Math.min(1.0, grid[idx] + rate * 0.5 * edgeBoost);
+      }
+
+      // Agitation effect: dissolve crystals near mouse
+      if (isAgitating) {
+        const px = x * CELL + CELL / 2;
+        const py = y * CELL + CELL / 2;
+        const dist = Math.sqrt((px - mouseX) ** 2 + (py - mouseY) ** 2);
+        if (dist < 50) {
+          const dissolve = (1 - dist / 50) * dt * 2;
+          growthBuffer[idx] = Math.max(0, growthBuffer[idx] - dissolve);
+        }
+      }
+
+      if (growthBuffer[idx] >= 0.99) totalSolid++;
+    }
+  }
+
+  // Swap buffers
+  const temp = grid;
+  grid = growthBuffer;
+  growthBuffer = temp;
+
+  // Spontaneous nucleation in liquid areas as time progresses
+  const progress = 1 - timeRemaining / TOTAL_TIME;
+  if (progress > 0.1 && Math.random() < progress * 0.3) {
+    const attempts = Math.floor(progress * 5);
+    for (let i = 0; i < attempts; i++) {
+      const rx = Math.floor(Math.random() * COLS);
+      const ry = Math.floor(Math.random() * ROWS);
+      const ridx = ry * COLS + rx;
+      if (grid[ridx] < 0.05) {
+        // Check if near existing crystal
+        let nearCrystal = false;
+        for (const [dx, dy] of CRYSTAL_DIRS) {
+          const nx = rx + dx * 3, ny = ry + dy * 3;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+            if (grid[ny * COLS + nx] > 0.3) { nearCrystal = true; break; }
+          }
+        }
+        if (nearCrystal) {
+          grid[ridx] = 0.1 + Math.random() * 0.15;
+        }
+      }
+    }
+  }
+
+  return totalSolid / n;
+}
+
+// --- Rendering ---
+// Use offscreen canvas for the grid to avoid per-cell fillStyle changes
+let offCanvas, offCtx;
+let imgData;
+
+function ensureOffscreen() {
+  if (!offCanvas || offCanvas.width !== COLS || offCanvas.height !== ROWS) {
+    offCanvas = document.createElement('canvas');
+    offCanvas.width = COLS;
+    offCanvas.height = ROWS;
+    offCtx = offCanvas.getContext('2d');
+    imgData = offCtx.createImageData(COLS, ROWS);
+  }
+}
+
+function render() {
+  ensureOffscreen();
+
+  const data = imgData.data;
+  const n = COLS * ROWS;
+
+  for (let i = 0; i < n; i++) {
+    const val = grid[i];
+    const pi = i * 4;
+
+    if (val < 0.01) {
+      // Liquid with subtle animation
+      const shimmer = Math.sin(performance.now() * 0.001 + i * 0.01) * 3;
+      data[pi] = 224 + shimmer;
+      data[pi + 1] = 231 + shimmer;
+      data[pi + 2] = 255;
+      data[pi + 3] = 255;
+    } else {
+      const idx = Math.min(COLOR_STEPS, Math.max(0, Math.round(val * COLOR_STEPS)));
+      const [r, g, b] = colorLUT[idx];
+
+      // Add facet highlights based on position (geometric light simulation)
+      const x = i % COLS;
+      const y = Math.floor(i / COLS);
+      // Simulate light from top-left
+      const lightFactor = ((x + y) % 7 === 0) ? 20 : ((x + y) % 11 === 0) ? -15 : 0;
+
+      data[pi] = Math.min(255, Math.max(0, r + lightFactor));
+      data[pi + 1] = Math.min(255, Math.max(0, g + lightFactor));
+      data[pi + 2] = Math.min(255, Math.max(0, b + lightFactor * 0.5));
+      data[pi + 3] = 255;
+    }
+  }
+
+  offCtx.putImageData(imgData, 0, 0);
+
+  // Clear main canvas
+  ctx.fillStyle = '#f8f9fc';
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw tank border
+  ctx.save();
+  ctx.strokeStyle = '#c7d2fe';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+  ctx.restore();
+
+  // Draw the grid scaled up with nearest-neighbor for crisp pixel look
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(offCanvas, 0, 0, COLS, ROWS, 0, 0, W, H);
+  ctx.restore();
+
+  // Draw crystal edge lines for geometric detail
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  ctx.strokeStyle = '#312e81';
+  ctx.lineWidth = 0.5;
+  for (let y = 0; y < ROWS; y += 3) {
+    for (let x = 0; x < COLS; x += 3) {
+      const val = grid[y * COLS + x];
+      if (val > 0.3 && val < 0.95) {
+        // Draw small geometric marks at growth fronts
+        const px = x * CELL;
+        const py = y * CELL;
+        ctx.beginPath();
+        const s = CELL * 0.8;
+        ctx.moveTo(px, py - s * 0.5);
+        ctx.lineTo(px + s * 0.5, py);
+        ctx.lineTo(px, py + s * 0.5);
+        ctx.lineTo(px - s * 0.5, py);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+
+  // Draw ripples
+  for (const r of ripples) r.draw(ctx);
+
+  // Draw particles
+  for (const p of particles) p.draw(ctx);
+
+  // Flash effect on completion
+  if (flashAlpha > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${flashAlpha})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// --- Timer display ---
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function updateTimerDisplay() {
+  digitsEl.textContent = formatTime(timeRemaining);
+
+  // Determine if text should be light or dark based on crystal coverage
+  let solidCount = 0;
+  const step = 10;
+  let sampleCount = 0;
+  for (let i = 0; i < COLS * ROWS; i += step) {
+    if (grid[i] > 0.5) solidCount++;
+    sampleCount++;
+  }
+  const coverage = solidCount / sampleCount;
+  if (coverage > 0.5) {
+    digitsEl.classList.add('light');
+  } else {
+    digitsEl.classList.remove('light');
+  }
+}
+
+// --- Main loop ---
+let solidFraction = 0;
+
+function loop(now) {
+  const rawDt = (now - lastTime) / 1000;
+  const dt = Math.min(rawDt, 0.05); // cap
+  lastTime = now;
+
+  if (entrancePhase) {
+    entranceTimer += dt;
+    if (entranceTimer > 1.5) entrancePhase = false;
+    // During entrance, just show liquid settling
+    render();
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  if (running && !paused && !complete) {
+    timeRemaining = Math.max(0, timeRemaining - dt);
+
+    // Speed up growth as time decreases (nonlinear)
+    const progress = 1 - timeRemaining / TOTAL_TIME;
+    const speedMult = 1 + progress * 3;
+    globalGrowthRate = 0.012 * speedMult;
+
+    solidFraction = simulateGrowth(dt);
+
+    if (timeRemaining <= 0) {
+      complete = true;
+      flashAlpha = 1;
+      // Force full crystallization
+      for (let i = 0; i < grid.length; i++) {
+        grid[i] = Math.min(1, grid[i] + 0.5);
+      }
+      // Continue filling
+      setTimeout(() => {
+        for (let i = 0; i < grid.length; i++) {
+          grid[i] = 1;
+        }
+      }, 300);
+      sublabelEl.textContent = 'fully crystallized';
+    }
+  }
+
+  // Update particles
+  particles = particles.filter(p => { p.update(dt); return p.life > 0; });
+  ripples = ripples.filter(r => { r.update(dt); return r.life > 0; });
+
+  // Decay flash
+  if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 3);
+
+  // Agitate timer decay
+  if (agitateTimer > 0) {
+    agitateTimer -= dt;
+    if (agitateTimer <= 0) isAgitating = false;
+  }
+
+  render();
+  updateTimerDisplay();
+  requestAnimationFrame(loop);
+}
+
+// --- Input handling ---
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (W / rect.width),
+    y: (clientY - rect.top) * (H / rect.height)
+  };
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  mouseDown = true;
+  const pos = getPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+  handleAgitate(pos);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const pos = getPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+  if (mouseDown) handleAgitate(pos);
+});
+
+canvas.addEventListener('mouseup', () => { mouseDown = false; });
+canvas.addEventListener('mouseleave', () => { mouseDown = false; mouseX = -1000; mouseY = -1000; });
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  mouseDown = true;
+  const pos = getPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+  handleAgitate(pos);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const pos = getPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+  handleAgitate(pos);
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => { mouseDown = false; mouseX = -1000; mouseY = -1000; });
+
+function handleAgitate(pos) {
+  if (complete) return;
+  isAgitating = true;
+  agitateTimer = 0.5;
+
+  // Add ripple
+  if (ripples.length < 10) {
+    ripples.push(new Ripple(pos.x, pos.y));
+  }
+
+  // Add particles
+  if (!reducedMotion) {
+    for (let i = 0; i < 5; i++) {
+      particles.push(new Particle(pos.x, pos.y));
+    }
+  }
+}
+
+// --- Controls ---
+btnStart.addEventListener('click', () => {
+  if (complete) return;
+  running = true;
+  paused = false;
+  btnStart.classList.remove('active');
+  btnPause.classList.add('active');
+  hintEl.classList.add('show');
+  setTimeout(() => hintEl.classList.remove('show'), 4000);
+});
+
+btnPause.addEventListener('click', () => {
+  if (!running || complete) return;
+  paused = !paused;
+  btnPause.textContent = paused ? 'Resume' : 'Pause';
+  btnPause.classList.toggle('active', paused);
+});
+
+btnReset.addEventListener('click', () => {
+  running = false;
+  paused = false;
+  complete = false;
+  timeRemaining = TOTAL_TIME;
+  flashAlpha = 0;
+  globalGrowthRate = 0.015;
+  solidFraction = 0;
+  particles = [];
+  ripples = [];
+  btnPause.textContent = 'Pause';
+  btnPause.classList.remove('active');
+  btnStart.classList.add('active');
+  sublabelEl.textContent = 'crystallization progress';
+  digitsEl.classList.remove('light');
+  initGrid();
+});
+
+// Start the loop
+lastTime = performance.now();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

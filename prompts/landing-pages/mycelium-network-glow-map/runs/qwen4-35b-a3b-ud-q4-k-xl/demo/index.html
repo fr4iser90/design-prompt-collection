@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RhizoNet — Decentralized Bio-Computing Network</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --soil-deep: #052e16;
+  --soil-shadow: #022c22;
+  --fungal-primary: #34d399;
+  --fungal-bright: #6ee7b7;
+  --particle-trail: #a7f3d0;
+  --text-cool: #ecfdf5;
+  --text-data: #94a3b8;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--soil-deep);
+  color: var(--text-cool);
+  font-family: 'IBM Plex Mono', monospace;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+canvas#mycelium {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100vw; height: 100vh;
+  z-index: 0;
+}
+
+.noise-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+}
+
+.content-layer {
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  padding: 3rem;
+  align-items: start;
+}
+
+.glass-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: rgba(2, 44, 34, 0.55);
+  border: 1px solid rgba(52, 211, 153, 0.12);
+  border-radius: 16px;
+  padding: 2.5rem;
+  mix-blend-mode: normal;
+}
+
+.hero-section {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 4rem 2rem 2rem;
+}
+
+.brand-title {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: clamp(3.5rem, 10vw, 8rem);
+  letter-spacing: -0.03em;
+  line-height: 0.9;
+  color: var(--text-cool);
+  text-shadow: 0 0 60px rgba(52, 211, 153, 0.15);
+  margin-bottom: 0.5rem;
+}
+
+.brand-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 300;
+  font-size: clamp(0.75rem, 1.5vw, 1rem);
+  color: var(--text-data);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.mission-card {
+  max-width: 540px;
+}
+
+.mission-card h2 {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1.6rem;
+  margin-bottom: 1.2rem;
+  color: var(--fungal-bright);
+}
+
+.mission-card p {
+  font-size: 0.875rem;
+  line-height: 1.8;
+  color: var(--text-data);
+  margin-bottom: 1rem;
+}
+
+.spec-list {
+  list-style: none;
+  margin-top: 1.5rem;
+}
+
+.spec-list li {
+  font-size: 0.8rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid rgba(52, 211, 153, 0.08);
+  display: flex;
+  justify-content: space-between;
+}
+
+.spec-list li span:last-child {
+  color: var(--fungal-primary);
+}
+
+.node-panel {
+  max-width: 420px;
+  justify-self: end;
+}
+
+.node-panel h3 {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin-bottom: 1.5rem;
+  color: var(--fungal-bright);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  background: var(--fungal-primary);
+  border-radius: 50%;
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.4; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 0.75rem;
+}
+
+.node-item {
+  background: rgba(5, 46, 22, 0.6);
+  border: 1px solid rgba(52, 211, 153, 0.1);
+  border-radius: 8px;
+  padding: 0.75rem;
+  text-align: center;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.node-item:hover {
+  border-color: rgba(52, 211, 153, 0.4);
+  box-shadow: 0 0 20px rgba(52, 211, 153, 0.1);
+}
+
+.node-id {
+  font-size: 0.65rem;
+  color: var(--text-data);
+  margin-bottom: 0.3rem;
+}
+
+.node-species {
+  font-size: 0.75rem;
+  color: var(--fungal-primary);
+  font-weight: 500;
+}
+
+.node-load {
+  font-size: 0.6rem;
+  color: var(--text-data);
+  margin-top: 0.3rem;
+}
+
+.bottom-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.5rem 0;
+  font-size: 0.7rem;
+  color: var(--text-data);
+  border-top: 1px solid rgba(52, 211, 153, 0.08);
+  margin-top: 2rem;
+}
+
+.cta-btn {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8rem;
+  padding: 0.75rem 2rem;
+  background: transparent;
+  border: 1px solid var(--fungal-primary);
+  color: var(--fungal-primary);
+  border-radius: 100px;
+  cursor: pointer;
+  transition: all 0.3s;
+  letter-spacing: 0.05em;
+}
+
+.cta-btn:hover {
+  background: var(--fungal-primary);
+  color: var(--soil-deep);
+  box-shadow: 0 0 30px rgba(52, 211, 153, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  canvas#mycelium { display: none; }
+  body { background: linear-gradient(135deg, #052e16 0%, #022c22 100%); }
+  .status-dot { animation: none; opacity: 0.7; }
+  .noise-overlay { display: none; }
+}
+
+@media (max-width: 768px) {
+  .content-layer {
+    grid-template-columns: 1fr;
+    padding: 1.5rem;
+    gap: 1.5rem;
+  }
+  .hero-section { padding: 2rem 1rem 1rem; }
+  .brand-title { font-size: clamp(2.5rem, 12vw, 4rem); }
+  .node-panel { justify-self: stretch; max-width: 100%; }
+  .mission-card { max-width: 100%; }
+  .glass-card { padding: 1.5rem; }
+  .bottom-bar { flex-direction: column; gap: 1rem; text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="mycelium"></canvas>
+<div class="noise-overlay"></div>
+
+<div class="content-layer">
+  <section class="hero-section">
+    <h1 class="brand-title">RhizoNet</h1>
+    <p class="brand-sub">Decentralized Bio-Computing Network</p>
+  </section>
+
+  <div class="glass-card mission-card">
+    <h2>Substrate-Level Computation</h2>
+    <p>RhizoNet harnesses living mycorrhizal networks to distribute computational loads across biological substrates. Each node is a colony of fungal hyphae processing data through electrochemical signaling.</p>
+    <p>The network grows. It heals. It routes around failure organically. No central authority — just distributed intelligence emerging from the soil.</p>
+    <ul class="spec-list">
+      <li><span>Protocol</span><span>Hyphal-7</span></li>
+      <li><span>Substrate</span><span>Peat / Agar Matrix</span></li>
+      <li><span>Signal Type</span><span>Electrochemical</span></li>
+      <li><span>Latency</span><span>~340ms (bio)</span></li>
+      <li><span>Nodes Active</span><span id="active-nodes">—</span></li>
+      <li><span>Network Age</span><span>1,247 days</span></li>
+    </ul>
+  </div>
+
+  <div class="glass-card node-panel">
+    <h3><span class="status-dot"></span> Live Node Status</h3>
+    <div class="node-grid" id="node-grid"></div>
+  </div>
+
+  <div class="bottom-bar">
+    <span>© 2024 RhizoNet Collective · Mycelial Internet Protocol v7</span>
+    <button class="cta-btn" onclick="stimulateAll()">Request Substrate Access</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('mycelium');
+const ctx = canvas.getContext('2d');
+let W, H;
+let mouse = { x: -1000, y: -1000 };
+let nodes = [];
+let branches = [];
+let particles = [];
+let growthProgress = 0;
+let startTime = Date.now();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+document.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+document.addEventListener('touchmove', e => {
+  if (e.touches[0]) {
+    mouse.x = e.touches[0].clientX;
+    mouse.y = e.touches[0].clientY;
+  }
+}, { passive: true });
+document.addEventListener('click', e => stimulateAt(e.clientX, e.clientY));
+document.addEventListener('touchstart', e => {
+  if (e.touches[0]) stimulateAt(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+
+class Node {
+  constructor(x, y, gen) {
+    this.x = x;
+    this.y = y;
+    this.baseRadius = Math.random() * 2 + 1.5;
+    this.gen = gen;
+    this.pulse = Math.random() * Math.PI * 2;
+    this.pulseSpeed = 0.02 + Math.random() * 0.02;
+    this.brightness = 0;
+    this.connections = [];
+    this.species = ['Boletus','Cantharellus','Dictyophora','Ganoderma','Armillaria','Mycena','Pleurotus'][Math.floor(Math.random()*7)];
+    this.id = 'RN-' + String(Math.floor(Math.random()*9000)+1000);
+    this.load = Math.floor(Math.random()*100);
+  }
+
+  update() {
+    this.pulse += this.pulseSpeed;
+    const dx = mouse.x - this.x;
+    const dy = mouse.y - this.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 150) {
+      this.brightness = Math.max(this.brightness, 1 - dist/150);
+    } else {
+      this.brightness *= 0.96;
+    }
+  }
+
+  draw() {
+    const glow = 0.3 + Math.sin(this.pulse) * 0.15 + this.brightness * 0.55;
+    const r = this.baseRadius + this.brightness * 3;
+    
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r * 6);
+    grad.addColorStop(0, `rgba(110, 231, 183, ${glow})`);
+    grad.addColorStop(0.4, `rgba(52, 211, 153, ${glow * 0.3})`);
+    grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r * 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(167, 243, 208, ${glow + 0.2})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+class Branch {
+  constructor(from, to, depth) {
+    this.from = from;
+    this.to = to;
+    this.depth = depth;
+    this.progress = 0;
+    this.growSpeed = 0.008 + Math.random() * 0.012;
+    this.points = this.generatePath();
+    this.thickness = Math.max(0.3, 1.2 - depth * 0.2);
+  }
+
+  generatePath() {
+    const pts = [];
+    const steps = 8 + Math.floor(Math.random() * 6);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = this.from.x + (this.to.x - this.from.x) * t;
+      const y = this.from.y + (this.to.y - this.from.y) * t;
+      const noise = (1 - Math.abs(t - 0.5) * 2) * (Math.random() - 0.5) * 25;
+      const perpX = -(this.to.y - this.from.y);
+      const perpY = (this.to.x - this.from.x);
+      const len = Math.sqrt(perpX*perpX + perpY*perpY) || 1;
+      pts.push({
+        x: x + (perpX/len) * noise,
+        y: y + (perpY/len) * noise
+      });
+    }
+    return pts;
+  }
+
+  update() {
+    if (this.progress < 1) {
+      this.progress = Math.min(1, this.progress + this.growSpeed);
+    }
+  }
+
+  draw() {
+    if (this.progress <= 0) return;
+    const pts = this.points;
+    const visibleCount = Math.floor(pts.length * this.progress);
+    if (visibleCount < 2) return;
+
+    const dx = mouse.x - (this.from.x + this.to.x)/2;
+    const dy = mouse.y - (this.from.y + this.to.y)/2;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const proxGlow = dist < 200 ? (1 - dist/200) * 0.4 : 0;
+    const alpha = 0.15 + proxGlow + Math.sin(Date.now()*0.001 + this.from.x)*0.05;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = `rgba(52, 211, 153, ${alpha})`;
+    ctx.lineWidth = this.thickness;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < visibleCount; i++) {
+      const xc = (pts[i].x + pts[i-1].x) / 2;
+      const yc = (pts[i].y + pts[i-1].y) / 2;
+      ctx.quadraticCurveTo(pts[i-1].x, pts[i-1].y, xc, yc);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  getPointAt(t) {
+    const idx = t * (this.points.length - 1);
+    const i = Math.floor(idx);
+    const f = idx - i;
+    if (i >= this.points.length - 1) return this.points[this.points.length - 1];
+    return {
+      x: this.points[i].x + (this.points[i+1].x - this.points[i].x) * f,
+      y: this.points[i].y + (this.points[i+1].y - this.points[i].y) * f
+    };
+  }
+}
+
+class Particle {
+  constructor(branch) {
+    this.branch = branch;
+    this.t = 0;
+    this.speed = 0.003 + Math.random() * 0.005;
+    this.life = 1;
+    this.size = 1 + Math.random() * 1.5;
+  }
+
+  update() {
+    this.t += this.speed;
+    if (this.t >= 1) this.life = 0;
+    return this.life > 0;
+  }
+
+  draw() {
+    const pos = this.branch.getPointAt(this.t);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const grad = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, this.size * 3);
+    grad.addColorStop(0, `rgba(167, 243, 208, ${this.life * 0.8})`);
+    grad.addColorStop(1, 'rgba(167, 243, 208, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, this.size * 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function initNetwork() {
+  nodes = [];
+  branches = [];
+  particles = [];
+
+  const isMobile = W < 768;
+  const targetNodes = isMobile ? 35 : 80;
+  
+  // Seed from bottom
+  const seeds = isMobile ? 3 : 5;
+  for (let i = 0; i < seeds; i++) {
+    const x = W * (0.15 + 0.7 * i / (seeds - 1)) + (Math.random()-0.5)*60;
+    const y = H * (0.85 + Math.random()*0.1);
+    nodes.push(new Node(x, y, 0));
+  }
+
+  let attempts = 0;
+  while (nodes.length < targetNodes && attempts < 2000) {
+    attempts++;
+    const parent = nodes[Math.floor(Math.random() * nodes.length)];
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 40 + Math.random() * 120;
+    const nx = parent.x + Math.cos(angle) * dist;
+    const ny = parent.y + Math.sin(angle) * dist - 20; // bias upward
+
+    if (nx < 20 || nx > W-20 || ny < 20 || ny > H-20) continue;
+
+    let tooClose = false;
+    for (const n of nodes) {
+      const d = Math.hypot(n.x - nx, n.y - ny);
+      if (d < 35) { tooClose = true; break; }
+    }
+    if (tooClose) continue;
+
+    const newNode = new Node(nx, ny, parent.gen + 1);
+    nodes.push(newNode);
+
+    // Main branch
+    const branch = new Branch(parent, newNode, parent.gen);
+    branches.push(branch);
+    parent.connections.push(newNode);
+
+    // Occasional sub-branch
+    if (Math.random() < 0.3 && parent.gen < 6) {
+      const subAngle = angle + (Math.random()-0.5)*1.5;
+      const subDist = 25 + Math.random()*50;
+      const sx = nx + Math.cos(subAngle)*subDist;
+      const sy = ny + Math.sin(subAngle)*subDist;
+      if (sx > 10 && sx < W-10 && sy > 10 && sy < H-10) {
+        let subTooClose = false;
+        for (const n of nodes) {
+          if (Math.hypot(n.x-sx, n.y-sy) < 30) { subTooClose = true; break; }
+        }
+        if (!subTooClose) {
+          const subNode = new Node(sx, sy, newNode.gen+1);
+          nodes.push(subNode);
+          const subBranch = new Branch(newNode, subNode, newNode.gen+1);
+          branches.push(subBranch);
+          newNode.connections.push(subNode);
+        }
+      }
+    }
+  }
+
+  // Add some cross-connections for mesh feel
+  for (let i = 0; i < nodes.length; i++) {
+    if (Math.random() < 0.15) {
+      let closest = null, minD = Infinity;
+      for (let j = 0; j < nodes.length; j++) {
+        if (i === j) continue;
+        const d = Math.hypot(nodes[i].x-nodes[j].x, nodes[i].y-nodes[j].y);
+        if (d < minD && d > 50 && d < 180) { minD = d; closest = nodes[j]; }
+      }
+      if (closest && !nodes[i].connections.includes(closest)) {
+        branches.push(new Branch(nodes[i], closest, Math.max(nodes[i].gen, closest.gen)));
+        nodes[i].connections.push(closest);
+      }
+    }
+  }
+}
+
+function stimulateAt(x, y) {
+  for (const node of nodes) {
+    const d = Math.hypot(node.x - x, node.y - y);
+    if (d < 120) {
+      node.brightness = 1;
+      // Spawn particles on nearby branches
+      for (const branch of branches) {
+        if ((branch.from === node || branch.to === node) && particles.length < 200) {
+          particles.push(new Particle(branch));
+        }
+      }
+    }
+  }
+}
+
+function stimulateAll() {
+  for (const node of nodes) {
+    node.brightness = 0.8 + Math.random()*0.2;
+  }
+  for (let i = 0; i < 30 && particles.length < 200; i++) {
+    const b = branches[Math.floor(Math.random()*branches.length)];
+    if (b.progress >= 1) particles.push(new Particle(b));
+  }
+}
+
+// Populate node panel
+function populatePanel() {
+  const grid = document.getElementById('node-grid');
+  const sample = nodes.sort(() => Math.random()-0.5).slice(0, 6);
+  grid.innerHTML = sample.map(n => `
+    <div class="node-item">
+      <div class="node-id">${n.id}</div>
+      <div class="node-species">${n.species}</div>
+      <div class="node-load">Load: ${n.load}%</div>
+    </div>
+  `).join('');
+  document.getElementById('active-nodes').textContent = nodes.length;
+}
+
+let frame = 0;
+function animate() {
+  if (reducedMotion) return;
+  
+  ctx.fillStyle = '#052e16';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle vignette
+  const vignette = ctx.createRadialGradient(W/2, H/2, H*0.2, W/2, H/2, H*0.9);
+  vignette.addColorStop(0, 'rgba(5, 46, 22, 0)');
+  vignette.addColorStop(1, 'rgba(2, 44, 34, 0.5)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, W, H);
+
+  // Update & draw branches
+  for (const branch of branches) {
+    branch.update();
+    branch.draw();
+  }
+
+  // Ambient particle spawning
+  if (frame % 15 === 0 && particles.length < (W < 768 ? 40 : 100)) {
+    const b = branches[Math.floor(Math.random()*branches.length)];
+    if (b && b.progress >= 1) particles.push(new Particle(b));
+  }
+
+  // Mouse proximity particle spawning
+  if (frame % 8 === 0 && particles.length < (W < 768 ? 60 : 150)) {
+    for (const node of nodes) {
+      const d = Math.hypot(mouse.x - node.x, mouse.y - node.y);
+      if (d < 100 && Math.random() < 0.3) {
+        for (const conn of node.connections) {
+          const b = branches.find(br => 
+            (br.from === node && br.to === conn) || (br.from === conn && br.to === node)
+          );
+          if (b && b.progress >= 1) particles.push(new Particle(b));
+        }
+      }
+    }
+  }
+
+  // Update & draw particles
+  particles = particles.filter(p => {
+    const alive = p.update();
+    if (alive) p.draw();
+    return alive;
+  });
+
+  // Draw nodes
+  for (const node of nodes) {
+    node.update();
+    node.draw();
+  }
+
+  frame++;
+  requestAnimationFrame(animate);
+}
+
+// Init
+initNetwork();
+populatePanel();
+
+if (!reducedMotion) {
+  animate();
+} else {
+  // Static fallback
+  ctx.fillStyle = '#052e16';
+  ctx.fillRect(0, 0, W, H);
+  for (const node of nodes) {
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.3)';
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 2, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+</script>
+</body>
+</html>

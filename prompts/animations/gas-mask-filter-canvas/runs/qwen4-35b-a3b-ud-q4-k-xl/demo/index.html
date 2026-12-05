@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gas Mask Filter Canvas</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1a1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  canvas {
+    display: block;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+
+  .brand-stamp {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #95A5A6;
+    font-size: 11px;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    opacity: 0.7;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .serial {
+    position: fixed;
+    bottom: 24px;
+    right: 32px;
+    color: #D35400;
+    font-size: 9px;
+    letter-spacing: 3px;
+    opacity: 0.5;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    canvas { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="brand-stamp">Gas Mask Filter Canvas</div>
+<div class="serial">SN-7742-A3 // MIL-SPEC</div>
+<canvas id="filterCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('filterCanvas');
+const ctx = canvas.getContext('2d');
+
+let width, height, cx, cy, radius;
+let time = 0;
+const LOOP_DURATION = 4000;
+let particles = [];
+let meshNodes = [];
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const size = Math.min(window.innerWidth, window.innerHeight, 800);
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  width = size;
+  height = size;
+  cx = width / 2;
+  cy = height / 2;
+  radius = size * 0.42;
+  initMesh();
+}
+
+function initMesh() {
+  meshNodes = [];
+  const rings = 12;
+  const spokes = 36;
+  for (let r = 1; r <= rings; r++) {
+    for (let s = 0; s < spokes; s++) {
+      const angle = (s / spokes) * Math.PI * 2;
+      const dist = (r / rings) * radius * 0.85;
+      meshNodes.push({
+        baseX: cx + Math.cos(angle) * dist,
+        baseY: cy + Math.sin(angle) * dist,
+        x: cx + Math.cos(angle) * dist,
+        y: cy + Math.sin(angle) * dist,
+        ring: r,
+        spoke: s,
+        angle: angle,
+        dist: dist,
+        phase: Math.random() * 0.3
+      });
+    }
+  }
+}
+
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < 60; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = radius * 0.15 + Math.random() * radius * 0.6;
+    particles.push({
+      x: cx + Math.cos(angle) * dist,
+      y: cy + Math.sin(angle) * dist,
+      targetX: cx + Math.cos(angle + (Math.random() - 0.5) * 0.3) * (radius * 0.1 + Math.random() * radius * 0.55),
+      targetY: cy + Math.sin(angle + (Math.random() - 0.5) * 0.3) * (radius * 0.1 + Math.random() * radius * 0.55),
+      size: 0.8 + Math.random() * 2.2,
+      opacity: 0.3 + Math.random() * 0.5,
+      speed: 0.002 + Math.random() * 0.004,
+      progress: 0,
+      startX: cx + Math.cos(angle) * (radius * 0.7 + Math.random() * radius * 0.2),
+      startY: cy + Math.sin(angle) * (radius * 0.7 + Math.random() * radius * 0.2),
+      alive: true,
+      birthTime: Math.random() * LOOP_DURATION,
+      lifeDuration: 3000 + Math.random() * 4000
+    });
+  }
+}
+
+function easeInOutSine(t) {
+  return -(Math.cos(Math.PI * t) - 1) / 2;
+}
+
+function drawHousing() {
+  // Outer housing ring
+  const gradient = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius * 1.15);
+  gradient.addColorStop(0, '#2C3E50');
+  gradient.addColorStop(0.3, '#34495E');
+  gradient.addColorStop(0.7, '#2C3E50');
+  gradient.addColorStop(1, '#1a252f');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 1.15, 0, Math.PI * 2);
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  // Housing bevel
+  const bevelGrad = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+  bevelGrad.addColorStop(0, 'rgba(149, 165, 166, 0.15)');
+  bevelGrad.addColorStop(0.5, 'rgba(44, 62, 80, 0)');
+  bevelGrad.addColorStop(1, 'rgba(0, 0, 0, 0.3)');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 1.15, 0, Math.PI * 2);
+  ctx.fillStyle = bevelGrad;
+  ctx.fill();
+
+  // Inner rim shadow
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.88, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Thread ridges on housing
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    const innerR = radius * 1.0;
+    const outerR = radius * 1.13;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * innerR, cy + Math.sin(a) * innerR);
+    ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(0,0,0,0.15)' : 'rgba(149,165,166,0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function drawFilterBase(breathPhase) {
+  // Base filter disc with warm dusty tones
+  const baseGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.86);
+  baseGrad.addColorStop(0, '#5D4E37');
+  baseGrad.addColorStop(0.3, '#6B5B45');
+  baseGrad.addColorStop(0.6, '#7A6B55');
+  baseGrad.addColorStop(0.85, '#8B7D6B');
+  baseGrad.addColorStop(1, '#6B5B45');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = baseGrad;
+  ctx.fill();
+
+  // Discoloration stains
+  for (let i = 0; i < 8; i++) {
+    const sa = (i / 8) * Math.PI * 2 + 0.5;
+    const sd = radius * (0.2 + (i % 3) * 0.2);
+    const sx = cx + Math.cos(sa) * sd;
+    const sy = cy + Math.sin(sa) * sd;
+    const sr = radius * (0.08 + (i % 4) * 0.04);
+    const stainGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    stainGrad.addColorStop(0, `rgba(${100 + i * 8}, ${70 + i * 5}, ${40 + i * 3}, 0.15)`);
+    stainGrad.addColorStop(1, 'rgba(100, 70, 40, 0)');
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fillStyle = stainGrad;
+    ctx.fill();
+  }
+}
+
+function drawMesh(breathPhase) {
+  const dipFactor = Math.sin(breathPhase * Math.PI * 2) * 0.012;
+  const rings = 12;
+  const spokes = 36;
+
+  // Update mesh nodes
+  for (const node of meshNodes) {
+    const normalizedDist = node.dist / (radius * 0.85);
+    const breathe = 1 + dipFactor * (1 - normalizedDist * 0.5) * Math.sin(normalizedDist * Math.PI);
+    const wobble = Math.sin(time * 0.001 + node.phase * 10) * 0.3;
+
+    node.x = cx + (node.baseX - cx) * breathe + wobble;
+    node.y = cy + (node.baseY - cy) * breathe + wobble * 0.7;
+  }
+
+  // Draw concentric weave lines
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.85, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Radial threads
+  for (let s = 0; s < spokes; s++) {
+    ctx.beginPath();
+    let first = true;
+    for (let r = 1; r <= rings; r++) {
+      const idx = (r - 1) * spokes + s;
+      if (idx < meshNodes.length) {
+        const node = meshNodes[idx];
+        if (first) {
+          ctx.moveTo(node.x, node.y);
+          first = false;
+        } else {
+          ctx.lineTo(node.x, node.y);
+        }
+      }
+    }
+    const highlight = Math.sin(time * 0.0008 + s * 0.2) * 0.15;
+    ctx.strokeStyle = `rgba(149, 165, 166, ${0.35 + highlight})`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  // Concentric weave threads
+  for (let r = 1; r <= rings; r++) {
+    ctx.beginPath();
+    for (let s = 0; s <= spokes; s++) {
+      const idx = (r - 1) * spokes + (s % spokes);
+      if (idx < meshNodes.length) {
+        const node = meshNodes[idx];
+        if (s === 0) ctx.moveTo(node.x, node.y);
+        else ctx.lineTo(node.x, node.y);
+      }
+    }
+    const highlight = Math.sin(time * 0.0006 + r * 0.4) * 0.12;
+    ctx.strokeStyle = `rgba(127, 140, 141, ${0.3 + highlight})`;
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+
+  // Cross-hatch detail (diagonal threads for woven look)
+  for (let r = 1; r <= rings; r++) {
+    for (let s = 0; s < spokes; s += 2) {
+      const idx = (r - 1) * spokes + s;
+      const nextSpoke = (s + 1) % spokes;
+      const nextIdx = (r - 1) * spokes + nextSpoke;
+      if (idx < meshNodes.length && nextIdx < meshNodes.length) {
+        const n1 = meshNodes[idx];
+        const n2 = meshNodes[nextIdx];
+        const midX = (n1.x + n2.x) / 2;
+        const midY = (n1.y + n2.y) / 2;
+
+        if (r < rings) {
+          const rIdx = r * spokes + s;
+          const rNextIdx = r * spokes + nextSpoke;
+          if (rIdx < meshNodes.length && rNextIdx < meshNodes.length) {
+            const n3 = meshNodes[rIdx];
+            ctx.beginPath();
+            ctx.moveTo(midX, midY);
+            ctx.lineTo(n3.x, n3.y);
+            ctx.strokeStyle = 'rgba(100, 110, 110, 0.15)';
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawLighting(breathPhase) {
+  // Cool overhead light that shifts with breathing
+  const lightShift = Math.sin(breathPhase * Math.PI * 2) * 0.08;
+  const lightX = cx + Math.cos(time * 0.0003) * radius * 0.1;
+  const lightY = cy - radius * 0.3 + lightShift * radius;
+
+  const lightGrad = ctx.createRadialGradient(lightX, lightY, 0, cx, cy, radius * 0.9);
+  lightGrad.addColorStop(0, `rgba(200, 210, 220, ${0.08 + lightShift * 0.3})`);
+  lightGrad.addColorStop(0.5, 'rgba(180, 195, 210, 0.03)');
+  lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = lightGrad;
+  ctx.fill();
+
+  // Shadow at edges (concave depth)
+  const edgeShadow = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 0.86);
+  edgeShadow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeShadow.addColorStop(0.7, 'rgba(0, 0, 0, 0.05)');
+  edgeShadow.addColorStop(1, `rgba(0, 0, 0, ${0.25 + breathPhase * 0.05})`);
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+  ctx.fillStyle = edgeShadow;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function updateAndDrawParticles(dt) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.84, 0, Math.PI * 2);
+  ctx.clip();
+
+  for (const p of particles) {
+    p.progress += dt / p.lifeDuration;
+
+    if (p.progress >= 1) {
+      // Reset particle
+      const angle = Math.random() * Math.PI * 2;
+      p.startX = cx + Math.cos(angle) * (radius * 0.6 + Math.random() * radius * 0.25);
+      p.startY = cy + Math.sin(angle) * (radius * 0.6 + Math.random() * radius * 0.25);
+      p.targetX = cx + Math.cos(angle + (Math.random() - 0.5) * 0.5) * (radius * 0.05 + Math.random() * radius * 0.5);
+      p.targetY = cy + Math.sin(angle + (Math.random() - 0.5) * 0.5) * (radius * 0.05 + Math.random() * radius * 0.5);
+      p.progress = 0;
+      p.size = 0.6 + Math.random() * 2.0;
+      p.opacity = 0.2 + Math.random() * 0.5;
+      p.lifeDuration = 3000 + Math.random() * 5000;
+    }
+
+    // Drift toward center with slight curve
+    const easedProgress = easeInOutSine(Math.min(p.progress, 1));
+    p.x = p.startX + (p.targetX - p.startX) * easedProgress;
+    p.y = p.startY + (p.targetY - p.startY) * easedProgress;
+
+    // Fade in and out
+    let alpha = p.opacity;
+    if (p.progress < 0.1) alpha *= p.progress / 0.1;
+    if (p.progress > 0.85) alpha *= (1 - p.progress) / 0.15;
+
+    // Dust/soot coloring
+    const dustType = Math.floor(p.progress * 3) % 3;
+    let color;
+    if (dustType === 0) {
+      color = `rgba(60, 50, 40, ${alpha})`;
+    } else if (dustType === 1) {
+      color = `rgba(${160 + Math.floor(p.size * 10)}, ${100 + Math.floor(p.size * 5)}, ${50}, ${alpha * 0.7})`;
+    } else {
+      color = `rgba(40, 35, 30, ${alpha})`;
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    // Slight irregular shape overlay
+    if (p.size > 1.5) {
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.size * 0.3, p.y - p.size * 0.2, p.size * 0.7, p.size * 0.5, p.progress * 2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(50, 40, 30, ${alpha * 0.5})`;
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawCenterHub() {
+  // Central intake hole
+  const hubRadius = radius * 0.06;
+  const hubGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, hubRadius * 2);
+  hubGrad.addColorStop(0, '#0a0a0a');
+  hubGrad.addColorStop(0.5, '#1a1a1a');
+  hubGrad.addColorStop(0.8, '#2C3E50');
+  hubGrad.addColorStop(1, 'rgba(44, 62, 80, 0)');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, hubRadius * 2, 0, Math.PI * 2);
+  ctx.fillStyle = hubGrad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, hubRadius, 0, Math.PI * 2);
+  ctx.fillStyle = '#0d0d0d';
+  ctx.fill();
+
+  // Hub rim
+  ctx.beginPath();
+  ctx.arc(cx, cy, hubRadius * 1.3, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(149, 165, 166, 0.3)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawSerialStamp() {
+  // Stamped serial number on the rim
+  ctx.save();
+  ctx.font = '8px "JetBrains Mono", monospace';
+  ctx.fillStyle = 'rgba(149, 165, 166, 0.25)';
+  ctx.textAlign = 'center';
+
+  const stampText = 'P3-R FILTER CB-7742';
+  const stampRadius = radius * 1.02;
+  const startAngle = -Math.PI * 0.3;
+
+  for (let i = 0; i < stampText.length; i++) {
+    const charAngle = startAngle + (i / stampText.length) * Math.PI * 0.6;
+    const sx = cx + Math.cos(charAngle) * stampRadius;
+    const sy = cy + Math.sin(charAngle) * stampRadius;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(charAngle + Math.PI / 2);
+    ctx.fillText(stampText[i], 0, 0);
+    ctx.restore();
+  }
+
+  // Second stamp on other side
+  const stampText2 = 'EN 143:2000';
+  const startAngle2 = Math.PI * 0.7;
+  for (let i = 0; i < stampText2.length; i++) {
+    const charAngle = startAngle2 + (i / stampText2.length) * Math.PI * 0.4;
+    const sx = cx + Math.cos(charAngle) * stampRadius;
+    const sy = cy + Math.sin(charAngle) * stampRadius;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(charAngle + Math.PI / 2);
+    ctx.fillText(stampText2[i], 0, 0);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawWearMarks() {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.85, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Scratches and wear
+  const seed = [0.2, 0.7, 0.4, 0.9, 0.1, 0.6, 0.3, 0.8];
+  for (let i = 0; i < 12; i++) {
+    const a = seed[i % seed.length] * Math.PI * 2 + i * 0.5;
+    const d = radius * (0.3 + seed[(i + 3) % seed.length] * 0.4);
+    const len = radius * (0.05 + seed[(i + 5) % seed.length] * 0.1);
+    const sx = cx + Math.cos(a) * d;
+    const sy = cy + Math.sin(a) * d;
+
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(a + 0.3) * len, sy + Math.sin(a + 0.3) * len);
+    ctx.strokeStyle = `rgba(${140 + i * 5}, ${130 + i * 3}, ${120}, ${0.05 + (i % 3) * 0.02})`;
+    ctx.lineWidth = 0.5 + (i % 3) * 0.3;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+
+function animate(now) {
+  const dt = now - lastTime;
+  lastTime = now;
+  time = now;
+
+  const loopProgress = (now % LOOP_DURATION) / LOOP_DURATION;
+
+  // Clear
+  ctx.clearRect(0, 0, width, height);
+
+  // Background subtle vignette
+  const bgGrad = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, width * 0.8);
+  bgGrad.addColorStop(0, '#222');
+  bgGrad.addColorStop(1, '#111');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Check reduced motion preference
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const breathPhase = reducedMotion ? 0.5 : loopProgress;
+
+  drawHousing();
+  drawFilterBase(breathPhase);
+  drawWearMarks();
+  drawMesh(breathPhase);
+  updateAndDrawParticles(reducedMotion ? 0 : dt);
+  drawLighting(breathPhase);
+  drawCenterHub();
+  drawSerialStamp();
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize', resize);
+resize();
+initParticles();
+requestAnimationFrame(animate);
+</script>
+
+</body>
+</html>

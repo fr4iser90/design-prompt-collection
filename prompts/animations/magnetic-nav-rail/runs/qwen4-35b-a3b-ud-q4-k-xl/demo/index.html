@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vector Harbor — Magnetic Nav Rail</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --navy:#0A1016;
+  --panel:#13212B;
+  --amber:#E8C468;
+  --amber-dim:rgba(232,196,104,.15);
+  --text:#C8D0D8;
+  --text-muted:#6B7D8A;
+  --rail-w:96px;
+  --spring:cubic-bezier(.22,1,.36,1);
+  --elastic:cubic-bezier(.34,1.56,.64,1);
+}
+
+html,body{height:100%;overflow:hidden}
+
+body{
+  background:var(--navy);
+  font-family:'Space Grotesk',sans-serif;
+  color:var(--text);
+  display:flex;
+  position:relative;
+}
+
+/* ── Atmospheric background ── */
+.bg-field{
+  position:fixed;inset:0;pointer-events:none;z-index:0;
+  overflow:hidden;
+}
+.bg-field .grid-line{
+  position:absolute;
+  background:linear-gradient(to bottom, transparent, rgba(232,196,104,.03), transparent);
+  width:1px;height:100%;
+}
+.bg-field .radar-ring{
+  position:absolute;
+  border-radius:50%;
+  border:1px solid rgba(232,196,104,.04);
+  left:50%;top:50%;
+  transform:translate(-50%,-50%);
+}
+
+/* ── Hero brand ── */
+.hero-brand{
+  position:fixed;
+  top:50%;left:calc(var(--rail-w) + 60px);
+  transform:translateY(-50%);
+  z-index:1;
+  pointer-events:none;
+  opacity:0;
+  animation:heroIn .8s var(--spring) .6s forwards;
+}
+.hero-brand h1{
+  font-size:clamp(3rem, 8vw, 7rem);
+  font-weight:700;
+  letter-spacing:-.03em;
+  line-height:.95;
+  color:transparent;
+  -webkit-text-stroke:1.5px rgba(232,196,104,.12);
+  user-select:none;
+}
+.hero-brand h1 span.filled{
+  -webkit-text-stroke:0;
+  color:rgba(232,196,104,.06);
+}
+.hero-brand .sub{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:.75rem;
+  color:var(--text-muted);
+  margin-top:12px;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+}
+@keyframes heroIn{
+  from{opacity:0;transform:translateY(-50%) translateX(24px)}
+  to{opacity:1;transform:translateY(-50%) translateX(0)}
+}
+
+/* ── Desktop Rail ── */
+.nav-rail{
+  position:fixed;
+  left:0;top:0;bottom:0;
+  width:var(--rail-w);
+  background:var(--panel);
+  z-index:10;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:24px 0;
+  border-right:1px solid rgba(232,196,104,.08);
+  opacity:0;
+  transform:translateX(-18px);
+  animation:railEnter .5s var(--spring) .1s forwards;
+}
+@keyframes railEnter{
+  to{opacity:1;transform:translateX(0)}
+}
+
+.rail-logo{
+  width:40px;height:40px;
+  border-radius:10px;
+  background:linear-gradient(135deg, var(--amber), #D4A840);
+  display:flex;align-items:center;justify-content:center;
+  margin-bottom:32px;
+  flex-shrink:0;
+  position:relative;
+}
+.rail-logo svg{width:22px;height:22px;}
+.rail-logo::after{
+  content:'';position:absolute;inset:-3px;
+  border-radius:13px;
+  border:1px solid rgba(232,196,104,.25);
+}
+
+.nav-items{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:4px;
+  width:100%;
+  position:relative;
+}
+
+/* ── Capsule underline ── */
+.capsule{
+  position:absolute;
+  width:48px;height:48px;
+  border-radius:14px;
+  background:var(--amber-dim);
+  transition:transform .35s var(--spring), opacity .25s ease;
+  pointer-events:none;
+  z-index:0;
+  left:50%;
+  transform:translateX(-50%) translateY(0);
+  opacity:0;
+}
+.capsule.visible{opacity:1}
+
+/* ── Nav Item ── */
+.nav-item{
+  position:relative;
+  width:var(--rail-w);
+  height:64px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  z-index:1;
+  transition:transform .25s var(--elastic), opacity .25s ease;
+  will-change:transform;
+  opacity:0;
+  transform:translateX(-12px);
+  -webkit-tap-highlight-color:transparent;
+  outline:none;
+  border:none;
+  background:transparent;
+  font-family:inherit;
+  color:inherit;
+  padding:0;
+}
+.nav-item.entered{
+  opacity:1;
+  transform:translateX(0);
+}
+.nav-item:focus-visible{
+  outline:2px solid var(--amber);
+  outline-offset:-2px;
+  border-radius:12px;
+}
+
+.nav-icon{
+  width:22px;height:22px;
+  position:relative;
+  z-index:2;
+  transition:color .2s ease, filter .2s ease;
+  color:var(--text-muted);
+}
+.nav-icon svg{
+  width:100%;height:100%;
+  stroke:currentColor;
+  fill:none;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+
+.nav-label{
+  font-size:.6rem;
+  font-weight:500;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  margin-top:5px;
+  color:var(--text-muted);
+  transition:color .2s ease;
+  z-index:2;
+  white-space:nowrap;
+}
+
+.nav-item.active .nav-icon,
+.nav-item:hover .nav-icon{
+  color:var(--amber);
+}
+.nav-item.active .nav-label,
+.nav-item:hover .nav-label{
+  color:var(--text);
+}
+
+/* ── Magnetic field ring ── */
+.magnetic-ring{
+  position:absolute;
+  width:56px;height:56px;
+  border-radius:50%;
+  border:1px solid rgba(232,196,104,.2);
+  pointer-events:none;
+  opacity:0;
+  transform:scale(.5);
+  transition:opacity .3s ease, transform .3s var(--spring);
+  z-index:0;
+}
+.nav-item.magnetized .magnetic-ring{
+  opacity:1;
+  transform:scale(1);
+}
+
+/* ── Click pulse ── */
+.pulse-ring{
+  position:absolute;
+  width:48px;height:48px;
+  border-radius:50%;
+  border:2px solid var(--amber);
+  pointer-events:none;
+  opacity:0;
+  z-index:3;
+}
+@keyframes pulseOut{
+  0%{transform:scale(.6);opacity:.8}
+  100%{transform:scale(1.8);opacity:0}
+}
+.pulse-ring.animating{
+  animation:pulseOut .4s var(--spring) forwards;
+}
+
+/* ── Tooltip ── */
+.tooltip{
+  position:fixed;
+  background:var(--panel);
+  border:1px solid rgba(232,196,104,.15);
+  border-radius:8px;
+  padding:6px 12px;
+  pointer-events:none;
+  z-index:100;
+  opacity:0;
+  transform:translateY(4px);
+  transition:opacity .15s ease, transform .15s ease;
+  white-space:nowrap;
+}
+.tooltip.visible{
+  opacity:1;
+  transform:translateY(0);
+}
+.tooltip .tt-name{
+  font-family:'Space Grotesk',sans-serif;
+  font-size:.8rem;
+  font-weight:600;
+  color:var(--text);
+}
+.tooltip .tt-coord{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:.65rem;
+  color:var(--amber);
+  margin-top:2px;
+}
+
+/* ── Content area mock ── */
+.content-area{
+  margin-left:var(--rail-w);
+  flex:1;
+  padding:40px;
+  position:relative;
+  z-index:1;
+}
+.content-metrics{
+  display:flex;gap:20px;margin-top:20px;flex-wrap:wrap;
+}
+.metric-card{
+  background:var(--panel);
+  border:1px solid rgba(232,196,104,.06);
+  border-radius:12px;
+  padding:20px 24px;
+  min-width:160px;
+  opacity:0;
+  transform:translateY(12px);
+  animation:cardIn .5s var(--spring) forwards;
+}
+.metric-card:nth-child(1){animation-delay:.7s}
+.metric-card:nth-child(2){animation-delay:.8s}
+.metric-card:nth-child(3){animation-delay:.9s}
+.metric-card:nth-child(4){animation-delay:1s}
+@keyframes cardIn{to{opacity:1;transform:translateY(0)}}
+.metric-card .mc-label{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:.65rem;
+  color:var(--text-muted);
+  text-transform:uppercase;
+  letter-spacing:.1em;
+}
+.metric-card .mc-value{
+  font-size:1.6rem;
+  font-weight:700;
+  color:var(--text);
+  margin-top:4px;
+}
+.metric-card .mc-value .accent{color:var(--amber)}
+
+/* ── Mobile Bottom Nav ── */
+@media(max-width:768px){
+  :root{--rail-w:0px}
+  
+  .nav-rail{
+    top:auto;left:0;right:0;bottom:0;
+    width:100%;height:auto;
+    flex-direction:row;
+    padding:8px 4px;
+    border-right:none;
+    border-top:1px solid rgba(232,196,104,.08);
+    transform:translateY(18px);
+    animation:railEnterMobile .5s var(--spring) .1s forwards;
+  }
+  @keyframes railEnterMobile{to{opacity:1;transform:translateY(0)}}
+  
+  .rail-logo{display:none}
+  
+  .nav-items{
+    flex-direction:row;
+    justify-content:space-around;
+    gap:0;
+  }
+  
+  .capsule{
+    width:52px;height:44px;
+    border-radius:12px;
+    top:50%;
+    left:0;
+    transform:translateY(-50%) translateX(0);
+  }
+  
+  .nav-item{
+    width:auto;
+    flex:1;
+    height:52px;
+  }
+  
+  .nav-label{font-size:.5rem;margin-top:3px}
+  .nav-icon{width:18px;height:18px}
+  
+  .hero-brand{
+    left:24px;
+    top:40px;
+    transform:none;
+  }
+  @keyframes heroIn{
+    from{opacity:0;transform:translateX(24px)}
+    to{opacity:1;transform:translateX(0)}
+  }
+  .hero-brand h1{font-size:2.4rem;-webkit-text-stroke-width:1px}
+  
+  .content-area{
+    margin-left:0;
+    margin-bottom:80px;
+    padding:20px;
+  }
+  
+  .tooltip{display:none!important}
+  
+  .magnetic-ring{display:none}
+}
+
+/* ── Reduced motion ── */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:0.01ms!important;
+    animation-delay:0ms!important;
+    transition-duration:0.01ms!important;
+  }
+  .nav-item,.nav-rail,.hero-brand,.metric-card{
+    opacity:1!important;
+    transform:none!important;
+  }
+  .capsule{transition:none!important}
+  .magnetic-ring{display:none}
+  .pulse-ring{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- Atmospheric BG -->
+<div class="bg-field" aria-hidden="true">
+  <div class="grid-line" style="left:20%"></div>
+  <div class="grid-line" style="left:40%"></div>
+  <div class="grid-line" style="left:60%"></div>
+  <div class="grid-line" style="left:80%"></div>
+  <div class="radar-ring" style="width:300px;height:300px"></div>
+  <div class="radar-ring" style="width:600px;height:600px"></div>
+  <div class="radar-ring" style="width:900px;height:900px"></div>
+</div>
+
+<!-- Hero Brand -->
+<div class="hero-brand" aria-hidden="true">
+  <h1><span class="filled">Vector</span><br>Harbor</h1>
+  <div class="sub">Marine Logistics Command</div>
+</div>
+
+<!-- Desktop / Mobile Nav Rail -->
+<nav class="nav-rail" role="navigation" aria-label="Main navigation">
+  <div class="rail-logo" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#0A1016" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="12,2 22,8.5 22,15.5 12,22 2,15.5 2,8.5"/>
+      <line x1="12" y1="2" x2="12" y2="22"/>
+    </svg>
+  </div>
+  <div class="nav-items" id="navItems">
+    <div class="capsule" id="capsule" aria-hidden="true"></div>
+  </div>
+</nav>
+
+<!-- Tooltip -->
+<div class="tooltip" id="tooltip" aria-hidden="true">
+  <div class="tt-name" id="ttName"></div>
+  <div class="tt-coord" id="ttCoord"></div>
+</div>
+
+<!-- Content Area -->
+<main class="content-area">
+  <div class="content-metrics">
+    <div class="metric-card">
+      <div class="mc-label">Active Vessels</div>
+      <div class="mc-value">1<span class="accent">,247</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-label">Port Throughput</div>
+      <div class="mc-value"><span class="accent">8.4</span>M TEU</div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-label">Avg Dwell Time</div>
+      <div class="mc-value">2.<span class="accent">6</span>d</div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-label">Signal Latency</div>
+      <div class="mc-value"><span class="accent">12</span>ms</div>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+  const NAV_DATA = [
+    {id:'overview', label:'Overview', icon:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>', coord:'48.8566°N'},
+    {id:'fleet', label:'Fleet', icon:'<path d="M2 20 L6 8 L12 12 L18 6 L22 10"/><circle cx="6" cy="8" r="1.5"/><circle cx="18" cy="6" r="1.5"/>', coord:'34.0522°N'},
+    {id:'routes', label:'Routes', icon:'<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19 C10 19 10 10 12 10 C14 10 14 5 17 5"/>', coord:'25.2048°N'},
+    {id:'cargo', label:'Cargo', icon:'<path d="M21 8 L21 18 L3 18 L3 8"/><path d="M1 8 L12 3 L23 8"/><line x1="12" y1="12" x2="12" y2="18"/>', coord:'1.3521°N'},
+    {id:'signals', label:'Signals', icon:'<path d="M12 2 L12 6"/><path d="M12 18 L12 22"/><path d="M4.93 4.93 L7.76 7.76"/><path d="M16.24 16.24 L19.07 19.07"/><path d="M2 12 L6 12"/><path d="M18 12 L22 12"/><circle cx="12" cy="12" r="4"/>', coord:'51.5074°N'},
+    {id:'settings', label:'Config', icon:'<circle cx="12" cy="12" r="3"/><path d="M12 1 L12 3 M12 21 L12 23 M4.22 4.22 L5.64 5.64 M18.36 18.36 L19.78 19.78 M1 12 L3 12 M21 12 L23 12 M4.22 19.78 L5.64 18.36 M18.36 5.64 L19.78 4.22"/>', coord:'35.6762°N'}
+  ];
+
+  const MAGNETIC_RADIUS = 160;
+  const SCALE_FACTOR = 0.06;
+  const STRETCH_FACTOR = 0.04;
+  const MAX_OFFSET = 12;
+
+  const navContainer = document.getElementById('navItems');
+  const capsule = document.getElementById('capsule');
+  const tooltip = document.getElementById('tooltip');
+  const ttName = document.getElementById('ttName');
+  const ttCoord = document.getElementById('ttCoord');
+
+  let activeIndex = 0;
+  let isMobile = window.innerWidth <= 768;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let items = [];
+  let itemRects = [];
+  let rafId = null;
+  let mouseX = -9999, mouseY = -9999;
+  let targetOffsets = [];
+  let currentOffsets = [];
+
+  // Build nav items
+  NAV_DATA.forEach((item, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'nav-item' + (i === activeIndex ? ' active' : '');
+    btn.setAttribute('role', 'link');
+    btn.setAttribute('data-index', i);
+    if(i === activeIndex) btn.setAttribute('aria-current', 'page');
+    btn.setAttribute('aria-label', item.label);
+    btn.tabIndex = 0;
+
+    btn.innerHTML = `
+      <div class="magnetic-ring" aria-hidden="true"></div>
+      <div class="pulse-ring" aria-hidden="true"></div>
+      <div class="nav-icon">
+        <svg viewBox="0 0 24 24">${item.icon}</svg>
+      </div>
+      <div class="nav-label">${item.label}</div>
+    `;
+
+    btn.addEventListener('click', () => handleClick(i));
+    btn.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        handleClick(i);
+      }
+    });
+
+    navContainer.appendChild(btn);
+    items.push(btn);
+    targetOffsets.push({x:0, y:0, scale:1, stretchX:1});
+    currentOffsets.push({x:0, y:0, scale:1, stretchX:1});
+
+    // Staggered entrance
+    setTimeout(() => {
+      btn.classList.add('entered');
+    }, reducedMotion ? 0 : 200 + i * 50);
+  });
+
+  function updateRects(){
+    itemRects = items.map(el => el.getBoundingClientRect());
+  }
+
+  function positionCapsule(index, animate){
+    if(isMobile){
+      const rect = itemRects[index];
+      if(!rect) return;
+      const parentRect = navContainer.getBoundingClientRect();
+      const x = rect.left - parentRect.left + (rect.width - 52) / 2;
+      capsule.style.transform = `translateY(-50%) translateX(${x}px)`;
+    } else {
+      const rect = itemRects[index];
+      if(!rect) return;
+      const parentRect = navContainer.getBoundingClientRect();
+      const y = rect.top - parentRect.top + (rect.height - 48) / 2;
+      capsule.style.transform = `translateX(-50%) translateY(${y}px)`;
+    }
+    capsule.classList.add('visible');
+  }
+
+  function handleClick(index){
+    // Remove previous active
+    items.forEach(it => { it.classList.remove('active'); it.removeAttribute('aria-current'); });
+    activeIndex = index;
+    items[index].classList.add('active');
+    items[index].setAttribute('aria-current', 'page');
+
+    // Pulse
+    if(!reducedMotion && !isMobile){
+      const pulse = items[index].querySelector('.pulse-ring');
+      pulse.classList.remove('animating');
+      void pulse.offsetWidth;
+      pulse.classList.add('animating');
+      setTimeout(() => pulse.classList.remove('animating'), 450);
+    }
+
+    positionCapsule(index);
+  }
+
+  // Magnetic tracking
+  function onMouseMove(e){
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+
+    // Tooltip
+    const hoveredIdx = getHoveredItem(mouseX, mouseY);
+    if(hoveredIdx >= 0){
+      ttName.textContent = NAV_DATA[hoveredIdx].label;
+      ttCoord.textContent = NAV_DATA[hoveredIdx].coord;
+      tooltip.classList.add('visible');
+      tooltip.style.left = (mouseX + 16) + 'px';
+      tooltip.style.top = (mouseY - 10) + 'px';
+    } else {
+      tooltip.classList.remove('visible');
+    }
+  }
+
+  function getHoveredItem(mx, my){
+    for(let i = 0; i < itemRects.length; i++){
+      const r = itemRects[i];
+      if(!r) continue;
+      const cx = r.left + r.width/2;
+      const cy = r.top + r.height/2;
+      const dist = Math.sqrt((mx-cx)**2 + (my-cy)**2);
+      if(dist < r.width * 0.7) return i;
+    }
+    return -1;
+  }
+
+  function computeMagneticTargets(){
+    if(reducedMotion || isMobile){
+      items.forEach((it, i) => {
+        targetOffsets[i] = {x:0, y:0, scale:1, stretchX:1};
+        it.classList.remove('magnetized');
+      });
+      return;
+    }
+
+    for(let i = 0; i < items.length; i++){
+      const r = itemRects[i];
+      if(!r) continue;
+      const cx = r.left + r.width/2;
+      const cy = r.top + r.height/2;
+      const dx = mouseX - cx;
+      const dy = mouseY - cy;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      if(dist < MAGNETIC_RADIUS && dist > 1){
+        const strength = 1 - (dist / MAGNETIC_RADIUS);
+        const easedStrength = strength * strength; // quadratic falloff
+        const ox = (dx / dist) * MAX_OFFSET * easedStrength;
+        const oy = (dy / dist) * MAX_OFFSET * easedStrength * 0.5;
+        const sc = 1 + SCALE_FACTOR * easedStrength;
+        const sx = 1 + STRETCH_FACTOR * easedStrength;
+
+        targetOffsets[i] = {x:ox, y:oy, scale:sc, stretchX:sx};
+        items[i].classList.add('magnetized');
+      } else {
+        targetOffsets[i] = {x:0, y:0, scale:1, stretchX:1};
+        items[i].classList.remove('magnetized');
+      }
+    }
+  }
+
+  function lerp(a, b, t){ return a + (b - a) * t; }
+
+  function animateLoop(){
+    const smoothing = 0.15;
+
+    for(let i = 0; i < items.length; i++){
+      const cur = currentOffsets[i];
+      const tgt = targetOffsets[i];
+
+      cur.x = lerp(cur.x, tgt.x, smoothing);
+      cur.y = lerp(cur.y, tgt.y, smoothing);
+      cur.scale = lerp(cur.scale, tgt.scale, smoothing);
+      cur.stretchX = lerp(cur.stretchX, tgt.stretchX, smoothing);
+
+      // Only apply if meaningful difference
+      const needsUpdate = Math.abs(cur.x - tgt.x) > 0.01 || 
+                          Math.abs(cur.y - tgt.y) > 0.01 ||
+                          Math.abs(cur.scale - tgt.scale) > 0.001 ||
+                          Math.abs(cur.stretchX - tgt.stretchX) > 0.001;
+
+      if(needsUpdate || (cur.x !== 0 || cur.y !== 0)){
+        items[i].style.transform = `translate(${cur.x}px, ${cur.y}px) scale(${cur.scale}) scaleX(${cur.stretchX})`;
+      } else {
+        items[i].style.transform = '';
+        cur.x = 0; cur.y = 0; cur.scale = 1; cur.stretchX = 1;
+      }
+    }
+
+    rafId = requestAnimationFrame(animateLoop);
+  }
+
+  // Init
+  function init(){
+    isMobile = window.innerWidth <= 768;
+    updateRects();
+    
+    // Position capsule on active
+    requestAnimationFrame(() => {
+      positionCapsule(activeIndex);
+    });
+
+    if(!reducedMotion && !isMobile){
+      document.addEventListener('mousemove', onMouseMove);
+      animateLoop();
+    }
+  }
+
+  // Resize
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      isMobile = window.innerWidth <= 768;
+      updateRects();
+      positionCapsule(activeIndex);
+    }, 100);
+  });
+
+  // Recalculate rects periodically for accuracy
+  setInterval(updateRects, 1000);
+
+  // Compute magnetic targets in the animation loop
+  const origCompute = computeMagneticTargets;
+  const wrappedAnimate = animateLoop;
+  
+  // Override animateLoop to include magnetic computation
+  function mainLoop(){
+    computeMagneticTargets();
+    
+    const smoothing = 0.15;
+    for(let i = 0; i < items.length; i++){
+      const cur = currentOffsets[i];
+      const tgt = targetOffsets[i];
+      cur.x = lerp(cur.x, tgt.x, smoothing);
+      cur.y = lerp(cur.y, tgt.y, smoothing);
+      cur.scale = lerp(cur.scale, tgt.scale, smoothing);
+      cur.stretchX = lerp(cur.stretchX, tgt.stretchX, smoothing);
+
+      const eps = 0.05;
+      if(Math.abs(cur.x) > eps || Math.abs(cur.y) > eps || Math.abs(cur.scale - 1) > 0.002){
+        items[i].style.transform = `translate(${cur.x.toFixed(2)}px, ${cur.y.toFixed(2)}px) scale(${cur.scale.toFixed(4)}) scaleX(${cur.stretchX.toFixed(4)})`;
+      } else {
+        items[i].style.transform = '';
+      }
+    }
+    rafId = requestAnimationFrame(mainLoop);
+  }
+
+  // Start
+  if(!reducedMotion && !isMobile){
+    document.addEventListener('mousemove', onMouseMove);
+    rafId = requestAnimationFrame(mainLoop);
+  }
+
+  init();
+
+  // Generate radar rings dynamically
+  const bgField = document.querySelector('.bg-field');
+  for(let i = 0; i < 5; i++){
+    const ring = document.createElement('div');
+    ring.className = 'radar-ring';
+    const size = 200 + i * 250;
+    ring.style.cssText = `width:${size}px;height:${size}px;left:${40 + Math.random()*20}%;top:${30 + Math.random()*40}%`;
+    bgField.appendChild(ring);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rasterize the Word — Dot &amp; Grain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;font-family:'Futura PT',Futura,'Century Gothic','Trebuchet MS',sans-serif}
+#stage{position:relative;width:min(100vw,calc(100vh * 16 / 9));aspect-ratio:16/9;overflow:hidden;background:#fff;cursor:pointer;-webkit-user-select:none;user-select:none}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#cGrid{z-index:1}
+#cDots{z-index:2}
+#cText{z-index:3;mix-blend-mode:multiply}
+#brand{position:absolute;z-index:4;top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(2rem,7vw,5.5rem);font-weight:700;color:#000;letter-spacing:-.02em;line-height:1;text-align:center;opacity:0;pointer-events:none;white-space:nowrap}
+#meta{position:absolute;z-index:5;bottom:8px;right:12px;font-family:'Space Mono',monospace;font-weight:700;font-size:clamp(.55rem,1.2vw,.75rem);color:#000;opacity:.35;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#brand{opacity:1}}
+</style>
+</head>
+<body>
+<div id="stage" role="img" aria-label="Dot and Grain studio identity animation: CMYK halftone dots drift, snap to grid, form letters D and O, then explode outward in a seamless loop">
+<canvas id="cGrid"></canvas>
+<canvas id="cDots"></canvas>
+<canvas id="cText"></canvas>
+<h1 id="brand">Dot &amp; Grain</h1>
+<span id="meta">RASTERIZE THE WORD · DOT &amp; GRAIN</span>
+</div>
+<script>
+(function(){
+'use strict';
+
+/* ═══════════ CONSTANTS ═══════════ */
+var W=1200,H=675,GAP=12,NUM=200,DUR=8;
+var CYAN='#00AEFF',MAGENTA='#FF005D',YELLOW='#FFF000',BLACK='#000000';
+var INKS=[CYAN,MAGENTA,YELLOW];
+var FONT="'Futura PT',Futura,'Century Gothic','Trebuchet MS',sans-serif";
+
+/* ═══════════ STATE ═══════════ */
+var stage=document.getElementById('stage');
+var cG=document.getElementById('cGrid'),cD=document.getElementById('cDots'),cT=document.getElementById('cText');
+var gctx=cG.getContext('2d'),dctx=cD.getContext('2d'),tctx=cT.getContext('2d');
+var brandEl=document.getElementById('brand');
+var reducedMotion=false;
+var paused=false,lastTS=null,clock=0;
+var dots=[],targets=[],gridPts=[],snapTargets=[];
+var letterCenters={cx:W*0.38,cy:H*0.48,ox:W*0.62,oy:H*0.48};
+var scale=1;
+
+/* ═══════════ EASING ═══════════ */
+function elasticBack(t){
+  var c1=1.70158,c3=c1+1,u=t-1;
+  return 1+c3*u*u*u+c1*u*u;
+}
+function lerp(a,b,t){return a+(b-a)*t;}
+function clamp01(v){return v<0?0:v>1?1:v;}
+function easeOutCubic(t){var u=1-t;return 1-u*u*u;}
+
+/* ═══════════ SEEDED RANDOM ═══════════ */
+var seed=42;
+function srand(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
+function resetSeed(){seed=42;}
+
+/* ═══════════ GLYPH SAMPLING ═══════════ */
+function sampleGlyphs(gap){
+  var offCanvas=document.createElement('canvas');
+  offCanvas.width=W;offCanvas.height=H;
+  var ctx=offCanvas.getContext('2d');
+  var fs=Math.floor(H*0.52);
+  ctx.font='bold '+fs+'px '+FONT;
+  ctx.textBaseline='middle';ctx.textAlign='center';
+
+  // Draw 'DO' centered
+  ctx.fillStyle='#000';
+  ctx.fillText('DO',W/2,H/2);
+
+  var imgData=ctx.getImageData(0,0,W,H);
+  var px=imgData.data;
+  var pts=[];
+  var startX=Math.floor((W/2-gap*10)/gap)*gap;
+  var startY=Math.floor((H/2-gap*14)/gap)*gap;
+
+  for(var y=startY;y<=startY+gap*28&&y<H;y+=gap){
+    for(var x=startX;x<=startX+gap*20&&x<W;x+=gap){
+      if(x>=0&&y>=0&&x<W&&y<H){
+        var idx=(y*W+x)*4;
+        if(px[idx+3]>128)pts.push({x:x,y:y});
+      }
+    }
+  }
+  return pts;
+}
+
+/* ═══════════ GRID POINTS ═══════════ */
+function buildGridPoints(){
+  var pts=[];
+  for(var y=GAP;y<H;y+=GAP)for(var x=GAP;x<W;x+=GAP)pts.push({x:x,y:y});
+  return pts;
+}
+
+/* ═══════════ DOT INITIALIZATION ═══════════ */
+function initDots(){
+  resetSeed();
+  dots=[];
+  targets=sampleGlyphs(GAP);
+  gridPts=buildGridPoints();
+
+  // Assign colors: ~67 cyan, ~67 magenta, ~66 yellow
+  var colorOrder=[];
+  for(var i=0;i<Math.ceil(NUM/3);i++)colorOrder.push(0);
+  for(var i=0;i<Math.ceil(NUM/3);i++)colorOrder.push(1);
+  while(colorOrder.length<NUM)colorOrder.push(2);
+  // Shuffle
+  for(var i=colorOrder.length-1;i>0;i--){
+    var j=Math.floor(srand()*(i+1));
+    var tmp=colorOrder[i];colorOrder[i]=colorOrder[j];colorOrder[j]=tmp;
+  }
+
+  // Target assignments
+  var tIdx=0;
+  for(var i=0;i<NUM;i++){
+    var colIdx=colorOrder[i];
+    var d={
+      x:srand()*W,
+      y:srand()*H,
+      vx:(srand()-0.5)*50,
+      vy:(srand()-0.5)*50,
+      color:INKS[colIdx],
+      colIdx:colIdx,
+      r:1.5,
+      opacity:0.7,
+      snapX:0,snapY:0,
+      targetX:0,targetY:0,
+      explVx:0,explVy:0,
+      phase:srand()*Math.PI*2,
+      idx:i
+    };
+
+    // Assign snap target (nearest grid point to initial position)
+    var bestDist=Infinity,bestPt=gridPts[0];
+    for(var g=0;g<gridPts.length;g++){
+      var dx=gridPts[g].x-d.x,dy=gridPts[g].y-d.y;
+      var dist=dx*dx+dy*dy;
+      if(dist<bestDist){bestDist=dist;bestPt=gridPts[g];}
+    }
+    d.snapX=bestPt.x;d.snapY=bestPt.y;
+
+    // Assign glyph target
+    if(targets.length>0){
+      // Distribute targets evenly among dots
+      var ti=Math.floor(i*targets.length/NUM);
+      if(ti>=targets.length)ti=targets.length-1;
+      d.targetX=targets[ti].x;
+      d.targetY=targets[ti].y;
+    }else{
+      d.targetX=W/2;d.targetY=H/2;
+    }
+
+    // Explosion vector (radial from center of respective letter group)
+    var ecx,ecy;
+    if(colIdx===0){ecx=letterCenters.cx;ecy=letterCenters.cy;}
+    else if(colIdx===1){ecx=letterCenters.ox;ecy=letterCenters.oy;}
+    else{ecx=W/2;ecy=H/2;}
+    var edx=d.targetX-ecx,edy=d.targetY-ecy;
+    var eLen=Math.sqrt(edx*edx+edy*edy)||1;
+    d.explVx=(edx/eLen)*(800+srand()*400);
+    d.explVy=(edy/eLen)*(800+srand()*400);
+
+    dots.push(d);
+  }
+}
+
+/* ═══════════ UPDATE ═══════════ */
+function update(dt,t){
+  var i,d;
+
+  if(t<2.0){
+    /* ── DRIFT: Brownian motion ── */
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      // Add small random velocity perturbation
+      d.vx+=(srand()-0.5)*60*dt;
+      d.vy+=(srand()-0.5)*60*dt;
+      // Clamp speed to 50px/s
+      var spd=Math.sqrt(d.vx*d.vx+d.vy*d.vy);
+      if(spd>50){d.vx=(d.vx/spd)*50;d.vy=(d.vy/spd)*50;}
+      d.x+=d.vx*dt;
+      d.y+=d.vy*dt;
+      // Bounce off edges
+      if(d.x<0){d.x=0;d.vx=-d.vx*0.8;}
+      if(d.x>W){d.x=W;d.vx=-d.vx*0.8;}
+      if(d.y<0){d.y=0;d.vy=-d.vy*0.8;}
+      if(d.y>H){d.y=H;d.vy=-d.vy*0.8;}
+      d.r=1.5;
+      d.opacity=0.7;
+    }
+  }else if(t<3.0){
+    /* ── GRID REVEAL: decelerate ── */
+    var p=(t-2.0)/1.0;
+    var decel=1-p*0.9;
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      d.vx*=decel;
+      d.vy*=decel;
+      d.x+=d.vx*dt;
+      d.y+=d.vy*dt;
+      if(d.x<0)d.x=0;if(d.x>W)d.x=W;
+      if(d.y<0)d.y=0;if(d.y>H)d.y=H;
+      d.r=1.5;
+      d.opacity=0.7;
+    }
+  }else if(t<4.0){
+    /* ── SNAP: elastic easing to grid ── */
+    var p=(t-3.0)/1.0;
+    var ep=elasticBack(clamp01(p));
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      d.x=lerp(d.x,d.snapX,ep);
+      d.y=lerp(d.y,d.snapY,ep);
+      d.r=1.5;
+      d.opacity=0.7;
+    }
+    // Store snapped positions at end
+    if(t>=3.99){
+      for(i=0;i<NUM;i++){
+        d=dots[i];
+        d.x=d.snapX;d.y=d.snapY;
+      }
+    }
+  }else if(t<6.0){
+    /* ── FORM: move to glyph targets + scale up ── */
+    var p=(t-4.0)/2.0;
+    var stagger=0.15;
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      var dp=clamp01((p-d.idx/NUM*stagger)/(1-stagger));
+      var mp=elasticBack(dp);
+      d.x=lerp(d.snapX,d.targetX,mp);
+      d.y=lerp(d.snapY,d.targetY,mp);
+      d.r=lerp(1.5,6,dp);
+      d.opacity=0.85;
+    }
+  }else if(t<7.0){
+    /* ── EXPLODE: radial burst + shrink ── */
+    var p=(t-6.0)/1.0;
+    var ep=easeOutCubic(p);
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      d.x=d.targetX+d.explVx*ep;
+      d.y=d.targetY+d.explVy*ep;
+      d.r=lerp(6,0,p);
+      d.opacity=lerp(0.85,0,p);
+    }
+  }else{
+    /* ── LOCKUP: dots hidden ── */
+    for(i=0;i<NUM;i++){
+      d=dots[i];
+      d.r=0;d.opacity=0;
+    }
+  }
+}
+
+/* ═══════════ RENDER ═══════════ */
+function renderGrid(t){
+  gctx.clearRect(0,0,W,H);
+  var op=0;
+  if(t>=2.0&&t<3.0)op=lerp(0,0.2,(t-2)/1);
+  else if(t>=3.0&&t<6.0)op=0.2;
+  else if(t>=6.0&&t<7.0)op=lerp(0.2,0,(t-6)/1);
+  if(op<=0)return;
+
+  gctx.strokeStyle=BLACK;
+  gctx.globalAlpha=op;
+  gctx.lineWidth=1;
+  gctx.beginPath();
+  for(var x=0;x<=W;x+=GAP){gctx.moveTo(x+0.5,0);gctx.lineTo(x+0.5,H);}
+  for(var y=0;y<=H;y+=GAP){gctx.moveTo(0,y+0.5);gctx.lineTo(W,y+0.5);}
+  gctx.stroke();
+  gctx.globalAlpha=1;
+}
+
+function renderDots(t){
+  dctx.clearRect(0,0,W,H);
+
+  // Sort by color for proper layering: C, M, Y (multiply blend on Y)
+  var layers=[[],[],[]];
+  for(var i=0;i<NUM;i++){
+    if(dots[i].r>0.05&&dots[i].opacity>0.01){
+      layers[dots[i].colIdx].push(dots[i]);
+    }
+  }
+
+  // Draw Cyan
+  drawLayer(layers[0]);
+  // Draw Magenta
+  drawLayer(layers[1]);
+  // Draw Yellow with multiply blend
+  if(layers[2].length>0){
+    dctx.save();
+    dctx.globalCompositeOperation='multiply';
+    drawLayerRaw(layers[2]);
+    dctx.restore();
+  }
+}
+
+function drawLayer(layer){
+  for(var i=0;i<layer.length;i++){
+    var d=layer[i];
+    dctx.globalAlpha=d.opacity;
+    dctx.fillStyle=d.color;
+    dctx.beginPath();
+    dctx.arc(d.x,d.y,Math.max(0.5,d.r),0,Math.PI*2);
+    dctx.fill();
+  }
+  dctx.globalAlpha=1;
+}
+
+function drawLayerRaw(layer){
+  for(var i=0;i<layer.length;i++){
+    var d=layer[i];
+    dctx.globalAlpha=d.opacity;
+    dctx.fillStyle=d.color;
+    dctx.beginPath();
+    dctx.arc(d.x,d.y,Math.max(0.5,d.r),0,Math.PI*2);
+    dctx.fill();
+  }
+  dctx.globalAlpha=1;
+}
+
+function renderText(t){
+  tctx.clearRect(0,0,W,H);
+  var op=0;
+  if(t<1.5){
+    op=lerp(0.5,0.5,0);// poster state: 0.5
+    // Actually during drift, text is not specified. Let me re-read...
+    // Poster frame @ 1.5s shows text at 0.5. But the beat sheet says text appears at 7.0-8.0.
+    // The poster frame spec says "Text 'Dot & Grain' visible at bottom (opacity 0.5)"
+    // So during drift we show it faintly? That seems odd but let's follow the spec.
+    op=lerp(0,0.5,clamp01(t/1.5));
+  }else if(t<2.0){
+    op=0.5;
+  }else if(t<7.0){
+    op=0;
+  }else if(t<7.5){
+    op=lerp(0,1,(t-7.0)/0.5);
+  }else if(t<8.0){
+    op=lerp(1,0,(t-7.5)/0.5);
+  }
+
+  if(op>0.01){
+    // Draw on canvas
+    var fs=Math.round(H*0.038);
+    tctx.font='500 '+fs+'px '+FONT;
+    tctx.textAlign='center';
+    tctx.textBaseline='bottom';
+    tctx.globalAlpha=op;
+    tctx.fillStyle=BLACK;
+    tctx.fillText('Dot & Grain',W/2,H-H*0.04);
+    tctx.globalAlpha=1;
+  }
+}
+
+/* ═══════════ POSTER FRAME ═══════════ */
+function renderPosterFrame(){
+  // State at t=1.5s: mid-drift, no grid, scattered CMYK dots, text at 0.5
+  resetSeed();
+  // Simulate drift for 1.5s at 60fps
+  var dt=1/60;
+  for(var step=0;step<90;step++){
+    for(var i=0;i<NUM;i++){
+      var d=dots[i];
+      d.vx+=(srand()-0.5)*60*dt;
+      d.vy+=(srand()-0.5)*60*dt;
+      var spd=Math.sqrt(d.vx*d.vx+d.vy*d.vy);
+      if(spd>50){d.vx=(d.vx/spd)*50;d.vy=(d.vy/spd)*50;}
+      d.x+=d.vx*dt;
+      d.y+=d.vy*dt;
+      if(d.x<0){d.x=0;d.vx=Math.abs(d.vx);}
+      if(d.x>W){d.x=W;d.vx=-Math.abs(d.vx);}
+      if(d.y<0){d.y=0;d.vy=Math.abs(d.vy);}
+      if(d.y>H){d.y=H;d.vy=-Math.abs(d.vy);}
+    }
+  }
+
+  // Render
+  gctx.clearRect(0,0,W,H);
+  renderDots(1.5);
+  tctx.clearRect(0,0,W,H);
+  var fs=Math.round(H*0.038);
+  tctx.font='500 '+fs+'px '+FONT;
+  tctx.textAlign='center';
+  tctx.textBaseline='bottom';
+  tctx.globalAlpha=0.5;
+  tctx.fillStyle=BLACK;
+  tctx.fillText('Dot & Grain',W/2,H-H*0.04);
+  tctx.globalAlpha=1;
+}
+
+/* ═══════════ RESIZE ═══════════ */
+function handleResize(){
+  var rect=stage.getBoundingClientRect();
+  var dpr=window.devicePixelRatio||1;
+  W=1200;H=675;
+  cG.width=W*dpr;cG.height=H*dpr;
+  cD.width=W*dpr;cD.height=H*dpr;
+  cT.width=W*dpr;cT.height=H*dpr;
+  gctx.setTransform(dpr,0,0,dpr,0,0);
+  dctx.setTransform(dpr,0,0,dpr,0,0);
+  tctx.setTransform(dpr,0,0,dpr,0,0);
+  scale=rect.width/W;
+
+  // Recalculate targets and dot positions proportionally
+  if(dots.length>0){
+    var oldTargets=targets.slice();
+    targets=sampleGlyphs(GAP);
+    // Reassign targets to dots
+    for(var i=0;i<NUM;i++){
+      var ti=Math.floor(i*targets.length/NUM);
+      if(ti>=targets.length)ti=targets.length-1;
+      if(targets.length>0){
+        dots[i].targetX=targets[ti].x;
+        dots[i].targetY=targets[ti].y;
+      }
+      // Recalc explosion vectors
+      var colIdx=dots[i].colIdx;
+      var ecx,ecy;
+      if(colIdx===0){ecx=letterCenters.cx;ecy=letterCenters.cy;}
+      else if(colIdx===1){ecx=letterCenters.ox;ecy=letterCenters.oy;}
+      else{ecx=W/2;ecy=H/2;}
+      var edx=dots[i].targetX-ecx,edy=dots[i].targetY-ecy;
+      var eLen=Math.sqrt(edx*edx+edy*edy)||1;
+      resetSeedLocal=i;
+      dots[i].explVx=(edx/eLen)*(800+((i*7919)%1000)/1000*400);
+      dots[i].explVy=(edy/eLen)*(800+((i*7919)%1000)/1000*400);
+    }
+    gridPts=buildGridPoints();
+    // Reassign snap targets
+    for(var i=0;i<NUM;i++){
+      var bestDist=Infinity,bestPt=gridPts[0];
+      for(var g=0;g<gridPts.length;g++){
+        var dx=gridPts[g].x-dots[i].x,dy=gridPts[g].y-dots[i].y;
+        var dist=dx*dx+dy*dy;
+        if(dist<bestDist){bestDist=dist;bestPt=gridPts[g];}
+      }
+      dots[i].snapX=bestPt.x;dots[i].snapY=bestPt.y;
+    }
+  }
+}
+var resetSeedLocal=0;
+
+/* ═══════════ MAIN LOOP ═══════════ */
+function mainLoop(timestamp){
+  if(lastTS===null){lastTS=timestamp;requestAnimationFrame(mainLoop);return;}
+  if(!paused){
+    var dt=Math.min((timestamp-lastTS)/1000,0.05);
+    lastTS=timestamp;
+    clock+=dt;
+    if(clock>=DUR)clock-=DUR;
+    update(dt,clock);
+    renderGrid(clock);
+    renderDots(clock);
+    renderText(clock);
+  }else{
+    lastTS=timestamp;
+  }
+  requestAnimationFrame(mainLoop);
+}
+
+/* ═══════════ INTERACTION ═══════════ */
+function resetLoop(){
+  clock=0;
+  lastTS=null;
+  initDots();
+}
+
+stage.addEventListener('click',function(e){
+  e.preventDefault();
+  resetLoop();
+});
+
+document.addEventListener('keydown',function(e){
+  if(e.code==='Space'){
+    e.preventDefault();
+    paused=!paused;
+    if(!paused)lastTS=null;
+  }
+});
+
+/* ═══════════ INIT ═══════════ */
+function init(){
+  // Check reduced motion
+  var mql=window.matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotion=mql.matches;
+  mql.addEventListener('change',function(e){
+    reducedMotion=e.matches;
+    if(reducedMotion){renderPosterFrame();}
+  });
+
+  handleResize();
+  window.addEventListener('resize',handleResize);
+  initDots();
+
+  if(reducedMotion){
+    renderPosterFrame();
+  }else{
+    requestAnimationFrame(mainLoop);
+  }
+}
+
+// Wait for fonts to load
+if(document.fonts&&document.fonts.ready){
+  document.fonts.ready.then(init);
+}else{
+  window.addEventListener('load',init);
+}
+
+})();
+</script>
+</body>
+</html>

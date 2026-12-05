@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fibrous Paper Tear</title>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#2B2B2B;font-family:'Special Elite',Courier New,monospace}
+#scene{position:relative;width:100%;height:100%;overflow:hidden;cursor:pointer;-webkit-user-select:none;user-select:none}
+
+/* ── Dark reveal layer ── */
+#darkLayer{position:absolute;inset:0;background:#2B2B2B;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1}
+#darkLayer::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(60,55,48,.35) 0%,transparent 70%);pointer-events:none}
+.reveal-text{text-align:center;opacity:0;transform:translateY(12px) scale(.97);transition:opacity .7s ease .15s,transform .7s cubic-bezier(.25,.1,.25,1) .15s;padding:0 2rem;position:relative;z-index:2}
+.reveal-text.visible{opacity:1;transform:translateY(0) scale(1)}
+.reveal-text h1{font-size:clamp(1.6rem,5vw,3.8rem);color:#F9F7F2;letter-spacing:.08em;line-height:1.3;margin-bottom:.6rem;text-shadow:0 2px 20px rgba(0,0,0,.5)}
+.reveal-text p{font-size:clamp(.75rem,1.8vw,1.1rem);color:#8C8272;letter-spacing:.15em;text-transform:uppercase}
+
+/* ── Paper halves (container = clip target) ── */
+.paper-half{position:absolute;inset:0;z-index:10;will-change:clip-path}
+.half-top{clip-path:polygon(0% 0%,100% 0%,100% 0%,0% 0%)}
+.half-bottom{clip-path:polygon(0% 100%,100% 100%,100% 100%,0% 100%)}
+
+/* ── Paper surface (offset container for transform animation) ── */
+.paper-surface{position:absolute;inset:-40px;background:#F9F7F2;will-change:transform}
+.half-top .paper-surface{box-shadow:inset 0 -8px 25px rgba(212,203,179,.4),0 4px 15px rgba(0,0,0,.15)}
+.half-bottom .paper-surface{box-shadow:inset 0 8px 25px rgba(212,203,179,.4),0 -4px 15px rgba(0,0,0,.15)}
+
+/* ── Grain texture via SVG noise filter ── */
+.grain{position:absolute;inset:0;opacity:.06;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") repeat}
+
+/* ── Edge shadow strips (follow tear edge) ── */
+.edge-shadow{position:absolute;left:0;right:0;pointer-events:none;z-index:11;height:18px;opacity:0;transition:opacity .3s}
+.es-top{background:linear-gradient(to bottom,rgba(0,0,0,.25) 0%,rgba(0,0,0,.08) 60%,transparent 100%)}
+.es-bot{background:linear-gradient(to top,rgba(0,0,0,.25) 0%,rgba(0,0,0,.08) 60%,transparent 100%)}
+
+/* ── Canvas overlays ── */
+#fiberCanvas,#edgeCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12}
+#edgeCanvas{z-index:11}
+
+/* ── Prompt UI ── */
+#prompt{position:absolute;bottom:2.5rem;left:50%;transform:translateX(-50%);z-index:20;color:#D4CBB3;font-size:clamp(.7rem,1.4vw,.9rem);letter-spacing:.2em;text-transform:uppercase;transition:opacity .4s;pointer-events:none;text-align:center}
+#prompt.hidden{opacity:0}
+#prompt span{display:inline-block;animation:bob 2s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+/* ── Progress bar ── */
+#progress{position:absolute;top:0;left:0;height:3px;background:linear-gradient(90deg,#D4CBB3,#F9F7F2);z-index:20;width:0%;transition:width .1s linear;opacity:0}
+#progress.active{opacity:1}
+
+@media(prefers-reduced-motion:reduce){
+  .reveal-text{transition-duration:.01s!important;transition-delay:0s!important}
+  #prompt span{animation:none}
+}
+@media(max-width:768px){
+  .reveal-text h1{font-size:clamp(1.3rem,6vw,2.2rem)}
+}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="darkLayer">
+    <div class="reveal-text" id="revealText">
+      <h1>Fibrous Paper Tear</h1>
+      <p>The reveal beneath the surface</p>
+    </div>
+  </div>
+
+  <div class="paper-half half-top" id="halfTop">
+    <div class="paper-surface" id="surfTop"></div>
+    <div class="grain"></div>
+  </div>
+  <div class="paper-half half-bottom" id="halfBottom">
+    <div class="paper-surface" id="surfBot"></div>
+    <div class="grain"></div>
+  </div>
+
+  <div class="edge-shadow es-top" id="esTop"></div>
+  <div class="edge-shadow es-bot" id="esBot"></div>
+
+  <canvas id="edgeCanvas"></canvas>
+  <canvas id="fiberCanvas"></canvas>
+
+  <div id="progress"></div>
+  <div id="prompt"><span>Click or Drag to Tear</span></div>
+</div>
+
+<script>
+(function(){
+  const scene=document.getElementById('scene'),
+        halfTop=document.getElementById('halfTop'),
+        halfBot=document.getElementById('halfBottom'),
+        surfTop=document.getElementById('surfTop'),
+        surfBot=document.getElementById('surfBot'),
+        fiberC=document.getElementById('fiberCanvas'),
+        edgeC=document.getElementById('edgeCanvas'),
+        fCtx=fiberC.getContext('2d'),
+        eCtx=edgeC.getContext('2d'),
+        revealText=document.getElementById('revealText'),
+        promptEl=document.getElementById('prompt'),
+        progressEl=document.getElementById('progress'),
+        esTop=document.getElementById('esTop'),
+        esBot=document.getElementById('esBot');
+
+  let W,H,dpr,isMobile,tearAxis,
+      progress=0,targetProgress=0,
+      isDragging=false,dragStart=0,dragStartProg=0,
+      started=false,revealed=false,
+      reducedMotion=false,
+      rafId=null,lastTime=0;
+
+  // Noise points along tear axis
+  let noisePoints=[];
+  const NUM_NOISE=200;
+
+  // Fibers
+  let fibers=[];
+  const MAX_FIBERS=60;
+
+  // Generate ragged tear path as normalized offsets [-1..1] perpendicular to tear
+  function generateNoise(){
+    noisePoints=[];
+    for(let i=0;i<=NUM_NOISE;i++){
+      let t=i/NUM_NOISE;
+      // Multi-octave noise for organic feel
+      let v=0;
+      v+=Math.sin(t*31.7)*.25;
+      v+=Math.sin(t*67.3+1.2)*.2;
+      v+=Math.sin(t*131.1+3.7)*.15;
+      v+=Math.sin(t*257.9+0.5)*.1;
+      v+=Math.sin(t*523.3+2.1)*.08;
+      v+=(Math.random()-.5)*.22;
+      // More chaos near center (where tear starts)
+      let centerDist=Math.abs(t-.5)*2;
+      if(centerDist<.3) v*=1.5;
+      noisePoints.push(v);
+    }
+  }
+
+  // Get tear line Y position at normalized x
+  function getTearOffset(nx){
+    let idx=nx*NUM_NOISE;
+    let i=Math.floor(idx);
+    let f=idx-i;
+    if(i<0)i=0;if(i>=NUM_NOISE-1)i=NUM_NOISE-2;
+    return noisePoints[i]*(1-f)+noisePoints[i+1]*f;
+  }
+
+  // Build clip-path polygon string
+  function buildClip(prog,axis){
+    const pts=[];
+    const spread=prog*0.5; // how far each half moves apart (normalized)
+    const steps=80;
+
+    if(axis==='vertical'){
+      // Top half: from top of screen down to tear line minus gap
+      let poly=['0% 0%','100% 0%'];
+      for(let i=steps;i>=0;i--){
+        let nx=i/steps;
+        let tearY=.5+getTearOffset(nx)*.08-spread;
+        let pct=Math.max(0,Math.min(100,tearY*100));
+        poly.push((nx*100)+'% '+pct+'%');
+      }
+      return 'polygon('+poly.join(',')+')';
+    } else {
+      // Left half: from left of screen right to tear line minus gap
+      let poly=['0% 0%','0% 100%'];
+      for(let i=0;i<=steps;i++){
+        let ny=i/steps;
+        let tearX=.5+getTearOffset(ny)*.08-spread;
+        let pct=Math.max(0,Math.min(100,tearX*100));
+        poly.push(pct+'% '+(ny*100)+'%');
+      }
+      return 'polygon('+poly.join(',')+')';
+    }
+  }
+
+  function buildClipBottom(prog,axis){
+    const pts=[];
+    const spread=prog*0.5;
+    const steps=80;
+
+    if(axis==='vertical'){
+      // Bottom half: from tear line plus gap down to bottom
+      let poly=['0% 100%','100% 100%'];
+      for(let i=0;i<=steps;i++){
+        let nx=i/steps;
+        let tearY=.5+getTearOffset(nx)*.08+spread;
+        let pct=Math.max(0,Math.min(100,tearY*100));
+        poly.push((nx*100)+'% '+pct+'%');
+      }
+      return 'polygon('+poly.join(',')+')';
+    } else {
+      let poly=['100% 0%','100% 100%'];
+      for(let i=steps;i>=0;i--){
+        let ny=i/steps;
+        let tearX=.5+getTearOffset(ny)*.08+spread;
+        let pct=Math.max(0,Math.min(100,tearX*100));
+        poly.push(pct+'% '+(ny*100)+'%');
+      }
+      return 'polygon('+poly.join(',')+')';
+    }
+  }
+
+  // Draw ragged edge detail on canvas
+  function drawEdges(prog){
+    eCtx.clearRect(0,0,W*dpr,H*dpr);
+    if(prog<.005)return;
+
+    const spread=prog*.5;
+    eCtx.save();
+    eCtx.scale(dpr,dpr);
+
+    if(tearAxis==='vertical'){
+      // Top edge shadow & fiber fringe
+      eCtx.lineWidth=2;
+      // Jagged edge lines
+      for(let side=-1;side<=1;side+=2){
+        eCtx.beginPath();
+        for(let i=0;i<=W;i+=2){
+          let nx=i/W;
+          let ty=(.5+getTearOffset(nx)*.08+side*spread)*H;
+          if(i===0)eCtx.moveTo(i,ty);
+          else eCtx.lineTo(i,ty);
+        }
+        eCtx.strokeStyle=side<0?'rgba(180,170,150,.6)':'rgba(180,170,150,.6)';
+        eCtx.lineWidth=1.5;
+        eCtx.stroke();
+
+        // Tiny fiber wisps along edge
+        eCtx.strokeStyle='rgba(255,255,255,.3)';
+        eCtx.lineWidth=.5;
+        for(let i=0;i<W;i+=6){
+          let nx=i/W;
+          let ty=(.5+getTearOffset(nx)*.08+side*spread)*H;
+          let len=2+Math.random()*5*prog;
+          let dir=(Math.random()-.5)*.5;
+          eCtx.beginPath();
+          eCtx.moveTo(i,ty);
+          eCtx.lineTo(i+dir*len,ty+side*len);
+          eCtx.stroke();
+        }
+      }
+    } else {
+      for(let side=-1;side<=1;side+=2){
+        eCtx.beginPath();
+        for(let i=0;i<=H;i+=2){
+          let ny=i/H;
+          let tx=(.5+getTearOffset(ny)*.08+side*spread)*W;
+          if(i===0)eCtx.moveTo(tx,i);
+          else eCtx.lineTo(tx,i);
+        }
+        eCtx.strokeStyle='rgba(180,170,150,.6)';
+        eCtx.lineWidth=1.5;
+        eCtx.stroke();
+
+        eCtx.strokeStyle='rgba(255,255,255,.3)';
+        eCtx.lineWidth=.5;
+        for(let i=0;i<H;i+=6){
+          let ny=i/H;
+          let tx=(.5+getTearOffset(ny)*.08+side*spread)*W;
+          let len=2+Math.random()*5*prog;
+          let dir=(Math.random()-.5)*.5;
+          eCtx.beginPath();
+          eCtx.moveTo(tx,i);
+          eCtx.lineTo(tx+side*len,i+dir*len);
+          eCtx.stroke();
+        }
+      }
+    }
+    eCtx.restore();
+  }
+
+  // Fiber management
+  function spawnFiber(){
+    if(fibers.length>=MAX_FIBERS)return;
+    let nx=Math.random();
+    let offset=getTearOffset(nx);
+    fibers.push({
+      pos:nx,
+      offset:offset,
+      life:1,
+      maxLife:.4+Math.random()*.6,
+      age:0,
+      thickness:.5+Math.random()*1.5,
+      waviness:(Math.random()-.5)*.3,
+      snapped:false,
+      snapThreshold:.15+Math.random()*.7
+    });
+  }
+
+  function updateFibers(dt,prog){
+    for(let i=fibers.length-1;i>=0;i--){
+      let f=fibers[i];
+      f.age+=dt;
+      // Snap when progress exceeds threshold
+      if(!f.snapped && prog>f.snapThreshold){
+        f.snapped=true;
+        f.snapTime=f.age;
+      }
+      if(f.snapped){
+        let snapAge=f.age-f.snapTime;
+        f.life=Math.max(0,1-snapAge/.15);
+        if(f.life<=0)fibers.splice(i,1);
+      }
+    }
+    // Spawn new fibers based on progress rate
+    if(prog>.02&&prog<.95&&Math.random()<prog*.5){
+      spawnFiber();
+    }
+  }
+
+  function drawFibers(prog){
+    fCtx.clearRect(0,0,W*dpr,H*dpr);
+    if(prog<.01)return;
+
+    const spread=prog*.5;
+    fCtx.save();
+    fCtx.scale(dpr,dpr);
+
+    for(let f of fibers){
+      let alpha=f.life*(.4+.6*Math.sin(f.age*8));
+      if(alpha<.01)continue;
+
+      fCtx.strokeStyle=`rgba(255,255,255,${alpha*.7})`;
+      fCtx.lineWidth=f.thickness*f.life;
+
+      if(tearAxis==='vertical'){
+        let x=f.pos*W;
+        let y1=(.5+f.offset*.08-spread)*H;
+        let y2=(.5+f.offset*.08+spread)*H;
+        let midY=(y1+y2)/2;
+        let wave=Math.sin(f.age*12)*f.waviness*spread*H*2;
+
+        if(!f.snapped){
+          // Stretching fiber - curved line
+          fCtx.beginPath();
+          fCtx.moveTo(x,y1);
+          fCtx.quadraticCurveTo(x+wave,midY,x,y2);
+          fCtx.stroke();
+        } else {
+          // Snapping - two stubs recoiling
+          let recoil=f.age-f.snapTime;
+          let pull=recoil*300;
+          fCtx.beginPath();
+          fCtx.moveTo(x,y1+pull);
+          fCtx.lineTo(x,y1+pull+Math.min(spread*H*.3,20));
+          fCtx.stroke();
+          fCtx.beginPath();
+          fCtx.moveTo(x,y2-pull);
+          fCtx.lineTo(x,y2-pull-Math.min(spread*H*.3,20));
+          fCtx.stroke();
+        }
+      } else {
+        let y=f.pos*H;
+        let x1=(.5+f.offset*.08-spread)*W;
+        let x2=(.5+f.offset*.08+spread)*W;
+        let midX=(x1+x2)/2;
+        let wave=Math.sin(f.age*12)*f.waviness*spread*W*2;
+
+        if(!f.snapped){
+          fCtx.beginPath();
+          fCtx.moveTo(x1,y);
+          fCtx.quadraticCurveTo(midX,y+wave,x2,y);
+          fCtx.stroke();
+        } else {
+          let recoil=f.age-f.snapTime;
+          let pull=recoil*300;
+          fCtx.beginPath();
+          fCtx.moveTo(x1+pull,y);
+          fCtx.lineTo(x1+pull+Math.min(spread*W*.3,20),y);
+          fCtx.stroke();
+          fCtx.beginPath();
+          fCtx.moveTo(x2-pull,y);
+          fCtx.lineTo(x2-pull-Math.min(spread*W*.3,20),y);
+          fCtx.stroke();
+        }
+      }
+    }
+    fCtx.restore();
+  }
+
+  // Update edge shadow positions
+  function updateEdgeShadows(prog){
+    if(prog<.005){
+      esTop.style.opacity='0';
+      esBot.style.opacity='0';
+      return;
+    }
+    esTop.style.opacity=String(Math.min(prog*2,.8));
+    esBot.style.opacity=String(Math.min(prog*2,.8));
+
+    if(tearAxis==='vertical'){
+      let spread=prog*.5;
+      let topY=(.5-spread)*100;
+      let botY=(.5+spread)*100;
+      esTop.style.top=topY+'%';
+      esTop.style.transform='translateY(-100%)';
+      esBot.style.top=botY+'%';
+      esBot.style.transform='none';
+    } else {
+      let spread=prog*.5;
+      let leftX=(.5-spread)*100;
+      let rightX=(.5+spread)*100;
+      esTop.style.width='auto';
+      esTop.style.height='100%';
+      esTop.style.left=leftX+'%';
+      esTop.style.top='0';
+      esTop.style.right='auto';
+      esBot.style.width='auto';
+      esBot.style.height='100%';
+      esBot.style.left=rightX+'%';
+      esBot.style.top='0';
+      esBot.style.right='auto';
+    }
+  }
+
+  // Main render
+  function render(timestamp){
+    let dt=Math.min((timestamp-lastTime)/1000,.05);
+    lastTime=timestamp;
+
+    // Smooth interpolation toward target with resistance feel
+    let diff=targetProgress-progress;
+    let speed=reducedMotion?.5:3+diff*8;
+    // Add slight "stick-slip" resistance
+    if(Math.abs(diff)>.001){
+      let resistance=1-.3*Math.sin(progress*Math.PI*4)*Math.sign(diff);
+      progress+=diff*speed*dt*resistance;
+    }
+    progress=Math.max(0,Math.min(1,progress));
+
+    // Apply clip paths
+    halfTop.style.clipPath=buildClip(progress,tearAxis);
+    halfBot.style.clipPath=buildClipBottom(progress,tearAxis);
+
+    // Move paper surfaces slightly for depth
+    let moveAmount=progress*30;
+    if(tearAxis==='vertical'){
+      surfTop.style.transform='translateY(-'+moveAmount+'px)';
+      surfBot.style.transform='translateY('+moveAmount+'px)';
+    } else {
+      surfTop.style.transform='translateX(-'+moveAmount+'px)';
+      surfBot.style.transform='translateX('+moveAmount+'px)';
+    }
+
+    // Dynamic shadows on dark layer
+    let shadowBlur=5+progress*25;
+    let shadowOpacity=.1+progress*.3;
+    if(tearAxis==='vertical'){
+      halfTop.style.filter=`drop-shadow(0 ${shadowBlur}px ${shadowBlur}px rgba(0,0,0,${shadowOpacity}))`;
+      halfBot.style.filter=`drop-shadow(0 -${shadowBlur}px ${shadowBlur}px rgba(0,0,0,${shadowOpacity}))`;
+    } else {
+      halfTop.style.filter=`drop-shadow(${shadowBlur}px 0 ${shadowBlur}px rgba(0,0,0,${shadowOpacity}))`;
+      halfBot.style.filter=`drop-shadow(-${shadowBlur}px 0 ${shadowBlur}px rgba(0,0,0,${shadowOpacity}))`;
+    }
+
+    // Update visuals
+    drawEdges(progress);
+    updateFibers(dt,progress);
+    drawFibers(progress);
+    updateEdgeShadows(progress);
+
+    // Progress bar
+    progressEl.style.width=(progress*100)+'%';
+
+    // Reveal check
+    if(progress>.92&&!revealed){
+      revealed=true;
+      revealText.classList.add('visible');
+    }
+    if(progress<.5&&revealed){
+      revealed=false;
+      revealText.classList.remove('visible');
+    }
+
+    rafId=requestAnimationFrame(render);
+  }
+
+  // Resize
+  function resize(){
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;
+    H=window.innerHeight;
+    isMobile=W<768;
+    tearAxis=isMobile?'horizontal':'vertical';
+    [fiberC,edgeC].forEach(c=>{
+      c.width=W*dpr;
+      c.height=H*dpr;
+      c.style.width=W+'px';
+      c.style.height=H+'px';
+    });
+    generateNoise();
+  }
+
+  // Input handling
+  function startDrag(e){
+    isDragging=true;
+    started=true;
+    promptEl.classList.add('hidden');
+    progressEl.classList.add('active');
+    if(e.touches){
+      dragStart=tearAxis==='vertical'?e.touches[0].clientY:e.touches[0].clientX;
+    } else {
+      dragStart=tearAxis==='vertical'?e.clientY:e.clientX;
+    }
+    dragStartProg=targetProgress;
+    e.preventDefault();
+  }
+
+  function moveDrag(e){
+    if(!isDragging)return;
+    let current=tearAxis==='vertical'?
+      (e.touches?e.touches[0].clientY:e.clientY):
+      (e.touches?e.touches[0].clientX:e.clientX);
+    let delta=current-dragStart;
+    let range=tearAxis==='vertical'?H*.4:W*.4;
+    targetProgress=Math.max(0,Math.min(1,dragStartProg+delta/range));
+    e.preventDefault();
+  }
+
+  function endDrag(){
+    isDragging=false;
+  }
+
+  function handleClick(e){
+    if(started)return; // already dragging
+    started=true;
+    promptEl.classList.add('hidden');
+    progressEl.classList.add('active');
+
+    if(reducedMotion){
+      targetProgress=1;
+      return;
+    }
+
+    // Animate tear open
+    let startTime=null;
+    function animate(ts){
+      if(!startTime)startTime=ts;
+      let elapsed=(ts-startTime)/1000;
+      // Eased progression with stick-slip
+      let t=Math.min(elapsed/2.5,1);
+      // Custom easing: slow start, resist, then rip open
+      let eased=t<.1?t*.5:
+                t<.3?.05+(t-.1)*.8:
+                t<.5?.21+(t-.3)*1.5:
+                t<.7?.51+(t-.5)*1.8:
+                .87+(t-.7)*1.3*Math.min((t-.7)*5,1);
+      eased=Math.min(eased,1);
+
+      // Stick-slip jitter
+      if(t>.15&&t<.85){
+        eased+=Math.sin(t*40)*.015;
+      }
+
+      targetProgress=Math.max(0,Math.min(1,eased));
+
+      if(t<1){
+        rafId=requestAnimationFrame(animate);
+      } else {
+        targetProgress=1;
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  // Wheel/touch scroll
+  function handleWheel(e){
+    if(!started){
+      started=true;
+      promptEl.classList.add('hidden');
+      progressEl.classList.add('active');
+    }
+    targetProgress=Math.max(0,Math.min(1,targetProgress+e.deltaY*.001));
+    e.preventDefault();
+  }
+
+  // Init
+  function init(){
+    reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    resize();
+    generateNoise();
+    window.addEventListener('resize',()=>{resize();generateNoise();});
+
+    // Events
+    scene.addEventListener('mousedown',startDrag);
+    scene.addEventListener('mousemove',moveDrag);
+    scene.addEventListener('mouseup',endDrag);
+    scene.addEventListener('mouseleave',endDrag);
+    scene.addEventListener('touchstart',startDrag,{passive:false});
+    scene.addEventListener('touchmove',moveDrag,{passive:false});
+    scene.addEventListener('touchend',endDrag);
+    scene.addEventListener('click',handleClick);
+    scene.addEventListener('wheel',handleWheel,{passive:false});
+
+    // Keyboard
+    document.addEventListener('keydown',e=>{
+      if(e.code==='Space'||e.code==='Enter'){
+        e.preventDefault();
+        handleClick(e);
+      }
+      if(e.code==='ArrowRight'||e.code==='ArrowDown'){
+        if(!started){started=true;promptEl.classList.add('hidden');progressEl.classList.add('active');}
+        targetProgress=Math.min(1,targetProgress+.05);
+      }
+      if(e.code==='ArrowLeft'||e.code==='ArrowUp'){
+        targetProgress=Math.max(0,targetProgress-.05);
+      }
+    });
+
+    lastTime=performance.now();
+    rafId=requestAnimationFrame(render);
+  }
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rip &amp; Read — The Tear Line</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#F4F4F4;cursor:pointer;-webkit-user-select:none;user-select:none}
+
+#stage{position:relative;width:100%;height:100%;overflow:hidden;background:#F4F4F4}
+
+.grain{position:absolute;inset:0;z-index:100;pointer-events:none;opacity:.35}
+
+.brand{position:absolute;top:clamp(10px,2.5vh,28px);left:50%;transform:translateX(-50%);z-index:90;font-family:'Anton','Impact',sans-serif;font-size:clamp(9px,1.2vw,16px);letter-spacing:.5em;color:#bbb;text-transform:uppercase;white-space:nowrap}
+
+.layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+
+.unlock-text{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:clamp(48px,14vw,220px);color:#FF4500;letter-spacing:.02em;line-height:1;will-change:opacity}
+
+.paper-half{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;will-change:transform;backface-visibility:hidden}
+
+.secret-text{font-family:'Anton','Impact','Arial Black',sans-serif;font-size:clamp(48px,14vw,220px);color:#1A1A1A;letter-spacing:-.02em;text-transform:uppercase;line-height:1;white-space:nowrap}
+
+.tear-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:50;opacity:0}
+
+.hint{position:absolute;bottom:clamp(8px,2.5vh,28px);left:50%;transform:translateX(-50%);z-index:90;font-family:'Anton','Impact',sans-serif;font-size:clamp(8px,.9vw,12px);letter-spacing:.3em;color:#ccc;text-transform:uppercase;white-space:nowrap;transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="stage" role="img" aria-label="The Tear Line: a paper-tearing motion graphic for Rip and Read revealing the word UNLOCK from behind SECRET">
+  <div class="brand">Rip &amp; Read</div>
+
+  <div class="layer" style="z-index:1">
+    <span class="unlock-text" id="unlockText">UNLOCK</span>
+  </div>
+
+  <div class="paper-half" id="leftHalf" style="z-index:10">
+    <span class="secret-text">SECRET</span>
+  </div>
+  <div class="paper-half" id="rightHalf" style="z-index:10">
+    <span class="secret-text">SECRET</span>
+  </div>
+
+  <svg class="tear-svg" id="tearSvg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <defs>
+      <filter id="paperTex" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" seed="5" stitchTiles="stitch" result="noise"/>
+        <feColorMatrix in="noise" type="saturate" values="0" result="gray"/>
+        <feComponentTransfer in="gray">
+          <feFuncA type="linear" slope="0.06"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+    <rect width="1000" height="1000" fill="#F4F4F4"/>
+    <rect width="1000" height="1000" filter="url(#paperTex)"/>
+    <path id="tearPath" d="" fill="none" stroke="#333" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+  </svg>
+
+  <div class="grain">
+    <svg width="100%" height="100%"><filter id="grainFilter"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="3" seed="2" stitchTiles="stitch"/><feComponentTransfer><feFuncA type="linear" slope="0.04"/></feComponentTransfer></filter><rect width="100%" height="100%" filter="url(#grainFilter)"/></svg>
+  </div>
+
+  <div class="hint" id="hint">Space or click to replay</div>
+</div>
+
+<script>
+(function(){
+  const TOTAL = 6000;
+  let startTime = null;
+  let rafId = null;
+  let reducedMotion = false;
+
+  try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
+
+  const leftHalf = document.getElementById('leftHalf');
+  const rightHalf = document.getElementById('rightHalf');
+  const tearSvg = document.getElementById('tearSvg');
+  const tearPathEl = document.getElementById('tearPath');
+  const unlockText = document.getElementById('unlockText');
+  const hint = document.getElementById('hint');
+  const stage = document.getElementById('stage');
+
+  // ── Procedural jagged tear path ──
+  function generateTearPath() {
+    const pts = [];
+    const N = 55;
+    // Anchor points with (y, x-offset) — irregular "yank" positions
+    const anchors = [
+      {y: -0.02, dx: -0.06},
+      {y:  0.08, dx:  0.04},  // snap 1
+      {y:  0.22, dx: -0.03},
+      {y:  0.35, dx:  0.09},  // snap 2
+      {y:  0.42, dx: -0.07},
+      {y:  0.50, dx:  0.02},
+      {y:  0.58, dx:  0.11},  // snap 3
+      {y:  0.70, dx: -0.04},
+      {y:  0.82, dx:  0.07},  // snap 4
+      {y:  0.95, dx: -0.02},
+      {y:  1.02, dx:  0.05}
+    ];
+
+    function interp(yNorm) {
+      let a = anchors[0], b = anchors[anchors.length-1];
+      for (let i = 0; i < anchors.length - 1; i++) {
+        if (yNorm >= anchors[i].y && yNorm <= anchors[i+1].y) {
+          a = anchors[i]; b = anchors[i+1]; break;
+        }
+      }
+      const range = b.y - a.y;
+      const t = range > 0 ? (yNorm - a.y) / range : 0;
+      // Smoothstep for organic feel
+      const s = t * t * (3 - 2 * t);
+      return a.dx + (b.dx - a.dx) * s;
+    }
+
+    for (let i = 0; i <= N; i++) {
+      const yNorm = i / N;
+      const baseDx = interp(yNorm);
+      const noise = (Math.random() - 0.5) * 0.025;
+      const micro = (i % 3 === 0) ? (Math.random() - 0.5) * 0.012 : 0;
+      const dx = baseDx + noise + micro;
+      pts.push({
+        x: Math.max(0.01, Math.min(0.99, 0.5 + dx)) * 1000,
+        y: yNorm * 1000
+      });
+    }
+
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      d += ` L ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`;
+    }
+    return d;
+  }
+
+  let tearD = generateTearPath();
+  tearPathEl.setAttribute('d', tearD);
+  const pathLen = tearPathEl.getTotalLength();
+  tearPathEl.style.strokeDasharray = pathLen;
+  tearPathEl.style.strokeDashoffset = pathLen;
+
+  // ── Clip-path helpers ──
+  function clipLeft(pct) {
+    if (pct <= 0) return 'polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)';
+    if (pct >= 100) return 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+    const poly = ['0% 0%', `${pct}% 0%`];
+    for (let i = 0; i < tearPts.length; i++) {
+      const py = (tearPts[i].y / 1000) * 100;
+      const px = (tearPts[i].x / 1000) * pct;
+      poly.push(`${px.toFixed(2)}% ${py.toFixed(2)}%`);
+    }
+    poly.push(`0% 100%`);
+    return `polygon(${poly.join(', ')})`;
+  }
+
+  function clipRight(pct) {
+    if (pct <= 0) return 'polygon(100% 0%, 100% 0%, 100% 100%, 100% 100%)';
+    if (pct >= 100) return 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+    const poly = [`100% 0%`, `${pct}% 0%`];
+    for (let i = 0; i < tearPts.length; i++) {
+      const py = (tearPts[i].y / 1000) * 100;
+      const px = pct + (tearPts[i].x / 1000) * (100 - pct);
+      poly.push(`${px.toFixed(2)}% ${py.toFixed(2)}%`);
+    }
+    poly.push(`100% 100%`);
+    return `polygon(${poly.join(', ')})`;
+  }
+
+  // Parse tear points from generated path
+  const tearPts = [];
+  (function parsePath() {
+    const parts = tearD.replace(/[ML]/g,'').trim().split(/\s+/);
+    for (let i = 0; i < parts.length; i += 2) {
+      tearPts.push({ x: parseFloat(parts[i]), y: parseFloat(parts[i+1]) });
+    }
+  })();
+
+  // ── Easing functions ──
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+  }
+  function easeOutQuad(t) { return 1-(1-t)*(1-t); }
+  function easeInQuad(t) { return t*t; }
+
+  // Uneven rip easing: accelerates at snap points
+  function ripEase(t) {
+    // Base acceleration with sinusoidal "snap" bumps
+    const base = t * t * (3 - 2 * t); // smoothstep
+    const snaps = Math.sin(t * Math.PI * 5) * 0.06 * (1 - Math.abs(t - 0.5) * 2);
+    return Math.max(0, Math.min(1, base + snaps));
+  }
+
+  // ── Render frame ──
+  function render(elapsed) {
+    const t = elapsed;
+
+    if (t < 1000) {
+      // Phase 1: Lock — static
+      leftHalf.style.clipPath = 'polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)';
+      rightHalf.style.clipPath = 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)';
+      leftHalf.style.transform = 'translate3d(0,0,0)';
+      rightHalf.style.transform = 'translate3d(0,0,0)';
+      tearSvg.style.opacity = '0';
+      tearPathEl.style.strokeDashoffset = pathLen;
+      unlockText.style.opacity = '0';
+
+    } else if (t < 2500) {
+      // Phase 2: Rip — tear line animates
+      const p = (t - 1000) / 1500;
+      const ep = ripEase(p);
+
+      leftHalf.style.clipPath = clipLeft(ep * 100);
+      rightHalf.style.clipPath = clipRight(ep * 100);
+      leftHalf.style.transform = 'translate3d(0,0,0)';
+      rightHalf.style.transform = 'translate3d(0,0,0)';
+
+      tearSvg.style.opacity = '1';
+      tearPathEl.style.strokeDashoffset = pathLen * (1 - ep);
+
+      // Slight orange peek at very end of rip
+      const peekOpacity = p > 0.85 ? (p - 0.85) / 0.15 * 0.3 : 0;
+      unlockText.style.opacity = String(peekOpacity);
+
+    } else if (t < 4000) {
+      // Phase 3: Reveal — halves separate
+      const p = (t - 2500) / 1500;
+      const ep = easeInOutCubic(Math.min(1, p * 1.2));
+      const maxSep = 22; // percent
+
+      leftHalf.style.clipPath = clipLeft(100);
+      rightHalf.style.clipPath = clipRight(100);
+      leftHalf.style.transform = `translate3d(${-ep * maxSep}%, 0, 0)`;
+      rightHalf.style.transform = `translate3d(${ep * maxSep}%, 0, 0)`;
+
+      tearSvg.style.opacity = String(Math.max(0, 1 - p * 2));
+      unlockText.style.opacity = '1';
+
+    } else {
+      // Phase 4: Reset — halves close
+      const p = (t - 4000) / 2000;
+      const ep = easeInOutCubic(1 - p);
+      const maxSep = 22;
+
+      leftHalf.style.clipPath = clipLeft(100);
+      rightHalf.style.clipPath = clipRight(100);
+      leftHalf.style.transform = `translate3d(${-ep * maxSep}%, 0, 0)`;
+      rightHalf.style.transform = `translate3d(${ep * maxSep}%, 0, 0)`;
+
+      tearSvg.style.opacity = '0';
+      unlockText.style.opacity = String(Math.max(0, 1 - p * 3));
+    }
+  }
+
+  // ── Animation loop ──
+  function tick(ts) {
+    if (!startTime) startTime = ts;
+    const elapsed = (ts - startTime) % TOTAL;
+    render(elapsed);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startAnimation() {
+    if (rafId) cancelAnimationFrame(rafId);
+    startTime = null;
+    rafId = requestAnimationFrame(tick);
+    hint.style.opacity = '1';
+  }
+
+  function restart() {
+    tearD = generateTearPath();
+    tearPathEl.setAttribute('d', tearD);
+    tearPts.length = 0;
+    const parts = tearD.replace(/[ML]/g,'').trim().split(/\s+/);
+    for (let i = 0; i < parts.length; i += 2) {
+      tearPts.push({ x: parseFloat(parts[i]), y: parseFloat(parts[i+1]) });
+    }
+    startAnimation();
+  }
+
+  // ── Poster frame for reduced motion (~1.5s mid-tear) ──
+  function showPoster() {
+    render(1500);
+    hint.textContent = '';
+  }
+
+  // ── Events ──
+  document.addEventListener('keydown', function(e) {
+    if (e.code === 'Space') { e.preventDefault(); restart(); }
+  });
+  stage.addEventListener('click', restart);
+
+  // ── Init ──
+  if (reducedMotion) {
+    showPoster();
+  } else {
+    startAnimation();
+  }
+})();
+</script>
+</body>
+</html>

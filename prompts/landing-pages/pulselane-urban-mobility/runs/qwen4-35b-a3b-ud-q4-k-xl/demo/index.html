@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseLane — Urban Bike Courier Routing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Canela&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --base:#0b1020;--lime:#d8ff3f;--blue:#37c8ff;--surface:#111a35;
+  --text:#e4e8f2;--dim:#6b7a9e;--border:#1a2444;
+  --display:'Canela',serif;--body:'Public Sans',sans-serif;--mono:'IBM Plex Mono',monospace;
+}
+html{scroll-behavior:smooth}
+body{background:var(--base);color:var(--text);font-family:var(--body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+/* ── NAV ── */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:1.25rem 3rem;background:rgba(11,16,32,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.nav-brand{font-family:var(--display);font-size:1.25rem;color:var(--lime);letter-spacing:-.02em;text-decoration:none}
+.nav-links{display:flex;gap:2rem;list-style:none}
+.nav-links a{font-family:var(--mono);font-size:.75rem;color:var(--dim);text-decoration:none;text-transform:uppercase;letter-spacing:.08em;transition:color .3s}
+.nav-links a:hover{color:var(--blue)}
+.nav-cta{font-family:var(--mono);font-size:.75rem;padding:.5rem 1.25rem;background:var(--lime);color:var(--base);border:none;text-decoration:none;text-transform:uppercase;letter-spacing:.06em;font-weight:500;transition:background .3s}
+.nav-cta:hover{background:#c5ee2e}
+
+/* ── HERO ── */
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:8rem 3rem 4rem;overflow:hidden}
+.hero-grid{position:absolute;inset:0;background-image:
+  linear-gradient(var(--border) 1px,transparent 1px),
+  linear-gradient(90deg,var(--border) 1px,transparent 1px);
+  background-size:80px 80px;opacity:.3}
+.hero-route-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.route-line{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-dasharray:12 8;stroke-dashoffset:3000;animation:drawPath 3s ease-out .5s forwards}
+.route-line-glow{fill:none;stroke:var(--lime);stroke-width:8;opacity:0;filter:blur(6px);stroke-dasharray:12 8;stroke-dashoffset:3000;animation:drawPath 3s ease-out .5s forwards,fadeGlow 1s ease .5s forwards}
+.route-node{fill:var(--lime);r:5;opacity:0;animation:nodeAppear .4s ease forwards}
+.route-node-pulse{fill:none;stroke:var(--lime);stroke-width:1.5;opacity:0;animation:nodePulse 2.5s ease-in-out infinite}
+@keyframes drawPath{to{stroke-dashoffset:0}}
+@keyframes fadeGlow{to{opacity:.15}}
+@keyframes nodeAppear{to{opacity:1}}
+@keyframes nodePulse{0%,100%{r:5;opacity:.6}50%{r:14;opacity:0}}
+
+.hero-content{position:relative;z-index:2;max-width:720px}
+.hero-label{font-family:var(--mono);font-size:.7rem;color:var(--blue);text-transform:uppercase;letter-spacing:.15em;margin-bottom:1.5rem;opacity:0;animation:fadeUp .6s ease .2s forwards}
+.hero h1{font-family:var(--display);font-size:clamp(2.8rem,6vw,5.5rem);line-height:1.05;color:var(--text);letter-spacing:-.03em;margin-bottom:1.5rem}
+.hero h1 .word{display:inline-block;opacity:0;transform:translateY(30px);animation:settle .6s ease forwards}
+.hero h1 .accent{color:var(--lime)}
+.hero-sub{font-size:1.1rem;line-height:1.65;color:var(--dim);max-width:480px;margin-bottom:2.5rem;opacity:0;animation:fadeUp .6s ease .8s forwards}
+.hero-actions{display:flex;gap:1rem;flex-wrap:wrap;opacity:0;animation:fadeUp .6s ease 1s forwards}
+.btn-primary{font-family:var(--mono);font-size:.8rem;padding:.875rem 2rem;background:var(--lime);color:var(--base);border:none;cursor:pointer;text-transform:uppercase;letter-spacing:.06em;font-weight:500;transition:all .3s;text-decoration:none;display:inline-flex;align-items:center;gap:.5rem}
+.btn-primary:hover{background:#c5ee2e;transform:translateY(-1px)}
+.btn-secondary{font-family:var(--mono);font-size:.8rem;padding:.875rem 2rem;background:transparent;color:var(--blue);border:1px solid var(--blue);cursor:pointer;text-transform:uppercase;letter-spacing:.06em;font-weight:500;transition:all .3s;text-decoration:none}
+.btn-secondary:hover{background:rgba(55,200,255,.08)}
+@keyframes settle{to{opacity:1;transform:translateY(0)}}
+@keyframes fadeUp{to{opacity:1;transform:translateY(0)}}
+
+/* ── METRICS RAIL ── */
+.metrics-rail{position:relative;z-index:2;display:flex;gap:3rem;margin-top:4rem;padding-top:2rem;border-top:1px solid var(--border);opacity:0;animation:fadeUp .6s ease 1.3s forwards}
+.metric{text-align:left}
+.metric-value{font-family:var(--display);font-size:2.2rem;color:var(--lime);letter-spacing:-.02em}
+.metric-label{font-family:var(--mono);font-size:.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-top:.35rem}
+
+/* ── CURSOR PIN ── */
+.cursor-pin{position:fixed;pointer-events:none;z-index:50;opacity:0;transition:opacity .25s;transform:translate(-50%,-100%)}
+.cursor-pin.visible{opacity:1}
+.pin-body{background:var(--surface);border:1px solid var(--lime);padding:.5rem .75rem;white-space:nowrap}
+.pin-dist{font-family:var(--mono);font-size:.7rem;color:var(--lime);display:block}
+.pin-time{font-family:var(--mono);font-size:.6rem;color:var(--dim);display:block}
+.pin-tip{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:5px solid var(--lime);margin:0 auto}
+
+/* ── SECTIONS SHARED ── */
+section{padding:6rem 3rem}
+.section-label{font-family:var(--mono);font-size:.65rem;color:var(--blue);text-transform:uppercase;letter-spacing:.15em;margin-bottom:1rem}
+.section-title{font-family:var(--display);font-size:clamp(1.8rem,3.5vw,2.8rem);letter-spacing:-.02em;margin-bottom:1rem;line-height:1.15}
+.section-desc{color:var(--dim);line-height:1.7;max-width:520px;margin-bottom:3rem;font-size:.95rem}
+
+/* ── NETWORK SECTION ── */
+.network{background:var(--base);position:relative}
+.network-inner{max-width:1200px;margin:0 auto}
+.network-map{position:relative;width:100%;aspect-ratio:16/7;background:var(--surface);border:1px solid var(--border);overflow:hidden;margin-top:2rem}
+.network-map svg{width:100%;height:100%}
+.net-path{fill:none;stroke:var(--lime);stroke-width:2;stroke-dasharray:8 6;opacity:.7}
+.net-path-alt{fill:none;stroke:var(--blue);stroke-width:1.5;stroke-dasharray:6 4;opacity:.5}
+.net-station{fill:var(--lime)}
+.net-station-ring{fill:none;stroke:var(--lime);stroke-width:1;opacity:.4}
+.net-label{font-family:var(--mono);font-size:9px;fill:var(--dim);letter-spacing:.05em}
+.net-hub{fill:var(--blue)}
+
+/* ── PRICING ── */
+.pricing{background:linear-gradient(180deg,var(--base) 0%,#0d1228 100%)}
+.pricing-inner{max-width:1200px;margin:0 auto}
+.pricing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem}
+.price-card{background:var(--surface);border:1px solid var(--border);padding:2.5rem 2rem;position:relative;transition:border-color .3s}
+.price-card:hover{border-color:var(--lime)}
+.price-card.featured{border-color:var(--lime)}
+.price-card.featured::before{content:'POPULAR';position:absolute;top:-1px;right:1.5rem;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;background:var(--lime);color:var(--base);padding:.3rem .75rem}
+.price-tier{font-family:var(--mono);font-size:.7rem;color:var(--blue);text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem}
+.price-amount{font-family:var(--display);font-size:2.8rem;color:var(--text);letter-spacing:-.02em}
+.price-amount span{font-family:var(--mono);font-size:.8rem;color:var(--dim);letter-spacing:0}
+.price-desc{color:var(--dim);font-size:.85rem;line-height:1.6;margin:1.25rem 0 1.5rem;padding-bottom:1.5rem;border-bottom:1px solid var(--border)}
+.price-features{list-style:none;margin-bottom:2rem}
+.price-features li{font-family:var(--mono);font-size:.75rem;color:var(--dim);padding:.45rem 0;display:flex;align-items:center;gap:.6rem}
+.price-features li::before{content:'';width:4px;height:4px;background:var(--lime);flex-shrink:0}
+.price-btn{width:100%;font-family:var(--mono);font-size:.75rem;padding:.75rem;background:transparent;color:var(--lime);border:1px solid var(--lime);cursor:pointer;text-transform:uppercase;letter-spacing:.06em;transition:all .3s}
+.price-btn:hover,.price-card.featured .price-btn{background:var(--lime);color:var(--base)}
+
+/* ── COVERAGE ── */
+.coverage{position:relative}
+.coverage-inner{max-width:1200px;margin:0 auto}
+.city-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1px;background:var(--border);border:1px solid var(--border)}
+.city-cell{background:var(--base);padding:1.5rem;display:flex;justify-content:space-between;align-items:center;transition:background .3s}
+.city-cell:hover{background:var(--surface)}
+.city-name{font-family:var(--display);font-size:1.1rem;letter-spacing:-.01em}
+.city-code{font-family:var(--mono);font-size:.7rem;color:var(--lime);letter-spacing:.08em}
+.city-status{font-family:var(--mono);font-size:.6rem;text-transform:uppercase;letter-spacing:.08em;padding:.2rem .5rem;border:1px solid}
+.status-live{color:var(--lime);border-color:var(--lime)}
+.status-soon{color:var(--blue);border-color:var(--blue)}
+
+/* ── FOOTER ── */
+footer{padding:3rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}
+.footer-brand{font-family:var(--display);font-size:1rem;color:var(--lime)}
+.footer-note{font-family:var(--mono);font-size:.65rem;color:var(--dim);letter-spacing:.05em}
+
+/* ── MOBILE STICKY CTA ── */
+.mobile-cta{display:none;position:fixed;bottom:0;left:0;right:0;z-index:90;padding:1rem;background:rgba(11,16,32,.95);border-top:1px solid var(--border);backdrop-filter:blur(8px)}
+.mobile-cta .btn-primary{width:100%;justify-content:center}
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  nav{padding:1rem 1.5rem}
+  .nav-links{display:none}
+  .hero{padding:7rem 1.5rem 3rem;min-height:auto}
+  .hero h1{font-size:clamp(2.2rem,8vw,3.2rem)}
+  .metrics-rail{flex-wrap:wrap;gap:1.5rem}
+  .metric-value{font-size:1.6rem}
+  section{padding:4rem 1.5rem}
+  .pricing-grid{grid-template-columns:1fr}
+  .network-map{aspect-ratio:4/3}
+  .city-grid{grid-template-columns:1fr 1fr}
+  footer{flex-direction:column;text-align:center}
+  .mobile-cta{display:block}
+  .cursor-pin{display:none}
+  body{padding-bottom:5rem}
+}
+@media(max-width:500px){
+  .city-grid{grid-template-columns:1fr}
+  .hero-actions{flex-direction:column}
+  .btn-primary,.btn-secondary{width:100%;justify-content:center;text-align:center}
+}
+
+/* ── REDUCED MOTION ── */
+@media(prefers-reduced-motion:reduce){
+  .route-line,.route-line-glow{animation:none;stroke-dashoffset:0}
+  .route-line-glow{opacity:.1}
+  .route-node{animation:none;opacity:1}
+  .route-node-pulse{animation:none;opacity:0}
+  .hero-label,.hero h1 .word,.hero-sub,.hero-actions,.metrics-rail{animation:none;opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <a href="#" class="nav-brand">PulseLane</a>
+  <ul class="nav-links">
+    <li><a href="#network">Network</a></li>
+    <li><a href="#pricing">Pricing</a></li>
+    <li><a href="#coverage">Coverage</a></li>
+  </ul>
+  <a href="#pricing" class="nav-cta">Get Started</a>
+</nav>
+
+<!-- CURSOR PIN -->
+<div class="cursor-pin" id="cursorPin">
+  <div class="pin-body">
+    <span class="pin-dist" id="pinDist">0.0 km</span>
+    <span class="pin-time" id="pinTime">0 min</span>
+  </div>
+  <div class="pin-tip"></div>
+</div>
+
+<!-- HERO -->
+<section class="hero" id="hero">
+  <div class="hero-grid"></div>
+  <svg class="hero-route-svg" viewBox="0 0 1400 700" preserveAspectRatio="xMidYMid slice">
+    <!-- Glow layer -->
+    <path class="route-line-glow" d="M -50,520 C 100,520 180,380 320,340 C 460,300 500,450 650,380 C 800,310 780,180 950,220 C 1120,260 1100,400 1250,350 C 1350,320 1400,280 1500,300"/>
+    <!-- Main route -->
+    <path class="route-line" d="M -50,520 C 100,520 180,380 320,340 C 460,300 500,450 650,380 C 800,310 780,180 950,220 C 1120,260 1100,400 1250,350 C 1350,320 1400,280 1500,300"/>
+    <!-- Nodes -->
+    <circle class="route-node" cx="320" cy="340" style="animation-delay:1.2s"/>
+    <circle class="route-node-pulse" cx="320" cy="340" style="animation-delay:3s"/>
+    <circle class="route-node" cx="650" cy="380" style="animation-delay:1.6s"/>
+    <circle class="route-node-pulse" cx="650" cy="380" style="animation-delay:3.4s"/>
+    <circle class="route-node" cx="950" cy="220" style="animation-delay:2.0s"/>
+    <circle class="route-node-pulse" cx="950" cy="220" style="animation-delay:3.8s"/>
+    <circle class="route-node" cx="1250" cy="350" style="animation-delay:2.4s"/>
+    <circle class="route-node-pulse" cx="1250" cy="350" style="animation-delay:4.2s"/>
+    <!-- Labels -->
+    <text x="335" y="330" font-family="IBM Plex Mono,monospace" font-size="10" fill="#6b7a9e" letter-spacing=".05em">HUB-04</text>
+    <text x="665" y="370" font-family="IBM Plex Mono,monospace" font-size="10" fill="#6b7a9e" letter-spacing=".05em">JCT-17</text>
+    <text x="965" y="210" font-family="IBM Plex Mono,monospace" font-size="10" fill="#6b7a9e" letter-spacing=".05em">NODE-29</text>
+    <text x="1265" y="340" font-family="IBM Plex Mono,monospace" font-size="10" fill="#6b7a9e" letter-spacing=".05em">END-41</text>
+  </svg>
+
+  <div class="hero-content">
+    <p class="hero-label">Bike Courier Routing for Dense Cities</p>
+    <h1>
+      <span class="word" style="animation-delay:.4s">Route </span>
+      <span class="word accent" style="animation-delay:.55s">Faster.</span><br>
+      <span class="word" style="animation-delay:.7s">Deliver </span>
+      <span class="word" style="animation-delay:.85s">Smarter.</span>
+    </h1>
+    <p class="hero-sub">PulseLane calculates the fastest bike courier paths through urban grids — accounting for one-ways, grade, traffic density, and real-time closures.</p>
+    <div class="hero-actions">
+      <a href="#pricing" class="btn-primary">Start Routing →</a>
+      <a href="#network" class="btn-secondary">View Network</a>
+    </div>
+  </div>
+
+  <div class="metrics-rail">
+    <div class="metric">
+      <div class="metric-value" data-target="2847" data-suffix="">0</div>
+      <div class="metric-label">Active Couriers</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value" data-target="14" data-suffix=" cities">0</div>
+      <div class="metric-label">City Coverage</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value" data-target="31" data-suffix="%">0</div>
+      <div class="metric-label">Faster Delivery</div>
+    </div>
+    <div class="metric">
+      <div class="metric-value" data-target="126" data-suffix="K">0</div>
+      <div class="metric-label">Routes Optimized / Day</div>
+    </div>
+  </div>
+</section>
+
+<!-- NETWORK -->
+<section class="network" id="network">
+  <div class="network-inner">
+    <p class="section-label">Route Network</p>
+    <h2 class="section-title">A living map of urban velocity</h2>
+    <p class="section-desc">Every lane, alley, and bike path is scored in real time. PulseLane's network graph updates as conditions change so your couriers never ride a dead end.</p>
+    <div class="network-map">
+      <svg viewBox="0 0 960 420" preserveAspectRatio="xMidYMid meet">
+        <!-- Grid streets -->
+        <g stroke="#1a2444" stroke-width="1" opacity=".4">
+          <line x1="80" y1="0" x2="80" y2="420"/><line x1="200" y1="0" x2="200" y2="420"/>
+          <line x1="320" y1="0" x2="320" y2="420"/><line x1="440" y1="0" x2="440" y2="420"/>
+          <line x1="560" y1="0" x2="560" y2="420"/><line x1="680" y1="0" x2="680" y2="420"/>
+          <line x1="800" y1="0" x2="800" y2="420"/>
+          <line x1="0" y1="70" x2="960" y2="70"/><line x1="0" y1="140" x2="960" y2="140"/>
+          <line x1="0" y1="210" x2="960" y2="210"/><line x1="0" y1="280" x2="960" y2="280"/>
+          <line x1="0" y1="350" x2="960" y2="350"/>
+        </g>
+        <!-- Primary routes (lime) -->
+        <path class="net-path" d="M 40,350 L 160,350 L 160,210 L 320,210 L 320,140 L 480,140 L 480,70 L 680,70 L 680,140 L 800,140 L 800,210 L 920,210" style="animation: netDraw 2s ease .5s both"/>
+        <path class="net-path" d="M 200,400 L 200,280 L 320,280 L 320,210" />
+        <path class="net-path" d="M 480,140 L 480,280 L 560,280 L 560,350 L 680,350 L 680,210" />
+        <!-- Secondary routes (blue) -->
+        <path class="net-path-alt" d="M 80,70 L 200,70 L 200,140 L 320,140"/>
+        <path class="net-path-alt" d="M 560,350 L 560,210 L 680,210"/>
+        <path class="net-path-alt" d="M 800,140 L 800,280 L 920,280"/>
+        <!-- Stations -->
+        <circle class="net-station" cx="160" cy="210" r="4"/>
+        <circle class="net-station-ring" cx="160" cy="210" r="10"><animate attributeName="r" values="10;16;10" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values=".4;0;.4" dur="3s" repeatCount="indefinite"/></circle>
+        <circle class="net-station" cx="320" cy="140" r="4"/>
+        <circle class="net-station" cx="480" cy="140" r="4"/>
+        <circle class="net-station-ring" cx="480" cy="140" r="10"><animate attributeName="r" values="10;16;10" dur="3s" begin="1s" repeatCount="indefinite"/><animate attributeName="opacity" values=".4;0;.4" dur="3s" begin="1s" repeatCount="indefinite"/></circle>
+        <circle class="net-station" cx="680" cy="70" r="4"/>
+        <circle class="net-station" cx="800" cy="140" r="4"/>
+        <circle class="net-station" cx="560" cy="280" r="4"/>
+        <circle class="net-station" cx="320" cy="280" r="4"/>
+        <!-- Hubs (blue) -->
+        <circle class="net-hub" cx="480" cy="70" r="6"/>
+        <circle class="net-hub" cx="680" cy="210" r="6"/>
+        <circle class="net-hub" cx="320" cy="210" r="6"/>
+        <!-- Labels -->
+        <text class="net-label" x="170" y="200">SEC-A</text>
+        <text class="net-label" x="330" y="132">SEC-B</text>
+        <text class="net-label" x="490" y="62">HUB-01</text>
+        <text class="net-label" x="690" y="62">SEC-C</text>
+        <text class="net-label" x="810" y="132">SEC-D</text>
+        <text class="net-label" x="570" y="272">SEC-E</text>
+        <text class="net-label" x="690" y="202">HUB-02</text>
+        <text class="net-label" x="330" y="202">HUB-03</text>
+        <text class="net-label" x="80" y="390" fill="#d8ff3f" font-size="8">— PRIMARY ROUTE</text>
+        <text class="net-label" x="80" y="405" fill="#37c8ff" font-size="8">— SECONDARY ROUTE</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section class="pricing" id="pricing">
+  <div class="pricing-inner">
+    <p class="section-label">Pricing</p>
+    <h2 class="section-title">Scale from fleet to city</h2>
+    <p class="section-desc">Transparent pricing per active courier. No hidden fees, no per-route surcharges. Cancel anytime.</p>
+    <div class="pricing-grid">
+      <div class="price-card">
+        <p class="price-tier">Starter</p>
+        <p class="price-amount">$49<span>/mo</span></p>
+        <p class="price-desc">For independent couriers and small teams getting started with optimized routing.</p>
+        <ul class="price-features">
+          <li>Up to 5 couriers</li>
+          <li>1 city zone</li>
+          <li>Real-time traffic overlay</li>
+          <li>Basic elevation data</li>
+          <li>Email support</li>
+        </ul>
+        <button class="price-btn">Choose Starter</button>
+      </div>
+      <div class="price-card featured">
+        <p class="price-tier">Fleet</p>
+        <p class="price-amount">$149<span>/mo</span></p>
+        <p class="price-desc">For growing fleets that need multi-zone routing and live dispatch coordination.</p>
+        <ul class="price-features">
+          <li>Up to 50 couriers</li>
+          <li>5 city zones</li>
+          <li>Live dispatch board</li>
+          <li>Elevation + weather scoring</li>
+          <li>API access</li>
+          <li>Priority support</li>
+        </ul>
+        <button class="price-btn">Choose Fleet</button>
+      </div>
+      <div class="price-card">
+        <p class="price-tier">Metro</p>
+        <p class="price-amount">$399<span>/mo</span></p>
+        <p class="price-desc">For city-wide operations with custom integrations and dedicated infrastructure.</p>
+        <ul class="price-features">
+          <li>Unlimited couriers</li>
+          <li>All city zones</li>
+          <li>Custom routing rules</li>
+          <li>Dedicated instance</li>
+          <li>Webhook events</li>
+          <li>SLA guarantee</li>
+          <li>Dedicated account manager</li>
+        </ul>
+        <button class="price-btn">Choose Metro</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- COVERAGE -->
+<section class="coverage" id="coverage">
+  <div class="coverage-inner">
+    <p class="section-label">City Coverage</p>
+    <h2 class="section-title">Where PulseLane runs</h2>
+    <p class="section-desc">Each city is mapped street-by-street with courier-grade detail. New cities added quarterly based on demand.</p>
+    <div class="city-grid">
+      <div class="city-cell"><div><div class="city-name">New York</div><div class="city-code">NYC-US</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">London</div><div class="city-code">LDN-UK</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Amsterdam</div><div class="city-code">AMS-NL</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Berlin</div><div class="city-code">BER-DE</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Paris</div><div class="city-code">PRS-FR</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Tokyo</div><div class="city-code">TYO-JP</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Chicago</div><div class="city-code">CHI-US</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Barcelona</div><div class="city-code">BCN-ES</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Copenhagen</div><div class="city-code">CPH-DK</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">Melbourne</div><div class="city-code">MEL-AU</div></div><span class="city-status status-live">Live</span></div>
+      <div class="city-cell"><div><div class="city-name">São Paulo</div><div class="city-code">SAO-BR</div></div><span class="city-status status-soon">Soon</span></div>
+      <div class="city-cell"><div><div class="city-name">Singapore</div><div class="city-code">SIN-SG</div></div><span class="city-status status-soon">Soon</span></div>
+      <div class="city-cell"><div><div class="city-name">Seoul</div><div class="city-code">SEL-KR</div></div><span class="city-status status-soon">Soon</span></div>
+      <div class="city-cell"><div><div class="city-name">Toronto</div><div class="city-code">YYZ-CA</div></div><span class="city-status status-soon">Soon</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-brand">PulseLane</div>
+  <div class="footer-note">© 2024 PulseLane Inc. · Route faster, deliver smarter.</div>
+</footer>
+
+<!-- MOBILE STICKY CTA -->
+<div class="mobile-cta">
+  <a href="#pricing" class="btn-primary">Start Routing →</a>
+</div>
+
+<script>
+// ── Counter Animation ──
+(function(){
+  const counters = document.querySelectorAll('.metric-value[data-target]');
+  let animated = false;
+
+  function animateCounters(){
+    if(animated) return;
+    animated = true;
+    counters.forEach(el => {
+      const target = parseInt(el.dataset.target, 10);
+      const suffix = el.dataset.suffix || '';
+      const duration = 1800;
+      const start = performance.now();
+      function tick(now){
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(eased * target);
+        el.textContent = current.toLocaleString() + suffix;
+        if(progress < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+
+  const rail = document.querySelector('.metrics-rail');
+  if(rail){
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(e => { if(e.isIntersecting) animateCounters(); });
+    }, { threshold: 0.5 });
+    observer.observe(rail);
+  }
+})();
+
+// ── Cursor Pin ──
+(function(){
+  const pin = document.getElementById('cursorPin');
+  const distEl = document.getElementById('pinDist');
+  const timeEl = document.getElementById('pinTime');
+  const hero = document.getElementById('hero');
+  if(!pin || !hero) return;
+
+  let rafId = null;
+  let mouseX = 0, mouseY = 0;
+
+  hero.addEventListener('mousemove', e => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    if(!rafId){
+      rafId = requestAnimationFrame(updatePin);
+    }
+  });
+
+  hero.addEventListener('mouseleave', () => {
+    pin.classList.remove('visible');
+    if(rafId){ cancelAnimationFrame(rafId); rafId = null; }
+  });
+
+  function updatePin(){
+    rafId = null;
+    pin.style.left = mouseX + 'px';
+    pin.style.top = (mouseY - 12) + 'px';
+    pin.classList.add('visible');
+
+    const rect = hero.getBoundingClientRect();
+    const rx = (mouseX - rect.left) / rect.width;
+    const ry = (mouseY - rect.top) / rect.height;
+    const dist = (rx * 4.7 + ry * 2.1).toFixed(1);
+    const time = Math.max(2, Math.round(rx * 12 + ry * 5));
+    distEl.textContent = dist + ' km';
+    timeEl.textContent = time + ' min';
+  }
+})();
+
+// ── Network map path animation on scroll ──
+(function(){
+  const netPaths = document.querySelectorAll('.net-path, .net-path-alt');
+  netPaths.forEach(p => {
+    const len = p.getTotalLength();
+    p.style.strokeDasharray = len;
+    p.style.strokeDashoffset = len;
+  });
+
+  const map = document.querySelector('.network-map');
+  if(!map) return;
+
+  let drawn = false;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if(e.isIntersecting && !drawn){
+        drawn = true;
+        netPaths.forEach((p, i) => {
+          const len = p.getTotalLength();
+          p.style.transition = `stroke-dashoffset ${1.5 + i * 0.2}s ease-out`;
+          p.style.strokeDashoffset = '0';
+        });
+      }
+    });
+  }, { threshold: 0.3 });
+  observer.observe(map);
+})();
+</script>
+</body>
+</html>

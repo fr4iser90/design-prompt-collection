@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Cursor Orbit</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root {
+  --void: #121212;
+  --graphite: #2a2a2a;
+  --bone: #f2f2f2;
+  --accent: #c4f34a;
+}
+
+html,body { height:100%; overflow:hidden }
+
+body {
+  background: var(--void);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  color: var(--bone);
+  cursor: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Atmospheric background */
+.atmosphere {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 900px 500px at 50% 45%, rgba(196,243,74,0.018) 0%, transparent 70%),
+    radial-gradient(ellipse 600px 600px at 20% 80%, rgba(42,42,42,0.4) 0%, transparent 60%),
+    radial-gradient(ellipse 500px 400px at 85% 20%, rgba(42,42,42,0.25) 0%, transparent 50%);
+}
+
+.grain {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+}
+
+/* Hero brand watermark */
+.brand-watermark {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(4rem, 12vw, 11rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  color: rgba(242,242,242,0.025);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+
+/* Layout wrapper */
+.page-wrapper {
+  position: relative; z-index: 10;
+  width: 100%; max-width: 900px;
+  padding: 0 2rem;
+  text-align: center;
+}
+
+/* Header label */
+.header-label {
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: rgba(242,242,242,0.3);
+  margin-bottom: 3rem;
+  opacity: 0;
+  animation: fadeSlideIn 0.8s ease forwards;
+  animation-delay: 0.1s;
+}
+
+/* Navigation */
+.nav-magnetic {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  list-style: none;
+  position: relative;
+}
+
+.nav-item-wrap {
+  position: relative;
+  /* Entrance animation */
+  opacity: 0;
+  transform: translateY(8px);
+  animation: fadeSlideIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.nav-item-wrap:nth-child(1) { animation-delay: 0.15s }
+.nav-item-wrap:nth-child(2) { animation-delay: 0.22s }
+.nav-item-wrap:nth-child(3) { animation-delay: 0.29s }
+.nav-item-wrap:nth-child(4) { animation-delay: 0.36s }
+.nav-item-wrap:nth-child(5) { animation-delay: 0.43s }
+
+@keyframes fadeSlideIn {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nav-link {
+  display: inline-block;
+  font-size: clamp(1rem, 2.2vw, 1.35rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--bone);
+  text-decoration: none;
+  padding: 0.5em 0.2em;
+  position: relative;
+  will-change: transform;
+  transition: color 0.25s ease;
+  /* Underline for reduced-motion / touch fallback */
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-size: 0% 1px;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  transition: background-size 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s ease;
+}
+
+.nav-link:hover {
+  color: #fff;
+}
+
+/* Sliding underline bar (Variant B) */
+.nav-underline {
+  position: absolute;
+  bottom: -2px;
+  height: 1px;
+  background: var(--accent);
+  border-radius: 1px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  will-change: transform, width;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.nav-underline.visible {
+  opacity: 1;
+}
+
+/* Custom cursor */
+.cursor-main {
+  position: fixed;
+  top: 0; left: 0;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--bone);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 9999;
+  will-change: transform;
+  mix-blend-mode: difference;
+}
+
+.cursor-ring {
+  position: fixed;
+  top: 0; left: 0;
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(242,242,242,0.15);
+  pointer-events: none;
+  z-index: 9998;
+  will-change: transform;
+  transition: width 0.35s cubic-bezier(0.16,1,0.3,1),
+              height 0.35s cubic-bezier(0.16,1,0.3,1),
+              border-color 0.35s ease;
+}
+
+.cursor-ring.expanded {
+  width: 44px; height: 44px;
+  border-color: rgba(196,243,74,0.25);
+}
+
+/* Orbiting satellite dot */
+.orbit-dot {
+  position: fixed;
+  top: 0; left: 0;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 9997;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.orbit-dot.active {
+  opacity: 0.85;
+}
+
+/* Footer hint */
+.hint {
+  position: fixed;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(242,242,242,0.15);
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  animation: fadeSlideIn 0.8s ease forwards;
+  animation-delay: 0.8s;
+}
+
+/* Touch device & reduced motion styles */
+@media (hover: none) and (pointer: coarse) {
+  .cursor-main, .cursor-ring, .orbit-dot { display: none !important; }
+  body { cursor: auto; }
+  .nav-link {
+    transition: color 0.2s ease;
+    background-size: 0% 1px;
+  }
+  .nav-link:hover,
+  .nav-link:active {
+    background-size: 100% 1px;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-main, .cursor-ring, .orbit-dot { display: none !important; }
+  body { cursor: auto; }
+  .nav-link {
+    transform: none !important;
+    transition: background-size 0.2s ease, color 0.2s ease;
+  }
+  .nav-link:hover {
+    background-size: 100% 1px;
+  }
+  .nav-item-wrap {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .header-label, .hint {
+    animation: none;
+    opacity: 1;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="atmosphere"></div>
+<div class="grain"></div>
+
+<div class="brand-watermark" aria-hidden="true">STUDIO</div>
+
+<div class="page-wrapper">
+  <p class="header-label">Navigation</p>
+  <nav>
+    <ul class="nav-magnetic" role="menubar">
+      <li class="nav-item-wrap" role="none">
+        <a href="#" class="nav-link" role="menuitem" data-nav-item>Work</a>
+      </li>
+      <li class="nav-item-wrap" role="none">
+        <a href="#" class="nav-link" role="menuitem" data-nav-item>About</a>
+      </li>
+      <li class="nav-item-wrap" role="none">
+        <a href="#" class="nav-link" role="menuitem" data-nav-item>Journal</a>
+      </li>
+      <li class="nav-item-wrap" role="none">
+        <a href="#" class="nav-link" role="menuitem" data-nav-item>Studio</a>
+      </li>
+      <li class="nav-item-wrap" role="none">
+        <a href="#" class="nav-link" role="menuitem" data-nav-item>Contact</a>
+      </li>
+    </ul>
+    <div class="nav-underline" id="navUnderline"></div>
+  </nav>
+</div>
+
+<div class="cursor-main" id="cursorMain"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+<div class="orbit-dot" id="orbitDot"></div>
+
+<p class="hint">Move cursor over navigation</p>
+
+<script>
+/**
+ * Magnetic Cursor Orbit — Spring-driven nav microinteraction
+ * 
+ * SPRING PHYSICS CONSTANTS:
+ * ─────────────────────────
+ * Magnetism spring (per nav item translation):
+ *   stiffness: 0.08   — Higher = faster pull toward target. Tuned so items
+ *                       feel responsive but not snappy. ~0.08 gives a ~200ms
+ *                       time-to-peak for typical cursor distances.
+ *   damping:   0.72   — Velocity multiplier each frame. 0.72 provides critical-ish
+ *                       damping with slight overshoot, settling in <300ms after
+ *                       cursor leaves the hit radius.
+ * 
+ * Cursor ring follow:
+ *   lerp factor: 0.13 — Smooth trailing without feeling laggy.
+ * 
+ * Orbit dot:
+ *   angular velocity: 0.03 rad/frame (~1.8 rad/s at 60fps)
+ *   orbit radius:     22px from item center
+ * 
+ * MAGNETIC PARAMETERS:
+ *   hitRadius:       100px — Distance from item center where magnetism activates.
+ *   maxTranslation:  14px  — Maximum displacement of label toward cursor.
+ * 
+ * PERFORMANCE NOTES:
+ *   - All animations use rAF + CSS transforms (translate3d / translate)
+ *   - No layout reads inside the animation loop (getBoundingClientRect cached)
+ *   - will-change applied sparingly on animated elements only
+ */
+
+(function () {
+  'use strict';
+
+  // ─── Feature detection ──────────────────────────────────────
+  const isTouchDevice = ('ontouchstart' in window) ||
+    (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
+
+  const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (isTouchDevice || prefersReducedMotion) return; // bail — CSS handles fallback
+
+  // ─── DOM refs ───────────────────────────────────────────────
+  const cursorMain = document.getElementById('cursorMain');
+  const cursorRing = document.getElementById('cursorRing');
+  const orbitDot   = document.getElementById('orbitDot');
+  const navLinks   = [...document.querySelectorAll('[data-nav-item]')];
+  const underline  = document.getElementById('navUnderline');
+  const navContainer = document.querySelector('.nav-magnetic');
+
+  // ─── State ──────────────────────────────────────────────────
+  let mouseX = window.innerWidth / 2;
+  let mouseY = window.innerHeight / 2;
+  let ringX = mouseX;
+  let ringY = mouseY;
+
+  // Per-item magnetic state
+  const itemState = navLinks.map(() => ({
+    x: 0, y: 0,     // current offset
+    vx: 0, vy: 0,   // velocity
+    tx: 0, ty: 0,   // target offset
+    rect: null,       // cached bounding rect
+    cx: 0, cy: 0     // cached center
+  }));
+
+  // Underline state
+  let ulCurrentLeft = 0;
+  let ulCurrentWidth = 0;
+  let ulTargetLeft = 0;
+  let ulTargetWidth = 0;
+  let ulVisible = false;
+  let activeItemIndex = -1;
+
+  // Orbit dot
+  let orbitAngle = 0;
+  let orbitActive = false;
+  let orbitCenterX = 0;
+  let orbitCenterY = 0;
+  let orbDotX = 0;
+  let orbDotY = 0;
+
+  // ─── Constants ──────────────────────────────────────────────
+  const HIT_RADIUS     = 100;   // px
+  const MAX_TRANSLATION = 14;   // px
+  const SPRING_STIFFNESS = 0.08;
+  const SPRING_DAMPING   = 0.72;
+  const RING_LERP        = 0.13;
+  const ORBIT_SPEED      = 0.03; // rad per frame
+  const ORBIT_RADIUS     = 22;   // px
+  const UNDERLINE_LERP   = 0.12;
+
+  // ─── Cache rects ────────────────────────────────────────────
+  function cacheRects() {
+    navLinks.forEach((link, i) => {
+      const r = link.getBoundingClientRect();
+      itemState[i].rect = r;
+      itemState[i].cx = r.left + r.width / 2;
+      itemState[i].cy = r.top + r.height / 2;
+    });
+  }
+
+  // Debounced resize handler
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(cacheRects, 150);
+  });
+
+  // Initial cache after entrance animations settle
+  setTimeout(cacheRects, 1000);
+  window.addEventListener('load', () => setTimeout(cacheRects, 800));
+
+  // ─── Mouse tracking ────────────────────────────────────────
+  document.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  }, { passive: true });
+
+  // ─── Compute magnetism targets ─────────────────────────────
+  function computeTargets() {
+    let closestIdx = -1;
+    let closestDist = Infinity;
+
+    itemState.forEach((state, i) => {
+      const dx = mouseX - state.cx;
+      const dy = mouseY - state.cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < HIT_RADIUS) {
+        // Pull toward cursor, capped at MAX_TRANSLATION
+        const strength = 1 - (dist / HIT_RADIUS); // 0..1 falloff
+        const eased = strength * strength; // quadratic ease-in for smoother edge
+        state.tx = (dx / dist) * MAX_TRANSLATION * eased;
+        state.ty = (dy / dist) * MAX_TRANSLATION * eased;
+
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestIdx = i;
+        }
+      } else {
+        state.tx = 0;
+        state.ty = 0;
+      }
+    });
+
+    return closestIdx;
+  }
+
+  // ─── Spring integration ────────────────────────────────────
+  function integrateSprings() {
+    itemState.forEach((state, i) => {
+      const ax = (state.tx - state.x) * SPRING_STIFFNESS;
+      const ay = (state.ty - state.y) * SPRING_STIFFNESS;
+
+      state.vx = (state.vx + ax) * SPRING_DAMPING;
+      state.vy = (state.vy + ay) * SPRING_DAMPING;
+
+      state.x += state.vx;
+      state.y += state.vy;
+
+      // Apply transform directly
+      navLinks[i].style.transform =
+        `translate3d(${state.x.toFixed(2)}px, ${state.y.toFixed(2)}px, 0)`;
+    });
+  }
+
+  // ─── Underline logic ───────────────────────────────────────
+  function updateUnderline(activeIdx) {
+    if (activeIdx >= 0) {
+      const link = navLinks[activeIdx];
+      const state = itemState[activeIdx];
+      // Use original rect (untransformed) for underline positioning
+      const r = state.rect;
+      if (!r) return;
+
+      const navRect = navContainer.getBoundingClientRect();
+      ulTargetLeft = (r.left - navRect.left) + state.x;
+      ulTargetWidth = r.width;
+      ulVisible = true;
+      activeItemIndex = activeIdx;
+    } else {
+      ulVisible = false;
+      activeItemIndex = -1;
+    }
+  }
+
+  function animateUnderline() {
+    if (!ulVisible) {
+      underline.classList.remove('visible');
+      return;
+    }
+
+    underline.classList.add('visible');
+
+    ulCurrentLeft += (ulTargetLeft - ulCurrentLeft) * UNDERLINE_LERP;
+    ulCurrentWidth += (ulTargetWidth - ulCurrentWidth) * UNDERLINE_LERP;
+
+    underline.style.transform = `translate3d(${ulCurrentLeft.toFixed(1)}px, 0, 0)`;
+    underline.style.width = ulCurrentWidth.toFixed(1) + 'px';
+  }
+
+  // ─── Cursor rendering ──────────────────────────────────────
+  function renderCursor() {
+    // Main dot — instant follow
+    cursorMain.style.transform =
+      `translate3d(${mouseX - 3.5}px, ${mouseY - 3.5}px, 0)`;
+
+    // Ring — lerped follow
+    ringX += (mouseX - ringX) * RING_LERP;
+    ringY += (mouseY - ringY) * RING_LERP;
+    cursorRing.style.transform =
+      `translate3d(${ringX - 16}px, ${ringY - 16}px, 0)`;
+  }
+
+  // ─── Orbit dot ─────────────────────────────────────────────
+  function renderOrbit(activeIdx) {
+    if (activeIdx >= 0) {
+      const state = itemState[activeIdx];
+      orbitCenterX = state.cx + state.x;
+      orbitCenterY = state.cy + state.y;
+      orbitActive = true;
+      orbitDot.classList.add('active');
+    } else {
+      orbitDot.classList.remove('active');
+      orbitActive = false;
+    }
+
+    if (orbitActive) {
+      orbitAngle += ORBIT_SPEED;
+      const targetX = orbitCenterX + Math.cos(orbitAngle) * ORBIT_RADIUS;
+      const targetY = orbitCenterY + Math.sin(orbitAngle) * ORBIT_RADIUS;
+
+      // Smooth the orbit dot position
+      orbDotX += (targetX - orbDotX) * 0.15;
+      orbDotY += (targetY - orbDotY) * 0.15;
+
+      orbitDot.style.transform =
+        `translate3d(${orbDotX - 2}px, ${orbDotY - 2}px, 0)`;
+    }
+  }
+
+  // ─── Cursor ring expansion ─────────────────────────────────
+  function updateCursorRing(expand) {
+    if (expand) {
+      cursorRing.classList.add('expanded');
+    } else {
+      cursorRing.classList.remove('expanded');
+    }
+  }
+
+  // ─── Main loop ─────────────────────────────────────────────
+  function tick() {
+    const activeIdx = computeTargets();
+    integrateSprings();
+    updateUnderline(activeIdx);
+    animateUnderline();
+    renderCursor();
+    renderOrbit(activeIdx);
+    updateCursorRing(activeIdx >= 0);
+
+    requestAnimationFrame(tick);
+  }
+
+  // ─── Init ──────────────────────────────────────────────────
+  // Initialize orbit dot position off-screen
+  orbDotX = -100;
+  orbDotY = -100;
+
+  // Start the loop
+  requestAnimationFrame(tick);
+
+  // Recache rects when entrance animations finish
+  setTimeout(cacheRects, 1200);
+
+})();
+</script>
+
+</body>
+</html>

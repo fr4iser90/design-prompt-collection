@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LoadSafe — Structural Load Monitoring</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #0a192f;
+  --bg-lighter: #0e2240;
+  --white: #ffffff;
+  --white-dim: rgba(255,255,255,0.6);
+  --white-faint: rgba(255,255,255,0.15);
+  --grid-line: rgba(255,255,255,0.04);
+  --grid-line-major: rgba(255,255,255,0.08);
+  --green: #34d399;
+  --orange: #ffaa00;
+  --red: #ef4444;
+  --border: rgba(255,255,255,0.12);
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'Source Code Pro', monospace;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* ── Blueprint Grid Background ── */
+#blueprint-grid {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.grid-line {
+  stroke: var(--grid-line);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid-line-major {
+  stroke: var(--grid-line-major);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ── Content Layer ── */
+.content-layer {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Report Container ── */
+.report-container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* ── Header Bar ── */
+.report-header {
+  border-bottom: 2px solid var(--border);
+  padding: 20px 0 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.report-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white-dim);
+  letter-spacing: 0.5px;
+}
+
+.report-classification {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--green);
+  border: 1px solid var(--green);
+  padding: 3px 10px;
+}
+
+/* ── Hero Section ── */
+.hero {
+  padding: 60px 0 40px;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+
+.hero-section-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white-dim);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  margin-bottom: 16px;
+}
+
+.hero h1 {
+  font-size: clamp(42px, 7vw, 80px);
+  font-weight: 700;
+  letter-spacing: -2px;
+  line-height: 1.05;
+  margin-bottom: 8px;
+}
+
+.hero h1 .brand {
+  display: block;
+  background: linear-gradient(135deg, var(--white) 0%, rgba(255,255,255,0.7) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.hero-subtitle {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--white-dim);
+  margin-top: 12px;
+  max-width: 500px;
+}
+
+.hero-meta {
+  display: flex;
+  gap: 32px;
+  margin-top: 32px;
+  flex-wrap: wrap;
+}
+
+.meta-item {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white-dim);
+}
+
+.meta-item span {
+  display: block;
+  color: var(--white);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+/* ── Annotation Arrow ── */
+.annotation {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--orange);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  opacity: 0;
+  animation: fadeAnnotation 0.6s ease forwards;
+}
+
+.annotation svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+@keyframes fadeAnnotation {
+  to { opacity: 1; }
+}
+
+/* ── Section Styles ── */
+.section {
+  padding: 48px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 32px;
+  flex-wrap: wrap;
+}
+
+.section-number {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white-dim);
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+.section-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+/* ── Load Bars ── */
+.load-bars {
+  display: grid;
+  gap: 20px;
+}
+
+.load-bar-group {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.load-bar-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.load-bar-name {
+  color: var(--white);
+  font-weight: 500;
+}
+
+.load-bar-value {
+  color: var(--white-dim);
+  font-size: 11px;
+}
+
+.load-bar-track {
+  height: 28px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  position: relative;
+  overflow: hidden;
+}
+
+.load-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 1px;
+  transition: width 1.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.8s ease;
+  position: relative;
+}
+
+.load-bar-fill.green { background: var(--green); }
+.load-bar-fill.yellow { background: var(--orange); }
+.load-bar-fill.red { background: var(--red); }
+
+.load-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: 0; top: 0;
+  width: 2px;
+  height: 100%;
+  background: rgba(255,255,255,0.4);
+}
+
+.threshold-markers {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+
+.threshold-marker {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  border-right: 1px dashed rgba(255,255,255,0.2);
+}
+
+.threshold-marker.warning { left: 70%; }
+.threshold-marker.critical { left: 85%; }
+
+.threshold-label {
+  position: absolute;
+  top: -18px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.threshold-label.warning { color: var(--orange); }
+.threshold-label.critical { color: var(--red); }
+
+/* ── Data Table ── */
+.data-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.data-table thead {
+  background: rgba(255,255,255,0.04);
+}
+
+.data-table th {
+  text-align: left;
+  padding: 10px 16px;
+  font-weight: 600;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--white-dim);
+  border-bottom: 1px solid var(--border);
+}
+
+.data-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  color: var(--white);
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.status-badge.ok {
+  background: rgba(52,211,153,0.15);
+  color: var(--green);
+  border: 1px solid rgba(52,211,153,0.3);
+}
+
+.status-badge.warn {
+  background: rgba(255,170,0,0.15);
+  color: var(--orange);
+  border: 1px solid rgba(255,170,0,0.3);
+}
+
+.status-badge.critical {
+  background: rgba(239,68,68,0.15);
+  color: var(--red);
+  border: 1px solid rgba(239,68,68,0.3);
+}
+
+/* ── Stamps ── */
+.stamp-container {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border: 3px solid;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  transform: rotate(-3deg) scale(1);
+  opacity: 0;
+  position: relative;
+}
+
+.stamp.approved {
+  color: var(--green);
+  border-color: var(--green);
+  background: rgba(52,211,153,0.06);
+}
+
+.stamp.inspection {
+  color: var(--red);
+  border-color: var(--red);
+  background: rgba(239,68,68,0.06);
+  transform: rotate(2deg) scale(1);
+}
+
+.stamp.stamped {
+  animation: stampThud 0.4s ease-out forwards;
+}
+
+@keyframes stampThud {
+  0% {
+    opacity: 0;
+    transform: rotate(-3deg) scale(2.5);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-3deg) scale(0.95);
+  }
+  75% {
+    transform: rotate(-3deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-3deg) scale(1);
+  }
+}
+
+.stamp.inspection.stamped {
+  animation: stampThudRed 0.4s ease-out forwards;
+}
+
+@keyframes stampThudRed {
+  0% {
+    opacity: 0;
+    transform: rotate(2deg) scale(2.5);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(2deg) scale(0.95);
+  }
+  75% {
+    transform: rotate(2deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(2deg) scale(1);
+  }
+}
+
+/* Shake on stamp impact */
+.shake {
+  animation: shakeIt 0.3s ease-out;
+}
+
+@keyframes shakeIt {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(1px); }
+}
+
+/* ── Stats Row ── */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.stat-card {
+  border: 1px solid var(--border);
+  padding: 20px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.02);
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card::before {
+  content: attr(data-index);
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--white-faint);
+}
+
+.stat-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--white-dim);
+  margin-bottom: 8px;
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stat-value.green { color: var(--green); }
+.stat-value.orange { color: var(--orange); }
+.stat-value.red { color: var(--red); }
+
+.stat-unit {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white-dim);
+  margin-top: 4px;
+}
+
+.stat-trend {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-trend.up { color: var(--red); }
+.stat-trend.down { color: var(--green); }
+.stat-trend.stable { color: var(--white-dim); }
+
+/* Breathing animation for live values */
+.breathing {
+  animation: breathe 3s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* ── Annotation Lines ── */
+.tech-annotation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--orange);
+  margin-top: 16px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--orange);
+  background: rgba(255,170,0,0.04);
+}
+
+.tech-annotation svg {
+  flex-shrink: 0;
+}
+
+/* ── Divider ── */
+.divider-heavy {
+  border: none;
+  border-top: 2px solid var(--border);
+  margin: 0;
+}
+
+.divider-thin {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  margin: 24px 0;
+}
+
+/* ── Footer ── */
+.report-footer {
+  padding: 32px 0;
+  border-top: 2px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.footer-col {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--white-dim);
+  line-height: 1.8;
+}
+
+.footer-col strong {
+  color: var(--white);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* ── CTA Button ── */
+.cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--bg);
+  background: var(--green);
+  border: none;
+  padding: 14px 32px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  margin-top: 24px;
+}
+
+.cta-btn:hover {
+  background: #2bc48a;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 20px rgba(52,211,153,0.3);
+}
+
+/* ── Typed Text Effect ── */
+.typed-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: var(--white);
+  margin-left: 2px;
+  animation: blink 1s step-end infinite;
+  vertical-align: text-bottom;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* ── Fade In Utility ── */
+.fade-in {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.fade-in.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Hover tooltip for load bars ── */
+.load-bar-group {
+  position: relative;
+  cursor: default;
+}
+
+.load-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-lighter);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--white);
+  white-space: nowrap;
+  z-index: 10;
+  line-height: 1.7;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+}
+
+.load-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--border);
+}
+
+.load-bar-group:hover .load-tooltip {
+  display: block;
+}
+
+/* ── Responsive ── */
+@media (max-width: 640px) {
+  .hero { padding: 40px 0 32px; }
+  .hero h1 { letter-spacing: -1px; }
+  .section { padding: 32px 0; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  .report-header { padding: 16px 0 12px; }
+  .stamp { font-size: 13px; padding: 8px 16px; letter-spacing: 2px; }
+  .data-table { font-size: 11px; }
+  .data-table th, .data-table td { padding: 8px 10px; }
+  .hero-meta { gap: 20px; }
+  .report-footer { flex-direction: column; }
+}
+
+/* ── Prefers Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .fade-in {
+    opacity: 1;
+    transform: none;
+  }
+  .breathing { animation: none; }
+  .stamp { opacity: 1; transform: rotate(-3deg) scale(1); }
+  .stamp.inspection { transform: rotate(2deg) scale(1); }
+  .load-bar-fill { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Blueprint Grid SVG -->
+<svg id="blueprint-grid" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+  <defs>
+    <pattern id="smallGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" class="grid-line"/>
+    </pattern>
+    <pattern id="largeGrid" width="100" height="100" patternUnits="userSpaceOnUse">
+      <rect width="100" height="100" fill="url(#smallGrid)"/>
+      <path d="M 100 0 L 0 0 0 100" fill="none" class="grid-line-major"/>
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#largeGrid)" id="gridRect" opacity="0"/>
+</svg>
+
+<div class="content-layer">
+  <div class="report-container">
+
+    <!-- Report Header -->
+    <header class="report-header">
+      <div class="report-id">DOC-ID: LS-2024-0847 // REV 3.2</div>
+      <div class="report-classification">● LIVE MONITORING</div>
+    </header>
+
+    <!-- Hero / Section 0 -->
+    <section class="hero">
+      <div class="hero-section-num">SECTION 0 — OVERVIEW</div>
+      <h1>
+        <span class="brand" id="heroBrand">LoadSafe</span>
+      </h1>
+      <p class="hero-subtitle" id="heroSub"></p>
+
+      <div class="hero-meta">
+        <div class="meta-item">
+          REPORT DATE<span>2024-12-19</span>
+        </div>
+        <div class="meta-item">
+          STRUCTURE ID<span>TG-4491-B</span>
+        </div>
+        <div class="meta-item">
+          INSPECTOR<span>AUTO-SYS v3.2</span>
+        </div>
+        <div class="meta-item">
+          LAST SYNC<span id="lastSync">—</span>
+        </div>
+      </div>
+
+      <a href="#section-1" class="cta-btn">
+        View Full Report
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 8l6 6 6-6" stroke="currentColor" stroke-width="2"/></svg>
+      </a>
+    </section>
+
+    <!-- Section 1: Key Metrics -->
+    <section class="section fade-in" id="section-1">
+      <div class="section-header">
+        <span class="section-number">§ 1.0</span>
+        <h2 class="section-title">Structural Load Summary</h2>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card" data-index="1.1">
+          <div class="stat-label">Max Load Capacity</div>
+          <div class="stat-value green breathing" id="statCapacity">847</div>
+          <div class="stat-unit">kN/m²</div>
+          <div class="stat-trend stable">→ STABLE</div>
+        </div>
+        <div class="stat-card" data-index="1.2">
+          <div class="stat-label">Deflection Index</div>
+          <div class="stat-value orange breathing" id="statDeflection">0.72</div>
+          <div class="stat-unit">L/360 ratio</div>
+          <div class="stat-trend up">↑ +0.04</div>
+        </div>
+        <div class="stat-card" data-index="1.3">
+          <div class="stat-label">Vibration Freq</div>
+          <div class="stat-value green breathing" id="statVibration">2.4</div>
+          <div class="stat-unit">Hz (natural)</div>
+          <div class="stat-trend stable">→ NOMINAL</div>
+        </div>
+        <div class="stat-card" data-index="1.4">
+          <div class="stat-label">Fatigue Cycles</div>
+          <div class="stat-value red breathing" id="statFatigue">1.2M</div>
+          <div class="stat-unit">of 1.5M rated</div>
+          <div class="stat-trend up">↑ 80% USED</div>
+        </div>
+      </div>
+
+      <div class="tech-annotation">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1L8 11M8 11L4 7M8 11L12 7" stroke="currentColor" stroke-width="1.5"/></svg>
+        FATIGUE CYCLES EXCEEDING 75% OF RATED LIFE — SCHEDULE DETAILED INSPECTION PER ISO 13822
+      </div>
+    </section>
+
+    <!-- Section 2: Load Distribution -->
+    <section class="section fade-in" id="section-2">
+      <div class="section-header">
+        <span class="section-number">§ 2.0</span>
+        <h2 class="section-title">Load Distribution by Element</h2>
+      </div>
+
+      <div class="load-bars" id="loadBars">
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Column C-12<br>
+            Material: Reinforced Concrete C40/50<br>
+            Cross-section: 400×400mm<br>
+            Axial Load: 1,240 kN
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Column C-12 (Axial)</span>
+            <span class="load-bar-value">62%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="62" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Beam B-07 (Span 3)<br>
+            Material: Steel S355JR<br>
+            Profile: HEA 300<br>
+            Moment: 285 kNm
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Beam B-07 (Bending)</span>
+            <span class="load-bar-value">78%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="78" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Slab S-03 (Bay 2)<br>
+            Material: Post-tensioned concrete<br>
+            Thickness: 200mm<br>
+            UDL: 12.4 kN/m²
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Slab S-03 (UDL)</span>
+            <span class="load-bar-value">45%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="45" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Foundation F-01<br>
+            Type: Pile cap (4×Ø800 piles)<br>
+            Soil: Dense sand (SPT > 40)<br>
+            Bearing: 340 kPa
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Foundation F-01 (Bearing)</span>
+            <span class="load-bar-value">53%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="53" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Truss T-04 (Chord UD)<br>
+            Material: Steel S275<br>
+            Profile: CHS 139.7×5.0<br>
+            Stress: 198 N/mm²
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Truss T-04 (Upper Chord)</span>
+            <span class="load-bar-value">91%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="91" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+        <div class="load-bar-group">
+          <div class="load-tooltip">
+            Element: Shear Wall W-02<br>
+            Material: RC C35/45<br>
+            Thickness: 250mm<br>
+            Shear: 890 kN
+          </div>
+          <div class="load-bar-label">
+            <span class="load-bar-name">Shear Wall W-02 (Lateral)</span>
+            <span class="load-bar-value">38%</span>
+          </div>
+          <div class="load-bar-track">
+            <div class="threshold-markers">
+              <div class="threshold-marker warning"></div>
+              <div class="threshold-marker critical"></div>
+            </div>
+            <div class="load-bar-fill" data-target="38" data-color-rule="auto"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="tech-annotation" style="margin-top: 24px;">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8h12M10 4l4 4-4 4" stroke="currentColor" stroke-width="1.5"/></svg>
+        TRUSS T-04 UPPER CHORD AT 91% CAPACITY — CRITICAL THRESHOLD EXCEEDED. IMMEDIATE LOAD REDUCTION RECOMMENDED.
+      </div>
+    </section>
+
+    <!-- Section 3: Compliance Table -->
+    <section class="section fade-in" id="section-3">
+      <div class="section-header">
+        <span class="section-number">§ 3.0</span>
+        <h2 class="section-title">Compliance & Status Register</h2>
+      </div>
+
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ref</th>
+              <th>Element</th>
+              <th>Standard</th>
+              <th>Utilization</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>E-001</td>
+              <td>Primary Frame</td>
+              <td>EN 1993-1-1</td>
+              <td>62%</td>
+              <td><span class="status-badge ok">Pass</span></td>
+            </tr>
+            <tr>
+              <td>E-002</td>
+              <td>Suspended Floor</td>
+              <td>EN 1992-1-1</td>
+              <td>45%</td>
+              <td><span class="status-badge ok">Pass</span></td>
+            </tr>
+            <tr>
+              <td>E-003</td>
+              <td>Cantilever Beam</td>
+              <td>EN 1993-1-1</td>
+              <td>78%</td>
+              <td><span class="status-badge warn">Review</span></td>
+            </tr>
+            <tr>
+              <td>E-004</td>
+              <td>Transfer Girder</td>
+              <td>EN 1993-1-1</td>
+              <td>91%</td>
+              <td><span class="status-badge critical">Action Req.</span></td>
+            </tr>
+            <tr>
+              <td>E-005</td>
+              <td>Core Wall</td>
+              <td>EN 1992-1-1</td>
+              <td>38%</td>
+              <td><span class="status-badge ok">Pass</span></td>
+            </tr>
+            <tr>
+              <td>E-006</td>
+              <td>Pile Foundation</td>
+              <td>EN 1997-1</td>
+              <td>53%</td>
+              <td><span class="status-badge ok">Pass</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4: Certification Stamps -->
+    <section class="section fade-in" id="section-4">
+      <div class="section-header">
+        <span class="section-number">§ 4.0</span>
+        <h2 class="section-title">Certification Status</h2>
+      </div>
+
+      <p style="font-family: var(--font-mono); font-size: 12px; color: var(--white-dim); margin-bottom: 8px; max-width: 560px;">
+        Automated assessment based on real-time sensor data and compliance algorithms. Manual review required for elements exceeding 85% utilization.
+      </p>
+
+      <div class="stamp-container" id="stampContainer">
+        <div class="stamp approved" id="stampApproved">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M3 9l4 4 8-8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          APPROVED
+        </div>
+        <div class="stamp inspection" id="stampInspection">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M9 2v8M9 14v.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="9" cy="9" r="7.5" stroke="currentColor" stroke-width="1.5"/></svg>
+          INSPECTION REQUIRED
+        </div>
+      </div>
+
+      <hr class="divider-thin">
+
+      <div style="display: flex; gap: 32px; flex-wrap: wrap; margin-top: 16px;">
+        <div class="meta-item" style="font-family: var(--font-mono); font-size: 11px; color: var(--white-dim);">
+          CERTIFIED BY<span style="color: var(--white); font-size: 13px;">LoadSafe AutoVerify™ v3.2</span>
+        </div>
+        <div class="meta-item" style="font-family: var(--font-mono); font-size: 11px; color: var(--white-dim);">
+          ACCREDITATION<span style="color: var(--white); font-size: 13px;">ISO 17024:2012</span>
+        </div>
+        <div class="meta-item" style="font-family: var(--font-mono); font-size: 11px; color: var(--white-dim);">
+          NEXT REVIEW<span style="color: var(--white); font-size: 13px;">2025-01-19</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Report Footer -->
+    <footer class="report-footer">
+      <div class="footer-col">
+        <strong>LoadSafe</strong>
+        Structural Monitoring Systems<br>
+        Sensor Network v3.2.1<br>
+        © 2024 LoadSafe Inc.
+      </div>
+      <div class="footer-col">
+        <strong>Document Control</strong>
+        Classification: Internal<br>
+        Retention: 7 Years<br>
+        Hash: a4f2...8e1c
+      </div>
+      <div class="footer-col">
+        <strong>Contact</strong>
+        monitoring@loadsafe.io<br>
+        +1 (800) LOAD-SAFE<br>
+        24/7 Emergency Line
+      </div>
+    </footer>
+
+  </div>
+</div>
+
+<script>
+(function() {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── Grid draw-in ──
+  const gridRect = document.getElementById('gridRect');
+  if (!prefersReducedMotion) {
+    setTimeout(() => {
+      gridRect.style.transition = 'opacity 1.5s ease';
+      gridRect.setAttribute('opacity', '1');
+    }, 100);
+  } else {
+    gridRect.setAttribute('opacity', '1');
+  }
+
+  // ── Typed subtitle effect ──
+  const heroSub = document.getElementById('heroSub');
+  const subtitleText = 'Real-time structural integrity monitoring for buildings, bridges, and critical infrastructure.';
+  
+  if (!prefersReducedMotion) {
+    let i = 0;
+    const cursor = document.createElement('span');
+    cursor.className = 'typed-cursor';
+    heroSub.appendChild(cursor);
+    
+    function typeChar() {
+      if (i < subtitleText.length) {
+        heroSub.insertBefore(document.createTextNode(subtitleText[i]), cursor);
+        i++;
+        setTimeout(typeChar, 18 + Math.random() * 25);
+      } else {
+        setTimeout(() => cursor.remove(), 2000);
+      }
+    }
+    setTimeout(typeChar, 600);
+  } else {
+    heroSub.textContent = subtitleText;
+  }
+
+  // ── Last sync timer ──
+  const lastSyncEl = document.getElementById('lastSync');
+  function updateSync() {
+    const now = new Date();
+    lastSyncEl.textContent = now.toTimeString().split(' ')[0];
+  }
+  updateSync();
+  setInterval(updateSync, 1000);
+
+  // ── Intersection Observer for fade-in sections ──
+  const fadeElements = document.querySelectorAll('.fade-in');
+  
+  if (!prefersReducedMotion) {
+    const fadeObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.15 });
+    
+    fadeElements.forEach(el => fadeObserver.observe(el));
+  } else {
+    fadeElements.forEach(el => el.classList.add('visible'));
+  }
+
+  // ── Load bar animation ──
+  const loadBarsSection = document.getElementById('section-2');
+  let barsAnimated = false;
+
+  function animateBars() {
+    if (barsAnimated) return;
+    barsAnimated = true;
+    
+    const fills = loadBarsSection.querySelectorAll('.load-bar-fill');
+    fills.forEach((fill, index) => {
+      const target = parseInt(fill.dataset.target);
+      let colorClass = 'green';
+      if (target >= 85) colorClass = 'red';
+      else if (target >= 70) colorClass = 'yellow';
+      
+      const delay = prefersReducedMotion ? 0 : index * 150;
+      
+      setTimeout(() => {
+        fill.style.width = target + '%';
+        fill.classList.add(colorClass);
+      }, delay);
+    });
+  }
+
+  if (!prefersReducedMotion) {
+    const barObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          animateBars();
+        }
+      });
+    }, { threshold: 0.2 });
+    barObserver.observe(loadBarsSection);
+  } else {
+    animateBars();
+  }
+
+  // ── Stamp animation ──
+  const stampSection = document.getElementById('section-4');
+  const stampApproved = document.getElementById('stampApproved');
+  const stampInspection = document.getElementById('stampInspection');
+  let stampsAnimated = false;
+
+  function animateStamps() {
+    if (stampsAnimated) return;
+    stampsAnimated = true;
+    
+    setTimeout(() => {
+      stampApproved.classList.add('stamped');
+      if (!prefersReducedMotion) {
+        stampSection.classList.add('shake');
+        setTimeout(() => stampSection.classList.remove('shake'), 300);
+      }
+    }, 200);
+    
+    setTimeout(() => {
+      stampInspection.classList.add('stamped');
+      if (!prefersReducedMotion) {
+        stampSection.classList.add('shake');
+        setTimeout(() => stampSection.classList.remove('shake'), 300);
+      }
+    }, 600);
+  }
+
+  if (!prefersReducedMotion) {
+    const stampObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          animateStamps();
+        }
+      });
+    }, { threshold: 0.3 });
+    stampObserver.observe(stampSection);
+  } else {
+    stampApproved.style.opacity = '1';
+    stampInspection.style.opacity = '1';
+  }
+
+  // ── Live stat fluctuation ──
+  if (!prefersReducedMotion) {
+    const statCapacity = document.getElementById('statCapacity');
+    const statDeflection = document.getElementById('statDeflection');
+    const statVibration = document.getElementById('statVibration');
+    const statFatigue = document.getElementById('statFatigue');
+    
+    setInterval(() => {
+      const cap = 840 + Math.floor(Math.random() * 15);
+      statCapacity.textContent = cap;
+      
+      const def = (0.70 + Math.random() * 0.05).toFixed(2);
+      statDeflection.textContent = def;
+      
+      const vib = (2.2 + Math.random() * 0.4).toFixed(1);
+      statVibration.textContent = vib;
+      
+      const fatVal = 1.2 + Math.random() * 0.01;
+      statFatigue.textContent = fatVal.toFixed(1) + 'M';
+    }, 3000);
+  }
+
+})();
+</script>
+</body>
+</html>

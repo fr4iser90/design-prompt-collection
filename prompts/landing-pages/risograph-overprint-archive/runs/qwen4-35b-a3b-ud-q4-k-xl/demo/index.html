@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fluoro Press — Risograph Overprint Archive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Anton&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --paper:#f4f1ea;
+  --pink:#ff48b0;
+  --blue:#0077ff;
+  --yellow:#ffdd00;
+  --ink:#1a1520;
+  --mono:'Space Mono','Courier New',monospace;
+  --display:'Anton','Impact',sans-serif;
+}
+
+html{scroll-behavior:smooth;background:var(--paper)}
+
+body{
+  font-family:var(--mono);
+  background:var(--paper);
+  color:var(--ink);
+  overflow-x:hidden;
+  position:relative;
+  line-height:1.6;
+}
+
+/* ── Paper texture via SVG filter ── */
+.paper-texture{
+  position:fixed;inset:0;z-index:9999;pointer-events:none;
+  opacity:.06;
+  mix-blend-mode:multiply;
+}
+
+/* ── Halftone pattern definitions ── */
+.svg-defs{position:absolute;width:0;height:0;overflow:hidden}
+
+/* ── Utility ── */
+.mono{font-family:var(--mono)}
+.display{font-family:var(--display);text-transform:uppercase;letter-spacing:-.02em;line-height:.9}
+
+/* ── Registration marks ── */
+.reg-mark{
+  position:absolute;width:20px;height:20px;pointer-events:none;z-index:5;
+}
+.reg-mark::before,.reg-mark::after{
+  content:'';position:absolute;background:var(--ink);opacity:.35;
+}
+.reg-mark::before{width:1px;height:100%;left:50%;top:0}
+.reg-mark::after{height:1px;width:100%;top:50%;left:0}
+
+.reg-cross{
+  position:absolute;width:14px;height:14px;pointer-events:none;z-index:5;
+}
+.reg-cross svg{width:100%;height:100%}
+
+/* ── HERO ── */
+.hero{
+  min-height:100vh;min-height:100dvh;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding:clamp(2rem,5vw,4rem);
+  position:relative;overflow:hidden;
+}
+
+.hero-title{
+  font-family:var(--display);
+  font-size:clamp(4rem,14vw,12rem);
+  text-transform:uppercase;
+  line-height:.85;
+  letter-spacing:-.03em;
+  position:relative;
+  z-index:2;
+  transform:translateY(60px);
+  opacity:0;
+  animation:heroReveal .8s ease-out .2s forwards;
+}
+
+.hero-title .word-fluoro{
+  display:block;
+  color:var(--pink);
+  mix-blend-mode:multiply;
+  position:relative;
+  transform:translate(-1px,-1px);
+}
+.hero-title .word-press{
+  display:block;
+  color:var(--blue);
+  mix-blend-mode:multiply;
+  margin-left:clamp(.5rem,3vw,3rem);
+  transform:translate(2px,1px);
+}
+.hero-title .overlap-shadow{
+  position:absolute;
+  color:rgba(26,21,32,.85);
+  mix-blend-mode:multiply;
+  pointer-events:none;
+}
+
+.hero-sub{
+  font-family:var(--mono);
+  font-size:clamp(.7rem,1.2vw,.95rem);
+  margin-top:1.5rem;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  opacity:0;
+  animation:fadeUp .6s ease-out .7s forwards;
+  position:relative;z-index:2;
+}
+
+.hero-sheet{
+  position:absolute;
+  right:clamp(-2rem,5vw,8rem);
+  top:50%;transform:translateY(-50%) rotate(2.5deg);
+  width:clamp(250px,35vw,480px);
+  height:clamp(320px,45vw,600px);
+  z-index:1;
+  opacity:0;
+  animation:sheetIn .9s ease-out .4s forwards;
+}
+
+.hero-sheet-inner{
+  width:100%;height:100%;
+  position:relative;
+  box-shadow:4px 6px 20px rgba(0,0,0,.08);
+}
+
+.sheet-paper{
+  position:absolute;inset:0;
+  background:var(--paper);
+  border:1px solid rgba(0,0,0,.06);
+}
+
+.sheet-halftone{
+  position:absolute;inset:12px;
+  overflow:hidden;
+}
+
+.halftone-circle{
+  width:100%;height:100%;
+  position:relative;
+}
+
+/* halftone dot grid for hero image simulation */
+.ht-grid{
+  display:grid;
+  grid-template-columns:repeat(12,1fr);
+  grid-template-rows:repeat(16,1fr);
+  width:100%;height:100%;
+  gap:1px;
+}
+.ht-cell{
+  border-radius:50%;
+  transition:transform .3s;
+}
+
+.hero-sheet .sheet-label{
+  position:absolute;bottom:8px;left:12px;
+  font-family:var(--mono);
+  font-size:.6rem;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  opacity:.5;
+}
+
+/* ── Scroll-triggered paper shuffle ── */
+.reveal-section{
+  opacity:0;
+  transform:translateY(80px) rotate(-.5deg);
+  transition:opacity .7s ease-out, transform .7s ease-out;
+}
+.reveal-section.in-view{
+  opacity:1;
+  transform:translateY(0) rotate(0deg);
+}
+.reveal-section:nth-child(even){
+  transform:translateY(80px) rotate(.5deg);
+}
+.reveal-section:nth-child(even).in-view{
+  transform:translateY(0) rotate(0deg);
+}
+
+/* ── SECTION HEADERS ── */
+.section-header{
+  font-family:var(--display);
+  font-size:clamp(2rem,6vw,5rem);
+  text-transform:uppercase;
+  line-height:.9;
+  margin-bottom:2rem;
+  position:relative;
+  display:inline-block;
+}
+.section-header::after{
+  content:'';
+  position:absolute;
+  bottom:-4px;left:2px;right:-2px;
+  height:3px;
+  background:var(--pink);
+  mix-blend-mode:multiply;
+  transform:rotate(-.3deg);
+}
+
+/* ── ARCHIVE GRID (Zine Collage) ── */
+.archive{
+  padding:clamp(3rem,8vw,6rem) clamp(1rem,5vw,4rem);
+  position:relative;
+}
+
+.archive-grid{
+  display:grid;
+  grid-template-columns:repeat(12,1fr);
+  gap:clamp(.5rem,1.5vw,1.5rem);
+  position:relative;
+  max-width:1200px;
+  margin:0 auto;
+}
+
+.archive-item{
+  position:relative;
+  cursor:pointer;
+  transition:transform .15s;
+}
+.archive-item:hover{z-index:10}
+
+.archive-item:nth-child(1){grid-column:1/6;grid-row:1/3;margin-top:0}
+.archive-item:nth-child(2){grid-column:6/10;grid-row:1/2;margin-top:2rem}
+.archive-item:nth-child(3){grid-column:9/13;grid-row:1/3;margin-top:4rem}
+.archive-item:nth-child(4){grid-column:2/5;grid-row:3/5;margin-top:-1rem}
+.archive-item:nth-child(5){grid-column:5/9;grid-row:3/4;margin-top:1rem}
+.archive-item:nth-child(6){grid-column:9/13;grid-row:3/5;margin-top:-2rem}
+
+.item-frame{
+  position:relative;
+  aspect-ratio:3/4;
+  overflow:hidden;
+  background:var(--paper);
+  border:1px solid rgba(0,0,0,.04);
+}
+
+.item-layer{
+  position:absolute;inset:0;
+  transition:transform .2s ease-out;
+}
+
+.item-pink{
+  background:var(--pink);
+  mix-blend-mode:multiply;
+  z-index:2;
+}
+.item-blue{
+  background:var(--blue);
+  mix-blend-mode:multiply;
+  z-index:3;
+}
+
+/* halftone patterns inside items */
+.item-pattern{
+  position:absolute;inset:0;
+  z-index:1;
+}
+
+.item-caption{
+  font-family:var(--mono);
+  font-size:clamp(.55rem,.8vw,.75rem);
+  margin-top:.5rem;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  opacity:.6;
+  line-height:1.4;
+}
+.item-caption span{
+  display:block;
+  opacity:.45;
+}
+
+/* misregistration hover */
+.archive-item:hover .item-pink{
+  transform:translate(-3px,-2px);
+  animation:jitterPink .15s linear infinite alternate;
+}
+.archive-item:hover .item-blue{
+  transform:translate(3px,2px);
+  animation:jitterBlue .15s linear infinite alternate;
+}
+
+@keyframes jitterPink{
+  0%{transform:translate(-3px,-2px)}
+  25%{transform:translate(-2px,-3px)}
+  50%{transform:translate(-4px,-2px)}
+  75%{transform:translate(-2px,-1px)}
+  100%{transform:translate(-3px,-2px)}
+}
+@keyframes jitterBlue{
+  0%{transform:translate(3px,2px)}
+  25%{transform:translate(4px,3px)}
+  50%{transform:translate(2px,2px)}
+  75%{transform:translate(3px,4px)}
+  100%{transform:translate(3px,2px)}
+}
+
+/* ── ABOUT / MANIFESTO ── */
+.manifesto{
+  padding:clamp(4rem,10vw,8rem) clamp(1.5rem,8vw,8rem);
+  max-width:900px;
+  position:relative;
+}
+
+.manifesto p{
+  font-family:var(--mono);
+  font-size:clamp(.8rem,1.1vw,1rem);
+  line-height:1.8;
+  margin-bottom:1.5rem;
+  max-width:60ch;
+}
+
+.manifesto .highlight{
+  background:var(--yellow);
+  mix-blend-mode:multiply;
+  padding:0 .2em;
+}
+
+.manifesto .pull-quote{
+  font-family:var(--display);
+  font-size:clamp(1.5rem,3.5vw,3rem);
+  line-height:1;
+  text-transform:uppercase;
+  margin:3rem 0;
+  padding-left:1.5rem;
+  border-left:4px solid var(--pink);
+  position:relative;
+  transform:rotate(-.5deg);
+}
+
+/* ── PROCESS STRIP ── */
+.process{
+  padding:clamp(3rem,6vw,5rem) clamp(1rem,5vw,4rem);
+  overflow:hidden;
+}
+
+.process-strip{
+  display:flex;
+  gap:clamp(1rem,3vw,2rem);
+  max-width:1200px;
+  margin:2rem auto 0;
+  overflow-x:auto;
+  padding-bottom:1rem;
+  scrollbar-width:thin;
+  scrollbar-color:var(--pink) transparent;
+}
+
+.process-card{
+  flex:0 0 clamp(200px,22vw,280px);
+  position:relative;
+}
+
+.process-card-inner{
+  background:var(--paper);
+  border:1px solid rgba(0,0,0,.08);
+  padding:1.5rem;
+  position:relative;
+  transform:rotate(var(--rot,0deg));
+  box-shadow:2px 3px 12px rgba(0,0,0,.05);
+}
+
+.process-num{
+  font-family:var(--display);
+  font-size:clamp(2.5rem,5vw,4rem);
+  line-height:1;
+  mix-blend-mode:multiply;
+}
+.process-num.pink{color:var(--pink)}
+.process-num.blue{color:var(--blue)}
+.process-num.yellow{color:var(--yellow)}
+
+.process-card h3{
+  font-family:var(--mono);
+  font-size:.75rem;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  margin:.75rem 0 .5rem;
+  font-weight:700;
+}
+
+.process-card p{
+  font-family:var(--mono);
+  font-size:.65rem;
+  line-height:1.6;
+  opacity:.7;
+}
+
+/* ── EDITIONS TABLE ── */
+.editions{
+  padding:clamp(3rem,6vw,5rem) clamp(1rem,5vw,4rem);
+  max-width:1000px;
+  margin:0 auto;
+}
+
+.edition-row{
+  display:grid;
+  grid-template-columns:auto 1fr auto auto;
+  gap:1rem;
+  align-items:baseline;
+  padding:.8rem 0;
+  border-bottom:1px solid rgba(0,0,0,.08);
+  font-family:var(--mono);
+  font-size:clamp(.65rem,.9vw,.8rem);
+  position:relative;
+}
+
+.edition-row::before{
+  content:'';
+  position:absolute;
+  left:0;bottom:-1px;
+  height:1px;
+  background:var(--pink);
+  mix-blend-mode:multiply;
+  width:0;
+  transition:width .4s ease-out;
+}
+.edition-row:hover::before{width:100%}
+
+.ed-num{
+  font-weight:700;
+  opacity:.4;
+  min-width:3ch;
+}
+.ed-title{
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+}
+.ed-colors{
+  display:flex;gap:4px;align-items:center;
+}
+.ed-dot{
+  width:8px;height:8px;border-radius:50%;
+  mix-blend-mode:multiply;
+}
+.ed-status{
+  font-size:.6rem;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  opacity:.5;
+}
+.ed-status.sold{opacity:.3;text-decoration:line-through}
+.ed-status.available{color:var(--pink);opacity:1;font-weight:700}
+
+/* ── FOOTER ── */
+.site-footer{
+  padding:clamp(2rem,4vw,3rem) clamp(1rem,5vw,4rem);
+  border-top:2px solid var(--ink);
+  position:relative;
+  margin-top:clamp(3rem,6vw,5rem);
+}
+
+.footer-inner{
+  max-width:1200px;
+  margin:0 auto;
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-end;
+  flex-wrap:wrap;
+  gap:1rem;
+}
+
+.footer-brand{
+  font-family:var(--display);
+  font-size:clamp(1.5rem,3vw,2.5rem);
+  text-transform:uppercase;
+  line-height:1;
+}
+.footer-brand .fb-pink{color:var(--pink);mix-blend-mode:multiply}
+.footer-brand .fb-blue{color:var(--blue);mix-blend-mode:multiply}
+
+.footer-meta{
+  font-family:var(--mono);
+  font-size:.6rem;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  opacity:.5;
+  text-align:right;
+  line-height:1.8;
+}
+
+.footer-crop{
+  position:absolute;
+  width:16px;height:16px;
+  opacity:.25;
+}
+.footer-crop.tl{top:8px;left:8px;border-top:1px solid var(--ink);border-left:1px solid var(--ink)}
+.footer-crop.tr{top:8px;right:8px;border-top:1px solid var(--ink);border-right:1px solid var(--ink)}
+.footer-crop.bl{bottom:8px;left:8px;border-bottom:1px solid var(--ink);border-left:1px solid var(--ink)}
+.footer-crop.br{bottom:8px;right:8px;border-bottom:1px solid var(--ink);border-right:1px solid var(--ink)}
+
+/* ── ANIMATIONS ── */
+@keyframes heroReveal{
+  to{transform:translateY(0);opacity:1}
+}
+@keyframes fadeUp{
+  to{opacity:.7}
+}
+@keyframes sheetIn{
+  to{opacity:1;transform:translateY(-50%) rotate(2.5deg)}
+}
+
+/* Ambient grain shift */
+@keyframes grainShift{
+  0%{transform:translate(0,0)}
+  10%{transform:translate(-1%,-1%)}
+  20%{transform:translate(1%,0%)}
+  30%{transform:translate(0%,1%)}
+  40%{transform:translate(-1%,1%)}
+  50%{transform:translate(1%,-1%)}
+  60%{transform:translate(-1%,0%)}
+  70%{transform:translate(0%,-1%)}
+  80%{transform:translate(1%,1%)}
+  90%{transform:translate(-1%,-1%)}
+  100%{transform:translate(0,0)}
+}
+
+.grain-overlay{
+  position:fixed;inset:-10%;
+  z-index:9998;
+  pointer-events:none;
+  opacity:.035;
+  mix-blend-mode:multiply;
+  animation:grainShift 0.8s steps(1) infinite;
+}
+
+/* ── Reduced motion ── */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:0.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:0.01ms !important;
+  }
+  .hero-title{transform:none;opacity:1}
+  .hero-sub{opacity:.7}
+  .hero-sheet{opacity:1;transform:translateY(-50%) rotate(2.5deg)}
+  .reveal-section{opacity:1;transform:none}
+  .grain-overlay{animation:none}
+  .archive-item:hover .item-pink,
+  .archive-item:hover .item-blue{
+    animation:none;
+    transform:none;
+  }
+}
+
+/* ── Mobile ── */
+@media(max-width:768px){
+  .hero{min-height:90vh;justify-content:flex-end;padding-bottom:3rem}
+  .hero-sheet{
+    position:relative;
+    right:auto;top:auto;
+    transform:none;
+    width:80%;max-width:300px;
+    height:auto;aspect-ratio:3/4;
+    margin-top:2rem;
+    align-self:center;
+  }
+  .hero-sheet{animation:sheetInMobile .9s ease-out .4s forwards}
+  @keyframes sheetInMobile{
+    from{opacity:0;transform:rotate(1deg)}
+    to{opacity:1;transform:rotate(1deg)}
+  }
+  
+  .archive-grid{
+    grid-template-columns:1fr 1fr;
+    gap:1rem;
+  }
+  .archive-item:nth-child(1){grid-column:1/2;grid-row:auto;margin-top:0}
+  .archive-item:nth-child(2){grid-column:2/3;grid-row:auto;margin-top:1.5rem}
+  .archive-item:nth-child(3){grid-column:1/2;grid-row:auto;margin-top:0}
+  .archive-item:nth-child(4){grid-column:2/3;grid-row:auto;margin-top:1.5rem}
+  .archive-item:nth-child(5){grid-column:1/2;grid-row:auto;margin-top:0}
+  .archive-item:nth-child(6){grid-column:2/3;grid-row:auto;margin-top:1.5rem}
+
+  .edition-row{
+    grid-template-columns:auto 1fr auto;
+    font-size:.65rem;
+  }
+  .ed-status{display:none}
+
+  .footer-inner{flex-direction:column;align-items:flex-start}
+  .footer-meta{text-align:left}
+}
+
+@media(max-width:480px){
+  .archive-grid{grid-template-columns:1fr}
+  .archive-item:nth-child(n){grid-column:1/-1;margin-top:0}
+  .process-strip{gap:1rem}
+}
+</style>
+</head>
+<body>
+
+<!-- SVG Definitions -->
+<svg class="svg-defs" aria-hidden="true">
+  <defs>
+    <!-- Paper grain noise -->
+    <filter id="paperGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="4" stitchTiles="stitch" result="noise"/>
+      <feColorMatrix type="saturate" values="0" in="noise"/>
+    </filter>
+    
+    <!-- Halftone dot pattern - pink -->
+    <pattern id="halftone-pink" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="transparent"/>
+      <circle cx="3" cy="3" r="2" fill="#ff48b0"/>
+    </pattern>
+    
+    <!-- Halftone dot pattern - blue -->
+    <pattern id="halftone-blue" x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="transparent"/>
+      <circle cx="3" cy="3" r="2" fill="#0077ff"/>
+    </pattern>
+    
+    <!-- Halftone dot pattern - dense -->
+    <pattern id="halftone-dense" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="4" fill="transparent"/>
+      <circle cx="2" cy="2" r="1.6" fill="#ff48b0"/>
+    </pattern>
+    
+    <!-- Halftone crosshatch -->
+    <pattern id="halftone-cross" x="0" y="0" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="transparent"/>
+      <circle cx="2" cy="2" r="1.2" fill="#ff48b0"/>
+      <circle cx="6" cy="6" r="1.2" fill="#0077ff"/>
+    </pattern>
+
+    <!-- Fine halftone -->
+    <pattern id="halftone-fine" x="0" y="0" width="3" height="3" patternUnits="userSpaceOnUse">
+      <rect width="3" height="3" fill="transparent"/>
+      <circle cx="1.5" cy="1.5" r="1.1" fill="#0077ff"/>
+    </pattern>
+
+    <!-- Stipple pattern -->
+    <pattern id="stipple" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="transparent"/>
+      <circle cx="1" cy="1" r=".7" fill="#ff48b0"/>
+      <circle cx="7" cy="3" r=".5" fill="#ff48b0"/>
+      <circle cx="4" cy="7" r=".6" fill="#0077ff"/>
+      <circle cx="9" cy="8" r=".8" fill="#0077ff"/>
+      <circle cx="2" cy="5" r=".4" fill="#ff48b0"/>
+      <circle cx="8" cy="1" r=".5" fill="#0077ff"/>
+    </pattern>
+  </defs>
+</svg>
+
+<!-- Ambient grain overlay -->
+<div class="grain-overlay" aria-hidden="true">
+  <svg width="100%" height="100%"><rect width="100%" height="100%" filter="url(#paperGrain)"/></svg>
+</div>
+
+<!-- ════════════ HERO ════════════ -->
+<section class="hero" role="banner">
+  <!-- Registration marks -->
+  <div class="reg-cross" style="top:20px;left:20px" aria-hidden="true">
+    <svg viewBox="0 0 14 14"><line x1="7" y1="0" x2="7" y2="14" stroke="#1a1520" stroke-width=".5"/><line x1="0" y1="7" x2="14" y2="7" stroke="#1a1520" stroke-width=".5"/><circle cx="7" cy="7" r="4" fill="none" stroke="#1a1520" stroke-width=".5"/></svg>
+  </div>
+  <div class="reg-cross" style="top:20px;right:20px" aria-hidden="true">
+    <svg viewBox="0 0 14 14"><line x1="7" y1="0" x2="7" y2="14" stroke="#1a1520" stroke-width=".5"/><line x1="0" y1="7" x2="14" y2="7" stroke="#1a1520" stroke-width=".5"/><circle cx="7" cy="7" r="4" fill="none" stroke="#1a1520" stroke-width=".5"/></svg>
+  </div>
+
+  <h1 class="hero-title display">
+    <span class="word-fluoro">Fluoro</span>
+    <span class="word-press">Press</span>
+  </h1>
+  <p class="hero-sub mono">Independent Risograph Print Archive · Est. 2019</p>
+
+  <!-- Floating paper sheet with halftone art -->
+  <div class="hero-sheet" aria-hidden="true">
+    <div class="hero-sheet-inner">
+      <div class="sheet-paper"></div>
+      <div class="sheet-halftone">
+        <svg width="100%" height="100%" viewBox="0 0 200 260" preserveAspectRatio="xMidYMid slice">
+          <!-- Abstract riso composition -->
+          <rect width="200" height="260" fill="#f4f1ea"/>
+          
+          <!-- Large circle shapes with halftone -->
+          <circle cx="80" cy="90" r="60" fill="url(#halftone-pink)" opacity=".9"/>
+          <circle cx="130" cy="140" r="55" fill="url(#halftone-blue)" opacity=".85"/>
+          <circle cx="100" cy="110" r="30" fill="url(#halftone-cross)" opacity=".7"/>
+          
+          <!-- Geometric elements -->
+          <rect x="20" y="180" width="70" height="60" fill="url(#halftone-dense)" opacity=".6" transform="rotate(-3 55 210)"/>
+          <rect x="110" y="195" width="65" height="45" fill="url(#halftone-fine)" opacity=".5" transform="rotate(2 142 217)"/>
+          
+          <!-- Line work -->
+          <line x1="10" y1="170" x2="190" y2="175" stroke="#ff48b0" stroke-width="1.5" opacity=".4"/>
+          <line x1="15" y1="173" x2="185" y2="168" stroke="#0077ff" stroke-width="1" opacity=".3"/>
+          
+          <!-- Scattered dots -->
+          <circle cx="30" cy="30" r="3" fill="#ffdd00" opacity=".6"/>
+          <circle cx="170" cy="50" r="4" fill="#ff48b0" opacity=".5"/>
+          <circle cx="45" cy="240" r="5" fill="#0077ff" opacity=".4"/>
+        </svg>
+      </div>
+      <span class="sheet-label mono">FP—001 / Riso on Munken</span>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════ ARCHIVE ════════════ -->
+<section class="archive reveal-section" aria-labelledby="archive-heading">
+  <div style="max-width:1200px;margin:0 auto;position:relative">
+    <div class="reg-cross" style="top:-10px;right:0" aria-hidden="true">
+      <svg viewBox="0 0 14 14"><line x1="7" y1="0" x2="7" y2="14" stroke="#1a1520" stroke-width=".5"/><line x1="0" y1="7" x2="14" y2="7" stroke="#1a1520" stroke-width=".5"/><circle cx="7" cy="7" r="4" fill="none" stroke="#1a1520" stroke-width=".5"/></svg>
+    </div>
+    <h2 class="section-header display" id="archive-heading">The Archive</h2>
+  </div>
+
+  <div class="archive-grid">
+    <!-- Item 1 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <rect x="10" y="20" width="130" height="80" rx="0" fill="url(#halftone-cross)" opacity=".5"/>
+            <polygon points="75,30 130,90 20,90" fill="url(#halftone-pink)" opacity=".7"/>
+            <rect x="30" y="110" width="90" height="70" fill="url(#halftone-fine)" opacity=".6"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:polygon(10% 15%,85% 10%,90% 85%,15% 90%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <circle cx="75" cy="80" r="50" fill="#ff48b0" opacity=".35"/>
+            <rect x="20" y="130" width="110" height="50" fill="#ff48b0" opacity=".2"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:polygon(12% 12%,88% 8%,92% 88%,8% 92%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <rect x="30" y="40" width="90" height="60" fill="#0077ff" opacity=".3"/>
+            <circle cx="100" cy="150" r="35" fill="#0077ff" opacity=".25"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 017 — "Substrate"<span>Pink / Blue · 80gsm Munken Pure</span></p>
+    </article>
+
+    <!-- Item 2 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <circle cx="75" cy="100" r="70" fill="url(#halftone-dense)" opacity=".4"/>
+            <line x1="0" y1="60" x2="150" y2="65" stroke="#0077ff" stroke-width="2" opacity=".3"/>
+            <line x1="0" y1="140" x2="150" y2="135" stroke="#ff48b0" stroke-width="2" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:ellipse(45% 50% at 50% 50%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <ellipse cx="75" cy="90" rx="55" ry="65" fill="#ff48b0" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:ellipse(43% 48% at 52% 52%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <ellipse cx="78" cy="105" rx="50" ry="60" fill="#0077ff" opacity=".28"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 023 — "Eclipse"<span>Pink / Blue / Yellow · Edition of 50</span></p>
+    </article>
+
+    <!-- Item 3 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <rect x="15" y="15" width="55" height="75" fill="url(#halftone-pink)" opacity=".5"/>
+            <rect x="80" y="50" width="55" height="75" fill="url(#halftone-blue)" opacity=".5"/>
+            <rect x="40" y="110" width="70" height="70" fill="url(#halftone-cross)" opacity=".4"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:polygon(0 0,100% 5%,95% 100%,5% 95%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <rect x="20" y="30" width="60" height="80" fill="#ff48b0" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:polygon(5% 3%,97% 0%,100% 97%,3% 100%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <rect x="70" y="80" width="60" height="90" fill="#0077ff" opacity=".28"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 031 — "Grid Theory"<span>Pink / Blue · A2 Poster</span></p>
+    </article>
+
+    <!-- Item 4 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <path d="M20,180 Q75,20 130,180" fill="url(#halftone-pink)" opacity=".5"/>
+            <path d="M40,180 Q75,60 110,180" fill="url(#halftone-blue)" opacity=".4"/>
+            <circle cx="75" cy="50" r="20" fill="url(#halftone-dense)" opacity=".6"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:polygon(50% 5%,95% 95%,5% 95%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <polygon points="75,20 130,170 20,170" fill="#ff48b0" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:polygon(48% 8%,97% 92%,3% 92%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <circle cx="75" cy="120" r="45" fill="#0077ff" opacity=".25"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 008 — "Signal"<span>Pink / Blue · Zine, 16pp</span></p>
+    </article>
+
+    <!-- Item 5 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <rect x="0" y="0" width="150" height="100" fill="url(#halftone-fine)" opacity=".3"/>
+            <rect x="0" y="100" width="150" height="100" fill="url(#halftone-pink)" opacity=".3"/>
+            <line x1="75" y1="0" x2="75" y2="200" stroke="#1a1520" stroke-width=".5" opacity=".2"/>
+            <line x1="0" y1="100" x2="150" y2="100" stroke="#1a1520" stroke-width=".5" opacity=".2"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <rect x="15" y="15" width="120" height="170" fill="#ff48b0" opacity=".2"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:polygon(3% 53%,53% 3%,103% 53%,53% 103%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <rect x="25" y="50" width="100" height="100" fill="#0077ff" opacity=".22"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 042 — "Quadrant"<span>Pink / Blue · Letterpress hybrid</span></p>
+    </article>
+
+    <!-- Item 6 -->
+    <article class="archive-item" data-channel-shift>
+      <div class="item-frame">
+        <div class="item-pattern">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="#f4f1ea"/>
+            <circle cx="50" cy="60" r="40" fill="url(#halftone-blue)" opacity=".4"/>
+            <circle cx="100" cy="140" r="45" fill="url(#halftone-pink)" opacity=".4"/>
+            <rect x="40" y="80" width="70" height="40" fill="url(#halftone-cross)" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-pink" style="clip-path:circle(40% at 60% 60%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <circle cx="65" cy="110" r="50" fill="#ff48b0" opacity=".3"/>
+          </svg>
+        </div>
+        <div class="item-layer item-blue" style="clip-path:circle(38% at 55% 55%)">
+          <svg width="100%" height="100%" viewBox="0 0 150 200">
+            <rect width="150" height="200" fill="transparent"/>
+            <circle cx="50" cy="80" r="48" fill="#0077ff" opacity=".28"/>
+          </svg>
+        </div>
+      </div>
+      <p class="item-caption mono">No. 055 — "Overlap"<span>Pink / Blue · 2-colour riso</span></p>
+    </article>
+  </div>
+</section>
+
+<!-- ════════════ MANIFESTO ════════════ -->
+<section class="manifesto reveal-section" aria-labelledby="manifesto-heading">
+  <div class="reg-cross" style="top:0;right:0" aria-hidden="true">
+    <svg viewBox="0 0 14 14"><line x1="7" y1="0" x2="7" y2="14" stroke="#1a1520" stroke-width=".5"/><line x1="0" y1="7" x2="14" y2="7" stroke="#1a1520" stroke-width=".5"/><circle cx="7" cy="7" r="4" fill="none" stroke="#1a1520" stroke-width=".5"/></svg>
+  </div>
+  <h2 class="section-header display" id="manifesto-heading">Statement</h2>
+  <p>
+    Fluoro Press exists at the intersection of <span class="highlight">analog process</span> and digital distribution. We believe that the imperfections of risograph printing — the misregistration, the ink density variation, the way fluorescent pink bleeds into uncoated stock — carry an honesty that offset lithography lost decades ago.
+  </p>
+  <div class="pull-quote">
+    "Every print is a collaboration between artist, machine, and gravity."
+  </div>
+  <p>
+    Our archive documents over 200 editions produced since 2019, each one pulled through our Riso SZ-810 in our converted South London print space. We use only <span class="highlight">fluorescent and metallic inks</span>, experimenting with overprint combinations that create colours impossible to achieve with standard CMYK.
+  </p>
+  <p>
+    This isn't nostalgia. It's a practice. The drum turns, the ink rolls, and the paper drinks it in. What emerges is irreducible to pixels.
+  </p>
+</section>
+
+<!-- ════════════ PROCESS ════════════ -->
+<section class="process reveal-section" aria-labelledby="process-heading">
+  <div style="max-width:1200px;margin:0 auto">
+    <h2 class="section-header display" id="process-heading">Process</h2>
+    <div class="process-strip">
+      <div class="process-card">
+        <div class="process-card-inner" style="--rot:-1.2deg">
+          <div class="process-num pink display">01</div>
+          <h3>Separation</h3>
+          <p>Artwork is split into individual colour channels. Each channel becomes a master stencil burned onto a soy-based ink roller.</p>
+        </div>
+      </div>
+      <div class="process-card">
+        <div class="process-card-inner" style="--rot:.8deg">
+          <div class="process-num blue display">02</div>
+          <h3>Loading</h3>
+          <p>Rollers are fitted to the duplicator drum. Fluorescent ink is hand-mixed to match our house palette — never off-the-shelf Pantone.</p>
+        </div>
+      </div>
+      <div class="process-card">
+        <div class="process-card-inner" style="--rot:-.5deg">
+          <div class="process-num yellow display">03</div>
+          <h3>Pulling</h3>
+          <p>Sheets are fed one colour at a time. Registration is set by eye. Slight drift is expected — and celebrated.</p>
+        </div>
+      </div>
+      <div class="process-card">
+        <div class="process-card-inner" style="--rot:1.5deg">
+          <div class="process-num pink display">04</div>
+          <h3>Drying</h3>
+          <p>Prints cure on racks for 24 hours. The fluorescent pigments need time to bond with uncoated fibre before evaluation.</p>
+        </div>
+      </div>
+      <div class="process-card">
+        <div class="process-card-inner" style="--rot:-.7deg">
+          <div class="process-num blue display">05</div>
+          <h3>Edition</h3>
+          <p>Each pull is numbered, stamped, and logged. Seconds are marked but never destroyed — they become test proofs for the archive.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════ EDITIONS ════════════ -->
+<section class="editions reveal-section" aria-labelledby="editions-heading">
+  <h2 class="section-header display" id="editions-heading">Recent Editions</h2>
+  
+  <div class="edition-row">
+    <span class="ed-num">058</span>
+    <span class="ed-title">Chromatic Drift II</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--pink)"></span><span class="ed-dot" style="background:var(--blue)"></span></span>
+    <span class="ed-status available">Available</span>
+  </div>
+  <div class="edition-row">
+    <span class="ed-num">057</span>
+    <span class="ed-title">Paper Memory</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--pink)"></span><span class="ed-dot" style="background:var(--blue)"></span><span class="ed-dot" style="background:var(--yellow)"></span></span>
+    <span class="ed-status sold">Sold Out</span>
+  </div>
+  <div class="edition-row">
+    <span class="ed-num">056</span>
+    <span class="ed-title">Field Notes #7</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--blue)"></span><span class="ed-dot" style="background:var(--yellow)"></span></span>
+    <span class="ed-status sold">Sold Out</span>
+  </div>
+  <div class="edition-row">
+    <span class="ed-num">055</span>
+    <span class="ed-title">Overlap</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--pink)"></span><span class="ed-dot" style="background:var(--blue)"></span></span>
+    <span class="ed-status available">Available</span>
+  </div>
+  <div class="edition-row">
+    <span class="ed-num">054</span>
+    <span class="ed-title">Negative Space Study</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--pink)"></span><span class="ed-dot" style="background:var(--yellow)"></span></span>
+    <span class="ed-status sold">Sold Out</span>
+  </div>
+  <div class="edition-row">
+    <span class="ed-num">053</span>
+    <span class="ed-title">Halftone Hymns</span>
+    <span class="ed-colors"><span class="ed-dot" style="background:var(--pink)"></span><span class="ed-dot" style="background:var(--blue)"></span><span class="ed-dot" style="background:var(--yellow)"></span></span>
+    <span class="ed-status available">Available</span>
+  </div>
+</section>
+
+<!-- ════════════ FOOTER ════════════ -->
+<footer class="site-footer reveal-section">
+  <div class="footer-crop tl" aria-hidden="true"></div>
+  <div class="footer-crop tr" aria-hidden="true"></div>
+  <div class="footer-crop bl" aria-hidden="true"></div>
+  <div class="footer-crop br" aria-hidden="true"></div>
+  
+  <div class="footer-inner">
+    <div>
+      <div class="footer-brand display">
+        <span class="fb-pink">Fluoro</span> <span class="fb-blue">Press</span>
+      </div>
+      <p class="mono" style="font-size:.65rem;margin-top:.5rem;opacity:.5;letter-spacing:.06em">
+        Unit 7, Block Print Works<br>Bermondsey, London SE1
+      </p>
+    </div>
+    <div class="footer-meta mono">
+      Issue No. 58 — MMXXV<br>
+      Printed on Munken Pure 120gsm<br>
+      Riso SZ-810 · Fluoro Pink &amp; Blue<br>
+      <span style="opacity:.6">© Fluoro Press 2019–2025</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  // ── Scroll-triggered reveal (paper shuffle) ──
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (!prefersReduced) {
+    const reveals = document.querySelectorAll('.reveal-section');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in-view');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+
+    reveals.forEach(el => observer.observe(el));
+  } else {
+    document.querySelectorAll('.reveal-section').forEach(el => el.classList.add('in-view'));
+  }
+
+  // ── Click to snap back registration ──
+  document.querySelectorAll('[data-channel-shift]').forEach(item => {
+    item.addEventListener('click', function() {
+      const pink = this.querySelector('.item-pink');
+      const blue = this.querySelector('.item-blue');
+      if (pink) { pink.style.transform = 'translate(0,0)'; pink.style.animation = 'none'; }
+      if (blue) { blue.style.transform = 'translate(0,0)'; blue.style.animation = 'none'; }
+      
+      setTimeout(() => {
+        if (pink) { pink.style.transform = ''; pink.style.animation = ''; }
+        if (blue) { blue.style.transform = ''; blue.style.animation = ''; }
+      }, 300);
+    });
+  });
+
+  // ── Generate halftone cells for hero sheet dynamically ──
+  // (Already handled via SVG in HTML, but we add subtle ambient movement)
+  
+  if (!prefersReduced) {
+    // Subtle parallax on hero sheet
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          const scrollY = window.scrollY;
+          const sheet = document.querySelector('.hero-sheet');
+          if (sheet && scrollY < window.innerHeight) {
+            const progress = scrollY / window.innerHeight;
+            sheet.style.transform = `translateY(calc(-50% + ${progress * 40}px)) rotate(${2.5 + progress * 2}deg)`;
+          }
+          ticking = false;
+        });
+        ticking = true;
+      }
+    }, { passive: true });
+  }
+
+})();
+</script>
+</body>
+</html>

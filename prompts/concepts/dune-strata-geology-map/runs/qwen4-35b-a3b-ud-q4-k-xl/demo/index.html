@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dune Strata Geology Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bone: #F5F2EA;
+    --clay: #D4C5B0;
+    --iron: #8C7A6B;
+    --shadow-base: rgba(0,0,0,0.1);
+    --shadow-deep: rgba(0,0,0,0.22);
+  }
+
+  html { font-size: 16px; }
+
+  body {
+    background: var(--bone);
+    color: var(--iron);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Heat haze ambient overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(212,197,176,0.02) 25%,
+      transparent 50%,
+      rgba(212,197,176,0.03) 75%,
+      transparent 100%
+    );
+    animation: heatDrift 12s ease-in-out infinite alternate;
+  }
+
+  @keyframes heatDrift {
+    0% { transform: translateY(-10px) scaleY(1); }
+    100% { transform: translateY(10px) scaleY(1.01); }
+  }
+
+  /* SVG filter for heat shimmer */
+  .svg-filters {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  /* Hero title */
+  .hero-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(1.8rem, 4vw, 3.2rem);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--iron);
+    padding: 3rem 0 1rem 3rem;
+    position: relative;
+    user-select: none;
+  }
+
+  .hero-title::after {
+    content: '';
+    display: block;
+    width: 60%;
+    max-width: 420px;
+    height: 1px;
+    background: var(--clay);
+    margin-top: 0.8rem;
+  }
+
+  .subtitle {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--clay);
+    padding: 0 0 2rem 3.2rem;
+    text-transform: uppercase;
+  }
+
+  /* Main layout */
+  .strata-container {
+    display: flex;
+    min-height: calc(100vh - 160px);
+    position: relative;
+  }
+
+  /* Left column — labels */
+  .labels-column {
+    width: 30%;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 2rem 0 2rem 3rem;
+    position: relative;
+    z-index: 2;
+  }
+
+  .strata-label {
+    padding: 1.1rem 1.5rem 1.1rem 0;
+    cursor: default;
+    position: relative;
+    transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                filter 0.3s ease;
+    user-select: none;
+  }
+
+  .strata-label .era-name {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(1.2rem, 2.2vw, 1.8rem);
+    letter-spacing: 0.08em;
+    color: var(--iron);
+    transition: color 0.3s ease;
+    display: block;
+    position: relative;
+  }
+
+  .strata-label .era-data {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    color: var(--clay);
+    margin-top: 0.25rem;
+    display: block;
+    transition: color 0.3s ease;
+  }
+
+  /* Long shadow on labels */
+  .strata-label .era-name::after {
+    content: attr(data-text);
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: transparent;
+    text-shadow: 
+      2px 2px 0 var(--shadow-base),
+      4px 4px 0 var(--shadow-base),
+      6px 6px 0 var(--shadow-base),
+      8px 8px 0 rgba(0,0,0,0.07),
+      10px 10px 0 rgba(0,0,0,0.05),
+      12px 12px 0 rgba(0,0,0,0.03),
+      14px 14px 0 rgba(0,0,0,0.02);
+    z-index: -1;
+    transition: text-shadow 0.4s ease;
+    pointer-events: none;
+  }
+
+  .strata-label.active {
+    transform: translateY(-2px);
+    filter: url(#heatHaze);
+  }
+
+  .strata-label.active .era-name {
+    color: var(--iron);
+  }
+
+  .strata-label.active .era-name::after {
+    text-shadow: 
+      3px 3px 0 var(--shadow-deep),
+      6px 6px 0 var(--shadow-deep),
+      9px 9px 0 rgba(0,0,0,0.15),
+      12px 12px 0 rgba(0,0,0,0.1),
+      15px 15px 0 rgba(0,0,0,0.07),
+      18px 18px 0 rgba(0,0,0,0.04),
+      21px 21px 0 rgba(0,0,0,0.02),
+      24px 24px 0 rgba(0,0,0,0.01);
+  }
+
+  .strata-label.active .era-data {
+    color: var(--iron);
+  }
+
+  /* Right column — line art */
+  .lines-column {
+    width: 70%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 2rem 3rem 2rem 2rem;
+    position: relative;
+  }
+
+  .strata-line-group {
+    padding: 1.1rem 0;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  .line-art {
+    flex: 1;
+    height: auto;
+    overflow: visible;
+  }
+
+  .line-art line,
+  .line-art path {
+    stroke: var(--clay);
+    fill: none;
+    transition: stroke 0.4s ease, stroke-width 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.4s ease;
+  }
+
+  .strata-line-group.active .line-art line,
+  .strata-line-group.active .line-art path {
+    stroke: var(--iron);
+  }
+
+  .depth-marker {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.1em;
+    color: var(--clay);
+    white-space: nowrap;
+    min-width: 70px;
+    text-align: right;
+    transition: color 0.3s ease;
+  }
+
+  .strata-line-group.active .depth-marker {
+    color: var(--iron);
+  }
+
+  /* Grid lines */
+  .grid-lines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .grid-lines line {
+    stroke: var(--clay);
+    stroke-width: 0.5;
+    opacity: 0.3;
+  }
+
+  /* Entrance animation */
+  @keyframes drawLine {
+    from {
+      stroke-dashoffset: 1000;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .line-art line.animate,
+  .line-art path.animate {
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: drawLine 1.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  }
+
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .strata-label {
+    opacity: 0;
+    animation: fadeInUp 0.6s ease forwards;
+  }
+
+  .strata-line-group {
+    opacity: 0;
+    animation: fadeInUp 0.6s ease forwards;
+  }
+
+  /* Stagger delays set via JS */
+
+  /* Coordinates footer */
+  .coords-footer {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 2rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.15em;
+    color: var(--clay);
+    z-index: 10;
+  }
+
+  /* Vertical rule between columns */
+  .col-rule {
+    position: absolute;
+    left: 30%;
+    top: 10%;
+    bottom: 10%;
+    width: 1px;
+    background: var(--clay);
+    opacity: 0.25;
+  }
+
+  /* Mobile styles */
+  @media (max-width: 768px) {
+    .hero-title {
+      padding: 2rem 0 0.5rem 1.5rem;
+      font-size: 1.4rem;
+    }
+
+    .subtitle {
+      padding: 0 0 1.2rem 1.7rem;
+      font-size: 0.55rem;
+    }
+
+    .strata-container {
+      flex-direction: column;
+      min-height: auto;
+    }
+
+    .labels-column {
+      width: 100%;
+      min-width: unset;
+      flex-direction: row;
+      overflow-x: auto;
+      padding: 1rem 1.5rem;
+      gap: 0;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--clay);
+    }
+
+    .labels-column::-webkit-scrollbar { display: none; }
+
+    .strata-label {
+      padding: 0.6rem 1.2rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .strata-label .era-name {
+      font-size: 0.95rem;
+    }
+
+    .strata-label .era-name::after {
+      text-shadow: 
+        1px 1px 0 var(--shadow-base),
+        2px 2px 0 var(--shadow-base),
+        3px 3px 0 rgba(0,0,0,0.05);
+    }
+
+    .strata-label.active .era-name::after {
+      text-shadow: 
+        2px 2px 0 var(--shadow-deep),
+        4px 4px 0 rgba(0,0,0,0.12),
+        6px 6px 0 rgba(0,0,0,0.06);
+    }
+
+    .lines-column {
+      width: 100%;
+      padding: 1.5rem;
+    }
+
+    .col-rule { display: none; }
+
+    .coords-footer {
+      bottom: 0.8rem;
+      right: 1rem;
+      font-size: 0.5rem;
+    }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    body::after { animation: none; }
+    .line-art line.animate,
+    .line-art path.animate {
+      animation: none;
+      stroke-dashoffset: 0;
+    }
+    .strata-label {
+      animation: none;
+      opacity: 1;
+    }
+    .strata-line-group {
+      animation: none;
+      opacity: 1;
+    }
+    .strata-label,
+    .strata-line-group,
+    .line-art line,
+    .line-art path {
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- SVG Filters -->
+<svg class="svg-filters" aria-hidden="true">
+  <defs>
+    <filter id="heatHaze">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03 0.06" numOctaves="2" seed="2" result="noise">
+        <animate attributeName="seed" values="2;5;8;3;2" dur="4s" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<h1 class="hero-title">Dune Strata Geology Map</h1>
+<p class="subtitle">Sahara Basin — Cross-Section Survey · Scale 1:25,000</p>
+
+<div class="strata-container">
+  <div class="col-rule" aria-hidden="true"></div>
+  
+  <div class="labels-column" role="list" aria-label="Geological strata layers">
+    <!-- Labels injected by JS -->
+  </div>
+  
+  <div class="lines-column" aria-label="Strata line visualizations">
+    <!-- Line art injected by JS -->
+  </div>
+</div>
+
+<div class="coords-footer" aria-live="polite">
+  <span id="coordDisplay">23°26'N 25°00'E</span>
+</div>
+
+<script>
+(function() {
+  const strataData = [
+    {
+      era: 'Quaternary',
+      age: '2.6 Ma – Present',
+      depth: '0–35m',
+      composition: 'Aeolian sand, loess',
+      lines: [
+        { y1: 4, y2: 4, x1: 0, x2: 100, dash: '', width: 1 },
+        { y1: 10, y2: 10, x1: 5, x2: 95, dash: '4 3', width: 0.7 },
+        { y1: 16, y2: 16, x1: 2, x2: 98, dash: '', width: 0.5 },
+        { y1: 22, y2: 22, x1: 8, x2: 92, dash: '1 4', width: 0.8 },
+      ]
+    },
+    {
+      era: 'Neogene',
+      age: '23 – 2.6 Ma',
+      depth: '35–280m',
+      composition: 'Sandstone, evaporites',
+      lines: [
+        { y1: 4, y2: 6, x1: 0, x2: 100, dash: '', width: 1.2 },
+        { y1: 12, y2: 11, x1: 3, x2: 97, dash: '', width: 0.6 },
+        { y1: 18, y2: 20, x1: 0, x2: 100, dash: '6 2', width: 0.9 },
+        { y1: 26, y2: 25, x1: 6, x2: 94, dash: '', width: 0.5 },
+      ]
+    },
+    {
+      era: 'Paleogene',
+      age: '66 – 23 Ma',
+      depth: '280–650m',
+      composition: 'Limestone, chalk, marl',
+      lines: [
+        { y1: 5, y2: 5, x1: 0, x2: 100, dash: '', width: 1.4 },
+        { y1: 11, y2: 13, x1: 2, x2: 98, dash: '2 2', width: 0.8 },
+        { y1: 19, y2: 18, x1: 0, x2: 100, dash: '', width: 0.6 },
+        { y1: 25, y2: 27, x1: 4, x2: 96, dash: '8 3', width: 1.0 },
+        { y1: 32, y2: 31, x1: 0, x2: 100, dash: '', width: 0.5 },
+      ]
+    },
+    {
+      era: 'Cretaceous',
+      age: '145 – 66 Ma',
+      depth: '650–1,200m',
+      composition: 'Sandstone, clay, gypsum',
+      lines: [
+        { y1: 4, y2: 7, x1: 0, x2: 100, dash: '', width: 1.6 },
+        { y1: 13, y2: 12, x1: 0, x2: 100, dash: '3 6', width: 0.7 },
+        { y1: 20, y2: 22, x1: 3, x2: 97, dash: '', width: 1.0 },
+        { y1: 28, y2: 27, x1: 0, x2: 100, dash: '1 3', width: 0.6 },
+      ]
+    },
+    {
+      era: 'Jurassic',
+      age: '201 – 145 Ma',
+      depth: '1,200–1,800m',
+      composition: 'Dolomite, shale',
+      lines: [
+        { y1: 5, y2: 4, x1: 0, x2: 100, dash: '', width: 1.8 },
+        { y1: 12, y2: 14, x1: 1, x2: 99, dash: '5 5', width: 0.9 },
+        { y1: 20, y2: 19, x1: 0, x2: 100, dash: '', width: 1.1 },
+        { y1: 27, y2: 29, x1: 5, x2: 95, dash: '2 4', width: 0.7 },
+        { y1: 34, y2: 33, x1: 0, x2: 100, dash: '', width: 0.5 },
+      ]
+    },
+    {
+      era: 'Triassic',
+      age: '252 – 201 Ma',
+      depth: '1,800–2,350m',
+      composition: 'Evaporites, red beds',
+      lines: [
+        { y1: 4, y2: 5, x1: 0, x2: 100, dash: '10 2', width: 1.3 },
+        { y1: 11, y2: 10, x1: 2, x2: 98, dash: '', width: 1.5 },
+        { y1: 18, y2: 20, x1: 0, x2: 100, dash: '4 2', width: 0.8 },
+        { y1: 26, y2: 25, x1: 3, x2: 97, dash: '', width: 1.0 },
+      ]
+    },
+    {
+      era: 'Permian',
+      age: '299 – 252 Ma',
+      depth: '2,350–2,900m',
+      composition: 'Glacial tillite, sandstone',
+      lines: [
+        { y1: 5, y2: 8, x1: 0, x2: 100, dash: '', width: 2.0 },
+        { y1: 14, y2: 13, x1: 0, x2: 100, dash: '6 4', width: 1.0 },
+        { y1: 21, y2: 23, x1: 4, x2: 96, dash: '', width: 1.2 },
+        { y1: 29, y2: 28, x1: 0, x2: 100, dash: '2 6', width: 0.7 },
+      ]
+    },
+    {
+      era: 'Carboniferous',
+      age: '359 – 299 Ma',
+      depth: '2,900–3,400m',
+      composition: 'Quartzite, tillite',
+      lines: [
+        { y1: 4, y2: 4, x1: 0, x2: 100, dash: '', width: 2.2 },
+        { y1: 11, y2: 12, x1: 1, x2: 99, dash: '3 3', width: 1.1 },
+        { y1: 19, y2: 18, x1: 0, x2: 100, dash: '', width: 1.4 },
+        { y1: 26, y2: 28, x1: 2, x2: 98, dash: '8 2', width: 0.8 },
+      ]
+    },
+  ];
+
+  const labelsCol = document.querySelector('.labels-column');
+  const linesCol = document.querySelector('.lines-column');
+  const coordDisplay = document.getElementById('coordDisplay');
+  const isMobile = () => window.innerWidth <= 768;
+
+  // Build DOM
+  strataData.forEach((stratum, i) => {
+    // Label
+    const label = document.createElement('div');
+    label.className = 'strata-label';
+    label.setAttribute('role', 'listitem');
+    label.setAttribute('tabindex', '0');
+    label.setAttribute('data-index', i);
+    label.style.animationDelay = `${i * 0.1 + 0.2}s`;
+    label.innerHTML = `
+      <span class="era-name" data-text="${stratum.era}">${stratum.era}</span>
+      <span class="era-data">${stratum.age}</span>
+    `;
+    labelsCol.appendChild(label);
+
+    // Line group
+    const group = document.createElement('div');
+    group.className = 'strata-line-group';
+    group.setAttribute('data-index', i);
+    group.style.animationDelay = `${i * 0.1 + 0.3}s`;
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.classList.add('line-art');
+    svg.setAttribute('viewBox', '0 0 100 38');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.style.height = '38px';
+    svg.style.width = '100%';
+    svg.setAttribute('aria-hidden', 'true');
+
+    stratum.lines.forEach((l, li) => {
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', l.x1);
+      line.setAttribute('y1', l.y1);
+      line.setAttribute('x2', l.x2);
+      line.setAttribute('y2', l.y2);
+      line.setAttribute('stroke-width', l.width);
+      if (l.dash) line.setAttribute('stroke-dasharray', l.dash);
+      line.classList.add('animate');
+      line.style.animationDelay = `${i * 0.12 + li * 0.06 + 0.5}s`;
+      svg.appendChild(line);
+    });
+
+    const marker = document.createElement('span');
+    marker.className = 'depth-marker';
+    marker.textContent = stratum.depth;
+
+    group.appendChild(marker);
+    group.appendChild(svg);
+    linesCol.appendChild(group);
+  });
+
+  // Interaction
+  const labels = document.querySelectorAll('.strata-label');
+  const groups = document.querySelectorAll('.strata-line-group');
+
+  function activate(index) {
+    labels.forEach((l, i) => l.classList.toggle('active', i === index));
+    groups.forEach((g, i) => {
+      g.classList.toggle('active', i === index);
+      const svgLines = g.querySelectorAll('line');
+      svgLines.forEach(line => {
+        if (i === index) {
+          line.style.strokeWidth = parseFloat(line.getAttribute('stroke-width')) * 1.5;
+        } else {
+          const orig = strataData[i].lines[Array.from(svgLines).indexOf(line)];
+          line.style.strokeWidth = orig ? orig.width : '';
+        }
+      });
+    });
+
+    if (index !== null && strataData[index]) {
+      const s = strataData[index];
+      coordDisplay.textContent = `${s.depth} · ${s.composition}`;
+    }
+  }
+
+  function deactivateAll() {
+    labels.forEach(l => l.classList.remove('active'));
+    groups.forEach(g => {
+      g.classList.remove('active');
+      const svgLines = g.querySelectorAll('line');
+      svgLines.forEach(line => {
+        const idx = Array.from(svgLines).indexOf(line);
+        const parentIdx = parseInt(g.getAttribute('data-index'));
+        const orig = strataData[parentIdx]?.lines[idx];
+        line.style.strokeWidth = orig ? orig.width : '';
+      });
+    });
+    coordDisplay.textContent = "23°26'N 25°00'E";
+  }
+
+  labels.forEach(label => {
+    const idx = parseInt(label.getAttribute('data-index'));
+
+    label.addEventListener('mouseenter', () => activate(idx));
+    label.addEventListener('mouseleave', deactivateAll);
+    label.addEventListener('focus', () => activate(idx));
+    label.addEventListener('blur', deactivateAll);
+
+    // Touch support
+    label.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (label.classList.contains('active')) {
+        deactivateAll();
+      } else {
+        activate(idx);
+      }
+    }, { passive: false });
+  });
+
+  // Also allow hovering over line groups
+  groups.forEach(group => {
+    const idx = parseInt(group.getAttribute('data-index'));
+    group.addEventListener('mouseenter', () => activate(idx));
+    group.addEventListener('mouseleave', deactivateAll);
+  });
+
+})();
+</script>
+</body>
+</html>

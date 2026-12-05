@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prussix — Light-Based Data Verification</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Work+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --prussian: #003153;
+  --bleached: #e6f2ff;
+  --grid-line: rgba(74, 144, 226, 0.15);
+  --latent-bg: #002244;
+  --rust: #8b4513;
+}
+
+html { font-size: 16px; scroll-behavior: smooth; }
+
+body {
+  background-color: var(--prussian);
+  color: var(--bleached);
+  font-family: 'Work Sans', sans-serif;
+  overflow-x: hidden;
+  position: relative;
+  min-height: 100vh;
+}
+
+/* Paper Grain Texture Overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' /%3E%3C/svg%3E");
+}
+
+/* Vignette Effect */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  background: radial-gradient(circle at center, transparent 40%, rgba(0, 20, 40, 0.4) 100%);
+}
+
+/* Entrance Flash Animation */
+.exposure-flash {
+  position: fixed;
+  inset: 0;
+  background: var(--bleached);
+  z-index: 10000;
+  opacity: 1;
+  animation: flash-fade 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes flash-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+/* Grid System */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 2rem;
+  position: relative;
+  z-index: 2;
+}
+
+.grid-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.3;
+}
+
+.grid-col {
+  border-right: 1px solid var(--grid-line);
+  height: 100%;
+}
+.grid-col:last-child { border-right: none; }
+
+/* Typography */
+h1, h2, h3 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.3); /* Debossed effect */
+}
+
+.mono {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+}
+
+/* Hero Section */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  padding-top: 4rem;
+}
+
+.hero-title {
+  font-size: clamp(3rem, 8vw, 6rem);
+  line-height: 0.9;
+  margin-bottom: 2rem;
+  max-width: 900px;
+  mix-blend-mode: screen;
+}
+
+.hero-subtitle {
+  font-size: 1.2rem;
+  font-weight: 300;
+  max-width: 600px;
+  margin-bottom: 4rem;
+  opacity: 0.8;
+}
+
+/* Latent Blocks (UV Reveal Targets) */
+.latent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 2rem;
+  width: 100%;
+  max-width: 1000px;
+  margin-bottom: 4rem;
+}
+
+.latent-block {
+  background-color: var(--latent-bg);
+  border: 1px solid rgba(74, 144, 226, 0.2);
+  padding: 2rem;
+  position: relative;
+  cursor: crosshair;
+  transition: transform 0.3s ease;
+  /* Subtle pulse animation */
+  animation: chemical-pulse 4s infinite ease-in-out;
+}
+
+@keyframes chemical-pulse {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+
+.latent-content {
+  position: relative;
+  z-index: 2;
+  color: var(--prussian); /* Hidden by default against dark bg */
+  transition: color 0.1s linear;
+  user-select: none;
+}
+
+/* The UV Mask Layer */
+.uv-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: radial-gradient(
+    circle 120px at var(--x, -100%) var(--y, -100%),
+    transparent 0%,
+    var(--latent-bg) 100%
+  );
+  pointer-events: none;
+  mix-blend-mode: normal;
+}
+
+/* Revealed State Styles */
+.latent-block.revealed .latent-content {
+  color: var(--bleached);
+  text-shadow: 0 0 8px rgba(230, 242, 255, 0.6); /* Soft bleed */
+}
+
+.stamp {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  border: 2px solid var(--bleached);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  transform: rotate(-15deg);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  color: var(--bleached);
+}
+
+.latent-block.revealed .stamp {
+  opacity: 0.8;
+}
+
+/* Footer Strip */
+.footer-strip {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: rgba(0, 30, 60, 0.9);
+  border-top: 1px solid var(--grid-line);
+  padding: 0.5rem 0;
+  overflow: hidden;
+  white-space: nowrap;
+  z-index: 100;
+}
+
+.scroll-text {
+  display: inline-block;
+  animation: scroll-left 40s linear infinite;
+  color: rgba(230, 242, 255, 0.4);
+}
+
+@keyframes scroll-left {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Mobile Adjustments */
+@media (max-width: 768px) {
+  .hero-title { font-size: 3.5rem; }
+  .latent-grid { grid-template-columns: 1fr; }
+  .grid-overlay { display: none; } /* Hide complex grid on mobile for cleanliness */
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .exposure-flash { animation: none; opacity: 0; }
+  .latent-block { animation: none; }
+  .scroll-text { animation: none; }
+  .uv-mask { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="exposure-flash"></div>
+
+<div class="grid-overlay">
+  <div class="grid-col"></div><div class="grid-col"></div><div class="grid-col"></div>
+  <div class="grid-col"></div><div class="grid-col"></div><div class="grid-col"></div>
+  <div class="grid-col"></div><div class="grid-col"></div><div class="grid-col"></div>
+  <div class="grid-col"></div><div class="grid-col"></div><div class="grid-col"></div>
+</div>
+
+<main class="container">
+  <section class="hero">
+    <h1 class="hero-title">Truth Revealed<br>By Light.</h1>
+    <p class="hero-subtitle">
+      Prussix utilizes photo-chemical verification protocols to expose immutable data records. 
+      Move your cursor to simulate UV exposure and reveal the latent ledger.
+    </p>
+
+    <div class="latent-grid">
+      <!-- Block 1 -->
+      <div class="latent-block" data-latent="true">
+        <div class="stamp">VERIFIED</div>
+        <div class="uv-mask"></div>
+        <div class="latent-content">
+          <span class="mono">HASH_ID: 0x8f4a...992b</span>
+          <h3 style="margin: 1rem 0;">Genesis Block</h3>
+          <p class="mono">timestamp: 1714829102<br>status: confirmed<br>entropy: low</p>
+        </div>
+      </div>
+
+      <!-- Block 2 -->
+      <div class="latent-block" data-latent="true">
+        <div class="stamp">INDEXED</div>
+        <div class="uv-mask"></div>
+        <div class="latent-content">
+          <span class="mono">HASH_ID: 0x2c1d...44ef</span>
+          <h3 style="margin: 1rem 0;">Chemical Log A</h3>
+          <p class="mono">developer: d-76<br>fixer: stop-bath<br>density: 0.88</p>
+        </div>
+      </div>
+
+      <!-- Block 3 -->
+      <div class="latent-block" data-latent="true">
+        <div class="stamp">ARCHIVED</div>
+        <div class="uv-mask"></div>
+        <div class="latent-content">
+          <span class="mono">HASH_ID: 0x99bb...11aa</span>
+          <h3 style="margin: 1rem 0;">Iron Salt Reserve</h3>
+          <p class="mono">ferric ammonium citrate<br>potassium ferricyanide<br>ph: 6.2</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="footer-strip">
+  <div class="scroll-text mono">
+    // SYSTEM ACTIVE // PROTOCOL: CYANOTYPE_V2 // NODE: PRUSSIX-CENTRAL // LATENCY: 12MS // BLOCK_HEIGHT: 849201 // VERIFICATION_STATUS: NOMINAL // EXPOSURE_LEVEL: OPTIMAL // TRUTH_IS_VISIBLE // 
+    // SYSTEM ACTIVE // PROTOCOL: CYANOTYPE_V2 // NODE: PRUSSIX-CENTRAL // LATENCY: 12MS // BLOCK_HEIGHT: 849201 // VERIFICATION_STATUS: NOMINAL // EXPOSURE_LEVEL: OPTIMAL // TRUTH_IS_VISIBLE //
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const blocks = document.querySelectorAll('.latent-block');
+  const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+  blocks.forEach(block => {
+    const mask = block.querySelector('.uv-mask');
+    
+    // Function to update mask position
+    const updateMask = (x, y) => {
+      const rect = block.getBoundingClientRect();
+      const posX = x - rect.left;
+      const posY = y - rect.top;
+      
+      // Update CSS variables for the radial gradient
+      mask.style.setProperty('--x', `${posX}px`);
+      mask.style.setProperty('--y', `${posY}px`);
+      
+      // Check if cursor is sufficiently inside to trigger "reveal" state
+      // Simple distance check from center or bounds could be used, 
+      // but for this effect, we just rely on the visual mask.
+      // However, to toggle the text color class efficiently:
+      if (posX > 0 && posX < rect.width && posY > 0 && posY < rect.height) {
+         block.classList.add('revealed');
+      } else {
+         block.classList.remove('revealed');
+      }
+    };
+
+    if (!isTouchDevice) {
+      // Desktop: Mouse Move
+      block.addEventListener('mousemove', (e) => {
+        updateMask(e.clientX, e.clientY);
+      });
+
+      block.addEventListener('mouseleave', () => {
+        block.classList.remove('revealed');
+        // Reset mask position off-screen
+        mask.style.setProperty('--x', '-100%');
+        mask.style.setProperty('--y', '-100%');
+      });
+    } else {
+      // Mobile: Tap to Toggle or Touch Move
+      let isActive = false;
+
+      block.addEventListener('touchstart', (e) => {
+        isActive = true;
+        const touch = e.touches[0];
+        updateMask(touch.clientX, touch.clientY);
+        e.preventDefault(); // Prevent scroll while interacting
+      }, { passive: false });
+
+      block.addEventListener('touchmove', (e) => {
+        if (!isActive) return;
+        const touch = e.touches[0];
+        updateMask(touch.clientX, touch.clientY);
+        e.preventDefault();
+      }, { passive: false });
+
+      block.addEventListener('touchend', () => {
+        isActive = false;
+        block.classList.remove('revealed');
+        mask.style.setProperty('--x', '-100%');
+        mask.style.setProperty('--y', '-100%');
+      });
+    }
+  });
+});
+</script>
+</body>
+</html>

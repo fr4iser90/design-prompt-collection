@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glass Buoy Fresnel Focus</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#051f29}
+canvas{display:block;width:100vw;height:100vh}
+#brand{position:fixed;top:clamp(16px,3vw,32px);left:clamp(16px,3vw,32px);font-family:'Cormorant Garamond',Georgia,serif;font-weight:300;font-size:clamp(13px,1.8vw,22px);letter-spacing:.35em;color:rgba(91,164,181,.45);text-transform:uppercase;pointer-events:none;z-index:10}
+@media(prefers-reduced-motion:reduce){#rm{opacity:1!important}}
+#rm{position:fixed;bottom:16px;right:16px;font-family:'Cormorant Garamond',serif;font-size:12px;color:rgba(91,164,181,.3);letter-spacing:.15em;display:none;z-index:10}
+</style>
+</head>
+<body>
+<div id="brand">Glass Buoy Fresnel Focus</div>
+<canvas id="c"></canvas>
+<div id="rm">motion reduced</div>
+<script>
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl',{alpha:false,antialias:false});
+if(!gl)document.body.innerHTML='<p style="color:#5ba4b5;text-align:center;padding:2em">WebGL required</p>';
+
+const prefersReduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(prefersReduced)document.getElementById('rm').style.display='block';
+
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=window.innerWidth*dpr;
+  canvas.height=window.innerHeight*dpr;
+  if(gl)gl.viewport(0,0,canvas.width,canvas.height);
+}
+resize();
+window.addEventListener('resize',resize);
+
+const VS=`attribute vec2 aP;varying vec2 vUv;void main(){vUv=aP*.5+.5;gl_Position=vec4(aP,0.,1.);}`;
+
+const FS=`precision highp float;
+varying vec2 vUv;
+uniform float uTime,uAspect,uFocus;
+uniform vec2 uRes;
+
+#define PI 3.14159265359
+#define TAU 6.28318530718
+
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+             mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+
+float fbm(vec2 p){
+  float v=0.,a=.5;
+  mat2 rot=mat2(cos(.5),sin(.5),-sin(.5),cos(.5));
+  for(int i=0;i<5;i++){v+=a*noise(p);p=rot*p*2.;a*=.5;}
+  return v;
+}
+
+/* Caustic pattern - layered voronoi-like interference */
+float caustics(vec2 uv,float t){
+  float c=0.;
+  for(float i=1.;i<=4.;i++){
+    vec2 p=uv*i*1.8+vec2(t*.07/i,-t*.05/i);
+    float n1=noise(p)*PI*2.;
+    float n2=noise(p+vec2(5.2,1.3))*PI*2.;
+    c+=abs(sin(n1+n2+t*.15/i)/(i*i));
+  }
+  return pow(c/2.8,1.3);
+}
+
+/* SDF for letter CLARITY */
+float sdSeg(vec2 p,vec2 a,vec2 b){
+  vec2 pa=p-a,ba=b-a;
+  float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);
+  return length(pa-ba*h);
+}
+float sdArc(vec2 p,vec2 c,float r){return abs(length(p-c)-r);}
+
+float charC(vec2 p){
+  float d=sdArc(p,vec2(.06,.0),.075);
+  float cut=smoothstep(.0,.008,p.x-.01)+smoothstep(.0,.008,-p.y-.025);
+  return mix(d,d+.1,cut);
+}
+float charL(vec2 p){
+  return min(sdSeg(p,vec2(-.04,.08),vec2(-.04,-.08)),
+            sdSeg(p,vec2(-.04,-.08),vec2(.05,-.08)));
+}
+float charA(vec2 p){
+  float d=min(sdSeg(p,vec2(-.06,-.08),vec2(0.,.08)),
+             sdSeg(p,vec2(0.,.08),vec2(.06,-.08)));
+  d=min(d,sdSeg(p,vec2(-.035,-.01),vec2(.035,-.01)));
+  return d;
+}
+float charR(vec2 p){
+  float d=sdSeg(p,vec2(-.04,-.08),vec2(-.04,.08));
+  d=min(d,sdSeg(p,vec2(-.04,.08),vec2(.03,.08)));
+  d=min(d,sdArc(p,vec2(.03,.04),.04));
+  d=min(d,sdSeg(p,vec2(.03,-.08),vec2(-.01,.0)));
+  return d;
+}
+float charI(vec2 p){
+  return sdSeg(p,vec2(0.,.08),vec2(0.,-.08));
+}
+float charT(vec2 p){
+  return min(sdSeg(p,vec2(-.06,.08),vec2(.06,.08)),
+            sdSeg(p,vec2(0.,.08),vec2(0.,-.08)));
+}
+float charY(vec2 p){
+  return min(min(sdSeg(p,vec2(-.06,.08),vec2(0.,.0)),
+               sdSeg(p,vec2(.06,.08),vec2(0.,.0))),
+            sdSeg(p,vec2(0.,.0),vec2(0.,-.08)));
+}
+
+float textSDF(vec2 uv){
+  /* Layout: C L A R I T Y centered */
+  float sp=.17;
+  float totalW=sp*6.+0.12;
+  float ox=-totalW*.5+.06;
+  vec2 q;
+  float d=1e9;
+  
+  q=(uv-vec2(ox,0.))/1.;d=min(d,charC(q-vec2(ox,0.))+ox);
+  // Recalculate with proper offsets
+  float x0=ox;
+  q=uv-vec2(x0,0.);d=min(d,charC(q));
+  q=uv-vec2(x0+sp,0.);d=min(d,charL(q));
+  q=uv-vec2(x0+sp*2.,0.);d=min(d,charA(q));
+  q=uv-vec2(x0+sp*3.,0.);d=min(d,charR(q));
+  q=uv-vec2(x0+sp*4.,0.);d=min(d,charI(q));
+  q=uv-vec2(x0+sp*5.,0.);d=min(d,charT(q));
+  q=uv-vec2(x0+sp*6.,0.);d=min(d,charY(q));
+  return d;
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-uRes*.5)/min(uRes.x,uRes.y);
+  float aspect=uRes.x/uRes.y;
+  float t=uTime;
+  
+  /* === BACKGROUND WATER === */
+  vec2 waterUV=uv*2.5;
+  float ripple1=fbm(waterUV+vec2(t*.03,t*.02));
+  float ripple2=fbm(waterUV*1.7-vec2(t*.02,t*.04));
+  float rip=ripple1*.6+ripple2*.4;
+  
+  float caust=caustics(uv*1.5+rip*.15,t);
+  
+  vec3 deepCol=vec3(.02,.12,.16);
+  vec3 midCol=vec3(.08,.30,.36);
+  vec3 brightCol=vec3(.15,.55,.62);
+  
+  vec3 bg=mix(deepCol,midCol,rip);
+  bg=mix(bg,brightCol,caust*.45);
+  
+  /* Subtle caustic light rays from above */
+  float ray=pow(max(0.,1.-length(uv-vec2(.1,.6))*.8),3.)*.15;
+  bg+=vec3(.1,.25,.3)*ray*(1.+sin(t*.3)*.3);
+  
+  /* Text hidden in background (slightly visible through blur) */
+  float tScale=3.5;
+  vec2 tuv=uv/tScale;
+  float td=textSDF(tuv);
+  float textMask=smoothstep(.012,-.005,td);
+  bg+=textMask*vec3(.04,.12,.15)*.3;
+  
+  /* === FRESNEL LENS === */
+  float lensRadius=.38;
+  float dist=length(uv);
+  float lensEdge=smoothstep(lensRadius,lensRadius-.01,dist);
+  
+  /* Lens surface normal approximation (hyperbolic profile) */
+  float nd=dist/lensRadius;
+  float lensZ=sqrt(max(0.,1.-nd*nd*.7));
+  vec2 lensNormal=normalize(uv+.001)*nd*lensZ*.5;
+  
+  /* Rotation angle drives refraction strength */
+  float rot=t*.15; /* ~1.4 RPM for calm feel */
+  float cosR=cos(rot);
+  
+  /* Refraction offset based on lens position + rotation */
+  float refractStrength=.12*nd*(1.+lensNormal.x*cosR*2.);
+  vec2 refractedUV=uv+lensNormal*refractStrength;
+  
+  /* Concentric ring distortion */
+  float rings=nd*18.;
+  float ringDist=fract(rings)-.5;
+  float ringPrism=ringDist*.025*(1.+cosR*.5);
+  vec2 ringOffset=normalize(uv+.001)*ringPrism;
+  refractedUV+=ringOffset;
+  
+  /* Chromatic aberration */
+  float chromaBase=.008*nd;
+  vec2 chromaDir=normalize(uv+.001)*chromaBase;
+  
+  /* Sample refracted background with blur */
+  float blurAmt=mix(.04,.005,uFocus);
+  
+  vec3 refracted;
+  float samples=12.;
+  for(float i=0.;i<12.;i++){
+    float fi=i/samples;
+    float ang=fi*TAU+rot;
+    float rad=blurAmt*fi;
+    vec2 off=vec2(cos(ang),sin(ang))*rad;
+    
+    vec2 suv=refractedUV+off;
+    vec2 swUV=suv*2.5;
+    float sr1=fbm(swUV+vec2(t*.03,t*.02));
+    float sr2=fbm(swUV*1.7-vec2(t*.02,t*.04));
+    float srp=sr1*.6+sr2*.4;
+    float sc=caustics(suv*1.5+srp*.15,t);
+    vec3 sb=mix(deepCol,midCol,srp);
+    sb=mix(sb,brightCol,sc*.45);
+    
+    /* Sharp text at focus point */
+    vec2 stuv=suv/tScale;
+    float std_=textSDF(stuv);
+    float stm=smoothstep(.008,-.003,std_);
+    sb+=stm*vec3(.3,.7,.8)*uFocus*1.5;
+    
+    refracted+=sb;
+  }
+  refracted/=samples;
+  
+  /* Chromatic split */
+  vec3 chromaRef=refracted;
+  vec2 crOff=chromaDir*cosR;
+  float rc=caustics((refractedUV+crOff)*1.5,t);
+  float bc=caustics((refractedUV-crOff)*1.5,t);
+  chromaRef.r=mix(chromaRef.r,brightCol.r,rc*.2);
+  chromaRef.b=mix(chromaRef.b,brightCol.b,bc*.2);
+  
+  /* === GLASS APPEARANCE === */
+  /* Ring specular highlights */
+  float ringSpec=0.;
+  for(int i=1;i<=12;i++){
+    float ri=float(i)/12.*.95;
+    float rd=abs(nd-ri);
+    float spec=exp(-rd*120.)*.5;
+    /* Light catches rings differently as they rotate */
+    spec*=1.+cos(float(i)*.5+rot*2.)*.5;
+    ringSpec+=spec;
+  }
+  
+  /* Edge highlight - strong rim light */
+  float rimLight=smoothstep(lensRadius-.06,lensRadius,dist)*
+                 smoothstep(lensRadius+.01,lensRadius-.02,dist);
+  float rimAngle=atan(uv.y,uv.x);
+  float rimBright=.5+.5*sin(rimAngle+rot*.5);
+  rimLight*=rimBright;
+  
+  /* Backlight glow behind lens */
+  float backlight=exp(-dist*dist*4.)*.3;
+  
+  /* Internal reflections - subtle radial lines */
+  float radials=0.;
+  for(float i=0.;i<8.;i++){
+    float a=i*PI/4.+rot*.3;
+    float la=abs(sin(atan(uv.y,uv.x)-a));
+    radials+=pow(la,80.)*.15;
+  }
+  radials*=smoothstep(lensRadius,lensRadius*.3,dist);
+  
+  /* Glints - occasional bright spots */
+  float glint=0.;
+  for(float i=0.;i<5.;i++){
+    float ga=i*TAU/5.+rot*1.3+i*.7;
+    float gr=.15+i*.04;
+    vec2 gp=vec2(cos(ga),sin(ga))*gr;
+    float gd=length(uv-gp);
+    glint+=exp(-gd*gd*8000.)*(.3+.3*sin(t*2.+i*1.7));
+  }
+  
+  /* Compose lens */
+  vec3 glassCol=chromaRef;
+  glassCol+=vec3(.35,.65,.72)*ringSpec*.4;
+  glassCol+=vec3(.6,.85,.9)*rimLight*.6;
+  glassCol+=vec3(.1,.2,.25)*backlight;
+  glassCol+=vec3(.4,.7,.8)*radials;
+  glassCol+=vec3(1.,.95,.9)*glint;
+  
+  /* Glass darkening at edges (Fresnel reflection) */
+  float fresnelReflect=pow(1.-lensZ,3.);
+  glassCol=mix(glassCol,bg*.5,fresnelReflect*.3);
+  
+  /* Light caustic pattern projected by lens */
+  float lensCaustic=pow(max(0.,1.-abs(nd-.5)*4.),.5)*.2;
+  lensCaustic*=1.+sin(rings*PI+t)*.3;
+  glassCol+=brightCol*lensCaustic*uFocus;
+  
+  /* Final composite */
+  vec3 col=mix(bg,glassCol,lensEdge);
+  
+  /* Shadow under lens */
+  float shadow=exp(-max(0.,dist-lensRadius)*8.)*.15*lensEdge;
+  col-=shadow;
+  
+  /* Vignette */
+  float vig=1.-dot(uv*.7,uv*.7);
+  col*=vig;
+  
+  /* Tone mapping */
+  col=col/(col+.8);
+  
+  /* Gamma */
+  col=pow(col,vec3(.95));
+  
+  gl_FragColor=vec4(col,1.);
+}`;
+
+function createShader(src,type){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,src);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s));
+    gl.deleteShader(s);return null;
+  }
+  return s;
+}
+
+const vs=createShader(VS,gl.VERTEX_SHADER);
+const fs=createShader(FS,gl.FRAGMENT_SHADER);
+if(!vs||!fs){console.error('Shader compile failed');}
+
+const prog=gl.createProgram();
+gl.attachShader(prog,vs);
+gl.attachShader(prog,fs);
+gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
+  console.error(gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+const buf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+
+const aP=gl.getAttribLocation(prog,'aP');
+gl.enableVertexAttribArray(aP);
+gl.vertexAttribPointer(aP,2,gl.FLOAT,false,0,0);
+
+const uTime=gl.getUniformLocation(prog,'uTime');
+const uAspect=gl.getUniformLocation(prog,'uAspect');
+const uFocus=gl.getUniformLocation(prog,'uFocus');
+const uRes=gl.getUniformLocation(prog,'uRes');
+
+let startTime=performance.now();
+
+function render(now){
+  let elapsed=(now-startTime)*.001;
+  if(prefersReduced)elapsed=elapsed*.15;
+  
+  // Focus oscillates: sharp at peak, blurred otherwise
+  // Period ~8 seconds
+  let rawFocus=Math.sin(elapsed*.785)*.5+.5; // sin wave 0-1
+  let focus=Math.pow(rawFocus,3); // sharpen the peak
+  
+  gl.uniform1f(uTime,elapsed);
+  gl.uniform1f(uAspect,canvas.width/canvas.height);
+  gl.uniform1f(uFocus,focus);
+  gl.uniform2f(uRes,canvas.width,canvas.height);
+  
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

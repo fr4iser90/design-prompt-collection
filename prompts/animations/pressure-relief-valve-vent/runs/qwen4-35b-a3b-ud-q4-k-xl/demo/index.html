@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pressure Relief Valve Vent</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#050505;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden;font-family:'Share Tech Mono',monospace}
+  #wrap{position:relative;width:100vmin;height:100vmin;max-width:1200px;max-height:630px}
+  canvas{width:100%;height:100%;display:block}
+  #hud{position:absolute;bottom:12px;left:16px;color:#555;font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:0.6}
+  #status{position:absolute;top:12px;right:16px;font-size:13px;letter-spacing:1px;transition:color 0.3s}
+  @media(prefers-reduced-motion:reduce){#wrap{animation:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="hud">PRV-0427 &middot; ANSI B16.34</div>
+  <div id="status" style="color:#CC0000">⚠ OVERPRESSURE</div>
+</div>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+let W,H;
+
+function resize(){
+  const wrap=document.getElementById('wrap');
+  const rect=wrap.getBoundingClientRect();
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  W=rect.width; H=rect.height;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// --- Timing ---
+const CYCLE=9000;
+let startTime=null;
+let paused=false;
+
+// Phases (as fraction of cycle)
+const PHASE={
+  PRE_VENT:[0,0.12],
+  LIFT:[0.12,0.18],
+  FULL_VENT:[0.18,0.55],
+  DISSIPATE:[0.55,0.78],
+  RESEAT:[0.78,0.85],
+  COOLDOWN:[0.85,1.0]
+};
+
+function getPhase(t){
+  if(t<PHASE.PRE_VENT[1])return'PRE_VENT';
+  if(t<PHASE.LIFT[1])return'LIFT';
+  if(t<PHASE.FULL_VENT[1])return'FULL_VENT';
+  if(t<PHASE.DISSIPATE[1])return'DISSIPATE';
+  if(t<PHASE.RESEAT[1])return'RESEAT';
+  return'COOLDOWN';
+}
+
+function phaseProgress(t,start,end){
+  return Math.max(0,Math.min(1,(t-start)/(end-start)));
+}
+
+// --- Easing ---
+function easeOutCubic(x){return 1-Math.pow(1-x,3)}
+function easeInQuad(x){return x*x}
+function easeOutQuart(x){return 1-Math.pow(1-x,4)}
+function easeInOutQuad(x){return x<0.5?2*x*x:1-Math.pow(-2*x+2,2)/2}
+
+// --- Steam Particle System ---
+class SteamParticle{
+  constructor(){this.reset()}
+  reset(){
+    this.x=0;this.y=0;this.vx=0;this.vy=0;
+    this.life=0;this.maxLife=0;this.size=0;
+    this.opacity=0;this.alive=false;
+    this.turbulenceOffset=Math.random()*1000;
+    this.growthRate=0;
+  }
+  spawn(ox,oy,intensity){
+    const spread=0.35+intensity*0.3;
+    const speed=3+intensity*8;
+    const angle=(Math.random()-0.5)*spread;
+    this.x=ox+(Math.random()-0.5)*4;
+    this.y=oy+(Math.random()-0.5)*4;
+    this.vx=speed*Math.cos(angle)+(Math.random()-0.5)*1.5;
+    this.vy=-speed*Math.sin(angle)*0.3+(Math.random()-0.5)*2-intensity*1.5;
+    this.life=0;
+    this.maxLife=40+Math.random()*80*(0.5+intensity*0.5);
+    this.size=2+Math.random()*4+intensity*6;
+    this.growthRate=0.3+Math.random()*0.8;
+    this.opacity=0.6+Math.random()*0.4;
+    this.alive=true;
+  }
+  update(dt){
+    if(!this.alive)return;
+    this.life+=dt;
+    if(this.life>=this.maxLife){this.alive=false;return}
+    const progress=this.life/this.maxLife;
+    // Turbulence
+    const turbX=Math.sin(this.life*0.15+this.turbulenceOffset)*0.5;
+    const turbY=Math.cos(this.life*0.12+this.turbulenceOffset*1.3)*0.3;
+    this.x+=this.vx*dt+turbX*dt;
+    this.y+=this.vy*dt+turbY*dt;
+    // Deceleration
+    this.vx*=0.985;
+    this.vy*=0.985;
+    // Slight upward drift (hot steam rises)
+    this.vy-=0.02*dt;
+    // Grow
+    this.size+=this.growthRate*dt;
+    // Fade
+    if(progress>0.3){
+      this.opacity*=(1-progress*0.008);
+    }
+    if(this.opacity<0.01)this.alive=false;
+  }
+  draw(ctx){
+    if(!this.alive)return;
+    const gradient=ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size);
+    gradient.addColorStop(0,`rgba(255,255,255,${this.opacity})`);
+    gradient.addColorStop(0.4,`rgba(240,240,245,${this.opacity*0.6})`);
+    gradient.addColorStop(0.7,`rgba(200,200,210,${this.opacity*0.25})`);
+    gradient.addColorStop(1,`rgba(150,150,160,0)`);
+    ctx.fillStyle=gradient;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+const MAX_PARTICLES=600;
+const particles=[];
+for(let i=0;i<MAX_PARTICLES;i++)particles.push(new SteamParticle());
+
+// Core jet particles (smaller, faster, brighter)
+class JetParticle{
+  constructor(){this.reset()}
+  reset(){
+    this.x=0;this.y=0;this.vx=0;this.vy=0;
+    this.life=0;this.maxLife=0;this.size=0;
+    this.opacity=0;this.alive=false;
+  }
+  spawn(ox,oy,intensity){
+    const spread=0.12+intensity*0.08;
+    const speed=6+intensity*14;
+    const angle=(Math.random()-0.5)*spread;
+    this.x=ox+(Math.random()-0.5)*2;
+    this.y=oy+(Math.random()-0.5)*2;
+    this.vx=speed*Math.cos(angle);
+    this.vy=-speed*Math.sin(angle)*0.2+(Math.random()-0.5)*1;
+    this.life=0;
+    this.maxLife=15+Math.random()*25;
+    this.size=1+Math.random()*2;
+    this.opacity=0.9+Math.random()*0.1;
+    this.alive=true;
+  }
+  update(dt){
+    if(!this.alive)return;
+    this.life+=dt;
+    if(this.life>=this.maxLife){this.alive=false;return}
+    this.x+=this.vx*dt;
+    this.y+=this.vy*dt;
+    this.vx*=0.97;
+    this.vy*=0.97;
+    this.size+=0.15*dt;
+    const p=this.life/this.maxLife;
+    this.opacity*=(1-p*0.04);
+    if(this.opacity<0.01)this.alive=false;
+  }
+  draw(ctx){
+    if(!this.alive)return;
+    const g=ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size);
+    g.addColorStop(0,`rgba(255,255,255,${this.opacity})`);
+    g.addColorStop(0.5,`rgba(250,250,255,${this.opacity*0.5})`);
+    g.addColorStop(1,'rgba(220,220,230,0)');
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+const MAX_JET=300;
+const jetParticles=[];
+for(let i=0;i<MAX_JET;i++)jetParticles.push(new JetParticle());
+
+// --- Gauge ---
+function drawGauge(cx,cy,radius,pressure,recoil){
+  ctx.save();
+  if(recoil)ctx.translate(Math.random()*2-1,Math.random()*2-1);
+  
+  // Outer ring - dark iron
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius+4,0,Math.PI*2);
+  ctx.fillStyle='#2a2a2a';
+  ctx.fill();
+  ctx.strokeStyle='#3a3a3a';
+  ctx.lineWidth=2;
+  ctx.stroke();
+  
+  // Face
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius,0,Math.PI*2);
+  const faceGrad=ctx.createRadialGradient(cx-radius*0.2,cy-radius*0.2,0,cx,cy,radius);
+  faceGrad.addColorStop(0,'#1a1a1a');
+  faceGrad.addColorStop(1,'#0d0d0d');
+  ctx.fillStyle=faceGrad;
+  ctx.fill();
+  
+  // Zones
+  const zoneStart=-Math.PI*0.8;
+  const zoneEnd=Math.PI*0.8;
+  const redEnd=zoneStart+(zoneEnd-zoneStart)*0.4;
+  const yellowEnd=zoneStart+(zoneEnd-zoneStart)*0.6;
+  
+  // Red zone
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius*0.85,zoneStart,redEnd);
+  ctx.arc(cx,cy,radius*0.55,redEnd,zoneStart,true);
+  ctx.closePath();
+  ctx.fillStyle='rgba(204,0,0,0.7)';
+  ctx.fill();
+  
+  // Yellow zone
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius*0.85,redEnd,yellowEnd);
+  ctx.arc(cx,cy,radius*0.55,yellowEnd,redEnd,true);
+  ctx.closePath();
+  ctx.fillStyle='rgba(204,180,0,0.5)';
+  ctx.fill();
+  
+  // Green zone
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius*0.85,yellowEnd,zoneEnd);
+  ctx.arc(cx,cy,radius*0.55,zoneEnd,yellowEnd,true);
+  ctx.closePath();
+  ctx.fillStyle='rgba(0,180,0,0.6)';
+  ctx.fill();
+  
+  // Tick marks
+  for(let i=0;i<=10;i++){
+    const angle=zoneStart+(zoneEnd-zoneStart)*(i/10);
+    const inner=radius*0.7;
+    const outer=radius*0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(angle)*inner,cy+Math.sin(angle)*inner);
+    ctx.lineTo(cx+Math.cos(angle)*outer,cy+Math.sin(angle)*outer);
+    ctx.strokeStyle='#666';
+    ctx.lineWidth=i%5===0?2:1;
+    ctx.stroke();
+  }
+  
+  // Labels
+  ctx.fillStyle='#888';
+  ctx.font=`${radius*0.15}px 'Share Tech Mono'`;
+  ctx.textAlign='center';
+  ctx.fillText('PSI',cx,cy+radius*0.35);
+  ctx.font=`${radius*0.12}px 'Share Tech Mono'`;
+  const psiVal=Math.round(pressure*500);
+  ctx.fillStyle=pressure>0.6?'#CC0000':pressure>0.4?'#CCB400':'#00CC00';
+  ctx.fillText(psiVal+' PSI',cx,cy+radius*0.55);
+  
+  // Needle
+  const needleAngle=zoneStart+(zoneEnd-zoneStart)*pressure;
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.rotate(needleAngle);
+  ctx.beginPath();
+  ctx.moveTo(-radius*0.08,0);
+  ctx.lineTo(radius*0.8,0);
+  ctx.strokeStyle='#ffffff';
+  ctx.lineWidth=2;
+  ctx.lineCap='round';
+  ctx.stroke();
+  // Needle shadow
+  ctx.beginPath();
+  ctx.moveTo(0,-1);
+  ctx.lineTo(radius*0.75,0);
+  ctx.strokeStyle='rgba(255,255,255,0.3)';
+  ctx.lineWidth=4;
+  ctx.stroke();
+  ctx.restore();
+  
+  // Center pin
+  ctx.beginPath();
+  ctx.arc(cx,cy,4,0,Math.PI*2);
+  ctx.fillStyle='#555';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx,cy,2,0,Math.PI*2);
+  ctx.fillStyle='#888';
+  ctx.fill();
+  
+  // Glass reflection
+  ctx.beginPath();
+  ctx.ellipse(cx-radius*0.15,cy-radius*0.2,radius*0.5,radius*0.25,-0.3,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.03)';
+  ctx.fill();
+  
+  ctx.restore();
+}
+
+// --- Valve Body ---
+function drawValve(x,y,scale,phase,t,capLift,vibration){
+  ctx.save();
+  ctx.translate(x+vibration*(Math.random()-0.5),y+vibration*(Math.random()-0.5));
+  ctx.scale(scale,scale);
+  
+  // Pipe (horizontal, coming from left)
+  const pipeW=200,pipeH=35;
+  const pipeGrad=ctx.createLinearGradient(-pipeW,-pipeH/2,-pipeW,pipeH/2);
+  pipeGrad.addColorStop(0,'#1a1a1a');
+  pipeGrad.addColorStop(0.3,'#2d2d2d');
+  pipeGrad.addColorStop(0.5,'#383838');
+  pipeGrad.addColorStop(0.7,'#2d2d2d');
+  pipeGrad.addColorStop(1,'#1a1a1a');
+  
+  ctx.fillStyle=pipeGrad;
+  ctx.fillRect(-pipeW,-pipeH/2,pipeW+10,pipeH);
+  
+  // Pipe flange
+  ctx.fillStyle='#2a2a2a';
+  ctx.fillRect(-5,-pipeH/2-8,15,pipeH+16);
+  ctx.strokeStyle='#3a3a3a';
+  ctx.lineWidth=1;
+  ctx.strokeRect(-5,-pipeH/2-8,15,pipeH+16);
+  
+  // Flange bolts
+  for(let i=0;i<2;i++){
+    const by=-pipeH/2-2+i*(pipeH+4);
+    ctx.beginPath();
+    ctx.arc(2,by,3,0,Math.PI*2);
+    ctx.fillStyle='#444';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(2,by,2,0,Math.PI*2);
+    ctx.fillStyle='#555';
+    ctx.fill();
+  }
+  
+  // Valve body - main housing
+  const bodyW=40,bodyH=55;
+  const brassBase='#B5A642';
+  const brassDark='#8a7e35';
+  const brassLight='#c9bb55';
+  
+  // Lower body
+  const bodyGrad=ctx.createLinearGradient(-bodyW/2,0,bodyW/2,0);
+  bodyGrad.addColorStop(0,brassDark);
+  bodyGrad.addColorStop(0.3,brassBase);
+  bodyGrad.addColorStop(0.5,brassLight);
+  bodyGrad.addColorStop(0.7,brassBase);
+  bodyGrad.addColorStop(1,brassDark);
+  
+  ctx.fillStyle=bodyGrad;
+  ctx.beginPath();
+  ctx.roundRect(-bodyW/2,-bodyH/2+10,bodyW,bodyH,3);
+  ctx.fill();
+  
+  // Oxidation/wear marks
+  ctx.globalAlpha=0.3;
+  for(let i=0;i<8;i++){
+    const wx=-bodyW/2+Math.random()*bodyW;
+    const wy=-bodyH/2+10+Math.random()*bodyH;
+    ctx.beginPath();
+    ctx.arc(wx,wy,1+Math.random()*3,0,Math.PI*2);
+    ctx.fillStyle=Math.random()>0.5?'#6b6230':'#9a8e40';
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  
+  // Upper bonnet
+  const bonnetGrad=ctx.createLinearGradient(-15,0,15,0);
+  bonnetGrad.addColorStop(0,brassDark);
+  bonnetGrad.addColorStop(0.4,brassBase);
+  bonnetGrad.addColorStop(0.6,brassLight);
+  bonnetGrad.addColorStop(1,brassDark);
+  
+  ctx.fillStyle=bonnetGrad;
+  ctx.beginPath();
+  ctx.roundRect(-15,-bodyH/2-15,30,bodyH/2+15,2);
+  ctx.fill();
+  
+  // Spring housing (top cylinder)
+  ctx.fillStyle=brassDark;
+  ctx.fillRect(-10,-bodyH/2-35,20,22);
+  const springGrad=ctx.createLinearGradient(-10,0,10,0);
+  springGrad.addColorStop(0,'#7a6e2d');
+  springGrad.addColorStop(0.5,brassBase);
+  springGrad.addColorStop(1,'#7a6e2d');
+  ctx.fillStyle=springGrad;
+  ctx.fillRect(-10,-bodyH/2-35,20,22);
+  
+  // Adjustment screw on top
+  ctx.fillStyle='#666';
+  ctx.fillRect(-3,-bodyH/2-45,6,12);
+  ctx.beginPath();
+  ctx.arc(0,-bodyH/2-45,5,0,Math.PI*2);
+  ctx.fillStyle='#555';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0,-bodyH/2-45,3,0,Math.PI*2);
+  ctx.fillStyle='#666';
+  ctx.fill();
+  
+  // Valve cap (moves with lift)
+  const capY=-capLift;
+  ctx.save();
+  ctx.translate(0,capY);
+  
+  // Cap disc
+  const capGrad=ctx.createLinearGradient(-18,0,18,0);
+  capGrad.addColorStop(0,brassDark);
+  capGrad.addColorStop(0.3,brassBase);
+  capGrad.addColorStop(0.6,brassLight);
+  capGrad.addColorStop(1,brassDark);
+  ctx.fillStyle=capGrad;
+  ctx.beginPath();
+  ctx.roundRect(-18,-bodyH/2-18,36,8,2);
+  ctx.fill();
+  
+  // Cap lifting indicator glow
+  if(capLift>1){
+    ctx.shadowColor='rgba(255,255,255,0.3)';
+    ctx.shadowBlur=8;
+    ctx.strokeStyle='rgba(255,255,255,0.15)';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(-18,-bodyH/2-10);
+    ctx.lineTo(18,-bodyH/2-10);
+    ctx.stroke();
+    ctx.shadowBlur=0;
+  }
+  ctx.restore();
+  
+  // Side vent nozzle (where steam comes out)
+  const nozzleX=bodyW/2;
+  const nozzleY=-5;
+  const nozzleGrad=ctx.createLinearGradient(nozzleX,nozzleY-8,nozzleX,nozzleY+8);
+  nozzleGrad.addColorStop(0,brassDark);
+  nozzleGrad.addColorStop(0.5,brassBase);
+  nozzleGrad.addColorStop(1,brassDark);
+  ctx.fillStyle=nozzleGrad;
+  ctx.beginPath();
+  ctx.moveTo(bodyW/2-2,nozzleY-10);
+  ctx.lineTo(bodyW/2+20,nozzleY-6);
+  ctx.lineTo(bodyW/2+20,nozzleY+6);
+  ctx.lineTo(bodyW/2-2,nozzleY+10);
+  ctx.closePath();
+  ctx.fill();
+  
+  // Nozzle opening
+  ctx.beginPath();
+  ctx.ellipse(bodyW/2+20,nozzleY,3,6,0,0,Math.PI*2);
+  ctx.fillStyle='#1a1a1a';
+  ctx.fill();
+  
+  // Specular highlight on body (reacts to steam light)
+  if(phase==='FULL_VENT'||phase==='LIFT'){
+    ctx.globalAlpha=0.15;
+    const specGrad=ctx.createRadialGradient(bodyW/2+10,nozzleY,0,bodyW/2,nozzleY,50);
+    specGrad.addColorStop(0,'rgba(255,255,255,0.4)');
+    specGrad.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=specGrad;
+    ctx.fillRect(-bodyW/2,-bodyH/2-45,bodyW+40,bodyH+60);
+    ctx.globalAlpha=1;
+  }
+  
+  // Hex bolts on body
+  for(let i=0;i<2;i++){
+    const bx=-bodyW/2+5+i*(bodyW-10);
+    const by=0;
+    ctx.beginPath();
+    ctx.arc(bx,by,4,0,Math.PI*2);
+    ctx.fillStyle='#8a7e35';
+    ctx.fill();
+    // Hex pattern
+    ctx.beginPath();
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3;
+      const px=bx+Math.cos(a)*2.5;
+      const py=by+Math.sin(a)*2.5;
+      j===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle='#6b6230';
+    ctx.lineWidth=0.5;
+    ctx.stroke();
+  }
+  
+  ctx.restore();
+}
+
+// --- Ambient dust particles ---
+class DustParticle{
+  constructor(){this.reset()}
+  reset(){
+    this.x=Math.random()*W;
+    this.y=Math.random()*H;
+    this.size=0.5+Math.random()*1;
+    this.speedX=(Math.random()-0.5)*0.2;
+    this.speedY=-0.1-Math.random()*0.15;
+    this.opacity=0.1+Math.random()*0.15;
+  }
+  update(){
+    this.x+=this.speedX;
+    this.y+=this.speedY;
+    if(this.y<-5||this.x<-5||this.x>W+5)this.reset();
+  }
+  draw(ctx){
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fillStyle=`rgba(200,200,200,${this.opacity})`;
+    ctx.fill();
+  }
+}
+
+const dustParticles=[];
+for(let i=0;i<30;i++)dustParticles.push(new DustParticle());
+
+// --- Main Animation ---
+let lastTime=0;
+let gaugePressure=0.85; // starts high (in red)
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function animate(timestamp){
+  if(!startTime)startTime=timestamp;
+  const rawDt=Math.min((timestamp-lastTime)/16.667,3);
+  lastTime=timestamp;
+  const dt=reducedMotion?0:rawDt;
+  
+  const elapsed=((timestamp-startTime)%CYCLE)/CYCLE;
+  const phase=getPhase(elapsed);
+  
+  // Clear
+  ctx.fillStyle='#050505';
+  ctx.fillRect(0,0,W,H);
+  
+  // Calculate valve position
+  const valveX=W*0.28;
+  const valveY=H*0.55;
+  const scale=Math.min(W/600,H/350)*1.0;
+  
+  // Calculate state based on phase
+  let capLift=0;
+  let vibration=0;
+  let steamIntensity=0;
+  let targetPressure=0.85;
+  let recoilShake=0;
+  
+  switch(phase){
+    case'PRE_VENT':{
+      const p=phaseProgress(elapsed,...PHASE.PRE_VENT);
+      vibration=0.5+p*0.5;
+      targetPressure=0.85;
+      break;
+    }
+    case'LIFT':{
+      const p=phaseProgress(elapsed,...PHASE.LIFT);
+      capLift=easeOutCubic(p)*5*scale;
+      vibration=1.5;
+      steamIntensity=p*0.3;
+      targetPressure=0.85-p*0.05;
+      recoilShake=p<0.3?(1-p/0.3)*2:0;
+      break;
+    }
+    case'FULL_VENT':{
+      const p=phaseProgress(elapsed,...PHASE.FULL_VENT);
+      capLift=5*scale;
+      vibration=2;
+      steamIntensity=1-p*0.2;
+      targetPressure=0.8-easeOutQuart(p)*0.65;
+      break;
+    }
+    case'DISSIPATE':{
+      const p=phaseProgress(elapsed,...PHASE.DISSIPATE);
+      capLift=5*scale*(1-p*0.3);
+      vibration=1*(1-p);
+      steamIntensity=0.8*(1-easeInQuad(p));
+      targetPressure=0.15-p*0.05;
+      break;
+    }
+    case'RESEAT':{
+      const p=phaseProgress(elapsed,...PHASE.RESEAT);
+      capLift=5*scale*(0.7)*(1-easeOutCubic(p));
+      if(p>0.8&&p<0.9)recoilShake=(1-(p-0.8)/0.1)*3;
+      vibration=p>0.8?recoilShake:0.3*(1-p);
+      steamIntensity=0;
+      targetPressure=0.1;
+      break;
+    }
+    case'COOLDOWN':{
+      capLift=0;
+      vibration=0;
+      steamIntensity=0;
+      targetPressure=0.1;
+      break;
+    }
+  }
+  
+  // Smooth gauge needle
+  gaugePressure+=(targetPressure-gaugePressure)*0.04*dt;
+  
+  // Spawn steam particles
+  if(steamIntensity>0&&!reducedMotion){
+    const nozzleWorldX=valveX+60*scale;
+    const nozzleWorldY=valveY-5*scale;
+    
+    // Dense steam particles
+    const spawnCount=Math.floor(steamIntensity*8*dt);
+    for(let i=0;i<spawnCount;i++){
+      const p=particles.find(p=>!p.alive);
+      if(p)p.spawn(nozzleWorldX,nozzleWorldY,steamIntensity);
+    }
+    
+    // Core jet particles
+    const jetCount=Math.floor(steamIntensity*5*dt);
+    for(let i=0;i<jetCount;i++){
+      const p=jetParticles.find(p=>!p.alive);
+      if(p)p.spawn(nozzleWorldX,nozzleWorldY,steamIntensity);
+    }
+  }
+  
+  // Update particles
+  particles.forEach(p=>{if(p.alive)p.update(dt)});
+  jetParticles.forEach(p=>{if(p.alive)p.update(dt)});
+  dustParticles.forEach(p=>{if(!reducedMotion)p.update()});
+  
+  // Draw ambient dust
+  dustParticles.forEach(p=>p.draw(ctx));
+  
+  // Draw backlit glow behind steam area
+  if(steamIntensity>0.1){
+    const glowX=valveX+150*scale;
+    const glowY=valveY-30*scale;
+    const glowR=200*scale*steamIntensity;
+    const glow=ctx.createRadialGradient(glowX,glowY,0,glowX,glowY,glowR);
+    glow.addColorStop(0,`rgba(255,255,255,${0.04*steamIntensity})`);
+    glow.addColorStop(0.5,`rgba(200,210,230,${0.02*steamIntensity})`);
+    glow.addColorStop(1,'rgba(150,160,180,0)');
+    ctx.fillStyle=glow;
+    ctx.fillRect(0,0,W,H);
+  }
+  
+  // Draw steam (back layer - larger, more diffuse)
+  ctx.globalCompositeOperation='screen';
+  particles.forEach(p=>p.draw(ctx));
+  ctx.globalCompositeOperation='source-over';
+  
+  // Draw valve
+  drawValve(valveX,valveY,scale,phase,elapsed,capLift,vibration+recoilShake);
+  
+  // Draw steam (front layer - core jet, drawn over valve for depth)
+  ctx.globalCompositeOperation='screen';
+  jetParticles.forEach(p=>p.draw(ctx));
+  ctx.globalCompositeOperation='source-over';
+  
+  // Draw gauge
+  const gaugeX=valveX;
+  const gaugeY=valveY-70*scale;
+  const gaugeR=30*scale;
+  drawGauge(gaugeX,gaugeY,gaugeR,gaugePressure,vibration>1);
+  
+  // Gauge connection pipe
+  ctx.strokeStyle='#333';
+  ctx.lineWidth=3*scale;
+  ctx.beginPath();
+  ctx.moveTo(gaugeX,gaugeY+gaugeR+4);
+  ctx.lineTo(valveX,valveY-30*scale);
+  ctx.stroke();
+  
+  // Status text
+  if(phase==='PRE_VENT'||phase==='LIFT'){
+    statusEl.textContent='⚠ OVERPRESSURE';
+    statusEl.style.color='#CC0000';
+  }else if(phase==='FULL_VENT'){
+    statusEl.textContent='▼ VENTING';
+    statusEl.style.color='#CCAA00';
+  }else if(phase==='DISSIPATE'){
+    statusEl.textContent='▼ DEPRESSURIZING';
+    statusEl.style.color='#88AA00';
+  }else{
+    statusEl.textContent='● SAFE';
+    statusEl.style.color='#00CC00';
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

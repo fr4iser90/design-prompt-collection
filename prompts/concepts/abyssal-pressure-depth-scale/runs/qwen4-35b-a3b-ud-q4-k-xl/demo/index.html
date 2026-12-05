@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abyssal Pressure Depth Scale</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --surface: #005f73;
+  --mid: #0a9396;
+  --abyss: #001219;
+  --accent: #94d2bd;
+  --glow: rgba(10, 147, 150, 0.4);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Space Grotesk', sans-serif;
+  background: var(--surface);
+  color: #e0fbfc;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* Particle Canvas */
+#particles {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Background Gradient Overlay */
+#bg-gradient {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  transition: background 0.1s ease-out;
+}
+
+/* Caustics Effect */
+#caustics {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.3;
+  background: 
+    radial-gradient(ellipse at 20% 30%, rgba(148, 210, 189, 0.1) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 70%, rgba(10, 147, 150, 0.08) 0%, transparent 50%);
+  animation: caustic-drift 8s ease-in-out infinite alternate;
+}
+
+@keyframes caustic-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-2%, -1%) scale(1.05); }
+}
+
+/* Main Container */
+.container {
+  position: relative;
+  z-index: 10;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* Hero Section */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 2rem 0;
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 8vw, 5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin-bottom: 1rem;
+  text-shadow: 0 0 40px rgba(10, 147, 150, 0.5);
+}
+
+.hero .subtitle {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.875rem;
+  color: var(--accent);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-bottom: 3rem;
+}
+
+.scroll-hint {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  color: rgba(224, 251, 252, 0.5);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* Depth Gauge - Desktop Sidebar */
+.depth-gauge {
+  position: fixed;
+  left: 2rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 60px;
+  height: 60vh;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.gauge-track {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  background: rgba(224, 251, 252, 0.1);
+  border-radius: 2px;
+}
+
+.gauge-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0%;
+  background: linear-gradient(to bottom, var(--accent), var(--mid));
+  border-radius: 2px;
+  transition: height 0.1s ease-out;
+  box-shadow: 0 0 10px var(--glow);
+}
+
+.gauge-marker {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 15px var(--accent);
+  transition: top 0.1s ease-out;
+}
+
+.gauge-label {
+  position: absolute;
+  left: 20px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.65rem;
+  white-space: nowrap;
+  color: rgba(224, 251, 252, 0.6);
+}
+
+/* Mobile Progress Bar */
+.mobile-progress {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: rgba(224, 251, 252, 0.1);
+  z-index: 100;
+}
+
+.mobile-progress-fill {
+  height: 100%;
+  background: linear-gradient(to right, var(--accent), var(--mid));
+  width: 0%;
+  transition: width 0.1s ease-out;
+}
+
+/* Data Panel - Fixed */
+.data-panel {
+  position: fixed;
+  top: 2rem;
+  right: 2rem;
+  z-index: 100;
+  padding: 1.25rem 1.5rem;
+  background: rgba(0, 18, 25, 0.7);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(10, 147, 150, 0.3);
+  border-radius: 12px;
+  box-shadow: 
+    0 0 30px rgba(10, 147, 150, 0.1),
+    inset 0 1px 0 rgba(148, 210, 189, 0.1);
+  transition: transform 0.2s ease-out, filter 0.2s ease-out;
+}
+
+.data-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.data-row:last-child {
+  margin-bottom: 0;
+}
+
+.data-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgba(224, 251, 252, 0.5);
+}
+
+.data-value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* Content Sections */
+.depth-section {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  padding: 4rem 0;
+  padding-left: 100px;
+}
+
+.content-card {
+  background: rgba(0, 18, 25, 0.4);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  border: 1px solid rgba(10, 147, 150, 0.2);
+  border-radius: 20px;
+  padding: 2.5rem;
+  max-width: 600px;
+  transform-origin: center center;
+  transition: transform 0.15s ease-out, filter 0.15s ease-out;
+  box-shadow: 
+    0 25px 50px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(148, 210, 189, 0.15),
+    0 0 60px rgba(10, 147, 150, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+
+.content-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(148, 210, 189, 0.3), transparent);
+}
+
+.zone-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--mid);
+  margin-bottom: 1rem;
+  padding: 0.4rem 0.8rem;
+  background: rgba(10, 147, 150, 0.15);
+  border-radius: 20px;
+  border: 1px solid rgba(10, 147, 150, 0.3);
+}
+
+.zone-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: glow-pulse 2s ease-in-out infinite;
+}
+
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 5px var(--accent); }
+  50% { box-shadow: 0 0 15px var(--accent), 0 0 25px var(--mid); }
+}
+
+.content-card h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+  color: #e0fbfc;
+}
+
+.depth-readout {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 2.5rem;
+  font-weight: 500;
+  color: var(--accent);
+  margin-bottom: 1rem;
+  text-shadow: 0 0 30px rgba(148, 210, 189, 0.3);
+}
+
+.content-card p {
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: rgba(224, 251, 252, 0.7);
+  font-weight: 300;
+}
+
+.pressure-stat {
+  display: flex;
+  gap: 2rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(10, 147, 150, 0.2);
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stat-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgba(224, 251, 252, 0.4);
+}
+
+.stat-value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 1rem;
+  color: var(--accent);
+}
+
+/* Entrance Animation */
+.fade-in {
+  opacity: 0;
+  transform: scale(0.95);
+  transition: opacity 0.6s ease-out, transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.fade-in.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Footer */
+.footer {
+  min-height: 50vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 4rem 2rem;
+}
+
+.footer p {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  color: rgba(224, 251, 252, 0.3);
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .depth-gauge {
+    display: none;
+  }
+  
+  .mobile-progress {
+    display: block;
+  }
+  
+  .data-panel {
+    top: auto;
+    bottom: 1rem;
+    right: 1rem;
+    left: 1rem;
+    padding: 1rem;
+  }
+  
+  .data-row {
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+  }
+  
+  .depth-section {
+    padding-left: 0;
+  }
+  
+  .content-card {
+    padding: 1.5rem;
+  }
+  
+  .pressure-stat {
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  
+  #caustics {
+    animation: none;
+  }
+  
+  .fade-in {
+    opacity: 1;
+    transform: none;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="bg-gradient"></div>
+<div id="caustics"></div>
+<canvas id="particles"></canvas>
+
+<!-- Mobile Progress -->
+<div class="mobile-progress">
+  <div class="mobile-progress-fill" id="mobileProgress"></div>
+</div>
+
+<!-- Desktop Depth Gauge -->
+<div class="depth-gauge" id="depthGauge">
+  <div class="gauge-track">
+    <div class="gauge-fill" id="gaugeFill"></div>
+    <div class="gauge-marker" id="gaugeMarker"></div>
+  </div>
+  <span class="gauge-label" style="top: 0;">0m</span>
+  <span class="gauge-label" style="top: 20%;">2,000m</span>
+  <span class="gauge-label" style="top: 40%;">4,000m</span>
+  <span class="gauge-label" style="top: 60%;">6,000m</span>
+  <span class="gauge-label" style="top: 80%;">8,000m</span>
+  <span class="gauge-label" style="bottom: 0;">10,000m</span>
+</div>
+
+<!-- Data Panel -->
+<div class="data-panel" id="dataPanel">
+  <div class="data-row">
+    <span class="data-label">Depth</span>
+    <span class="data-value" id="currentDepth">0 m</span>
+  </div>
+  <div class="data-row">
+    <span class="data-label">Pressure</span>
+    <span class="data-value" id="currentPressure">1 bar</span>
+  </div>
+  <div class="data-row">
+    <span class="data-label">Temp</span>
+    <span class="data-value" id="currentTemp">17°C</span>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Hero -->
+  <section class="hero">
+    <h1>Abyssal Pressure<br>Depth Scale</h1>
+    <p class="subtitle">Ocean Column · 0 — 10,000 meters</p>
+    <p class="scroll-hint">↓ Scroll to descend ↓</p>
+  </section>
+
+  <!-- Sunlight Zone -->
+  <section class="depth-section" data-depth="200">
+    <div class="content-card fade-in">
+      <div class="zone-indicator">
+        <span class="zone-dot"></span>
+        Epipelagic Zone
+      </div>
+      <h2>Sunlight Zone</h2>
+      <div class="depth-readout">0 — 200m</div>
+      <p>Where photosynthesis occurs and light still penetrates. Home to most marine life, coral reefs, and the surface ocean's thin warm layer.</p>
+      <div class="pressure-stat">
+        <div class="stat-item">
+          <span class="stat-label">Max Pressure</span>
+          <span class="stat-value">21 bar</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Light</span>
+          <span class="stat-value">100% → 1%</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Twilight Zone -->
+  <section class="depth-section" data-depth="1000">
+    <div class="content-card fade-in">
+      <div class="zone-indicator">
+        <span class="zone-dot"></span>
+        Mesopelagic Zone
+      </div>
+      <h2>Twilight Zone</h2>
+      <div class="depth-readout">200 — 1,000m</div>
+      <p>Dim blue-green light fades to darkness. Bioluminescence becomes the primary light source. Temperature drops rapidly through the thermocline.</p>
+      <div class="pressure-stat">
+        <div class="stat-item">
+          <span class="stat-label">Pressure</span>
+          <span class="stat-value">100 bar</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Temperature</span>
+          <span class="stat-value">4°C</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Midnight Zone -->
+  <section class="depth-section" data-depth="4000">
+    <div class="content-card fade-in">
+      <div class="zone-indicator">
+        <span class="zone-dot"></span>
+        Bathypelagic Zone
+      </div>
+      <h2>Midnight Zone</h2>
+      <div class="depth-readout">1,000 — 4,000m</div>
+      <p>Absolute darkness. No sunlight has ever reached here. Life relies on marine snow falling from above and hydrothermal vents. Pressure exceeds 400 atmospheres.</p>
+      <div class="pressure-stat">
+        <div class="stat-item">
+          <span class="stat-label">Pressure</span>
+          <span class="stat-value">400 bar</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Light</span>
+          <span class="stat-value">0%</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Abyssal Zone -->
+  <section class="depth-section" data-depth="6000">
+    <div class="content-card fade-in">
+      <div class="zone-indicator">
+        <span class="zone-dot"></span>
+        Abyssopelagic Zone
+      </div>
+      <h2>The Abyss</h2>
+      <div class="depth-readout">4,000 — 6,000m</div>
+      <p>Near-freezing temperatures, crushing pressure, and eternal night. The abyssal plains cover more than 50% of Earth's surface—the largest habitat on our planet.</p>
+      <div class="pressure-stat">
+        <div class="stat-item">
+          <span class="stat-label">Pressure</span>
+          <span class="stat-value">600 bar</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Temperature</span>
+          <span class="stat-value">2°C</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hadal Zone -->
+  <section class="depth-section" data-depth="10000">
+    <div class="content-card fade-in">
+      <div class="zone-indicator">
+        <span class="zone-dot"></span>
+        Hadopelagic Zone
+      </div>
+      <h2>Hadal Trenches</h2>
+      <div class="depth-readout">6,000 — 10,000m</div>
+      <p>The deepest trenches. Only in Challenger Deep does human reach 10,994m. Pressure here equals 1,100 elephants standing on a person's thumbnail.</p>
+      <div class="pressure-stat">
+        <div class="stat-item">
+          <span class="stat-label">Pressure</span>
+          <span class="stat-value">1,086 bar</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Explorers</span>
+          <span class="stat-value">~27 humans</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p>Ocean depth: Mean 3,795m · Maximum 10,994m (Challenger Deep)</p>
+    <p style="margin-top: 0.5rem;">Only 26.1% of the ocean floor has been mapped in detail.</p>
+  </footer>
+</div>
+
+<script>
+// Configuration
+const MAX_DEPTH = 10000;
+const MAX_PRESSURE = 1086; // bar at deepest point
+const SURFACE_TEMP = 17;
+const ABYSS_TEMP = 1;
+
+// State
+let scrollProgress = 0;
+let currentDepth = 0;
+
+// Elements
+const bgGradient = document.getElementById('bg-gradient');
+const gaugeFill = document.getElementById('gaugeFill');
+const gaugeMarker = document.getElementById('gaugeMarker');
+const mobileProgress = document.getElementById('mobileProgress');
+const dataPanel = document.getElementById('dataPanel');
+const depthDisplay = document.getElementById('currentDepth');
+const pressureDisplay = document.getElementById('currentPressure');
+const tempDisplay = document.getElementById('currentTemp');
+const cards = document.querySelectorAll('.content-card');
+const fadeElements = document.querySelectorAll('.fade-in');
+
+// Color interpolation
+function lerpColor(color1, color2, t) {
+  const r1 = parseInt(color1.slice(1, 3), 16);
+  const g1 = parseInt(color1.slice(3, 5), 16);
+  const b1 = parseInt(color1.slice(5, 7), 16);
+  const r2 = parseInt(color2.slice(1, 3), 16);
+  const g2 = parseInt(color2.slice(3, 5), 16);
+  const b2 = parseInt(color2.slice(5, 7), 16);
+  const r = Math.round(r1 + (r2 - r1) * t);
+  const g = Math.round(g1 + (g2 - g1) * t);
+  const b = Math.round(b1 + (b2 - b1) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// Multi-stop gradient
+function getBackgroundGradient(progress) {
+  const colors = ['#005f73', '#0a9396', '#003d47', '#001219'];
+  const segment = progress * (colors.length - 1);
+  const index = Math.floor(segment);
+  const t = segment - index;
+  
+  const c1 = colors[Math.min(index, colors.length - 1)];
+  const c2 = colors[Math.min(index + 1, colors.length - 1)];
+  const blended = lerpColor(c1, c2, t);
+  
+  return `linear-gradient(to bottom, ${c1} 0%, ${blended} 50%, #001219 100%)`;
+}
+
+// Update UI based on scroll
+function updateUI() {
+  const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  scrollProgress = Math.min(scrollTop / docHeight, 1);
+  
+  // Calculate depth
+  currentDepth = Math.round(scrollProgress * MAX_DEPTH);
+  
+  // Calculate pressure (exponential-ish for realism)
+  const pressure = Math.round(1 + scrollProgress * MAX_PRESSURE);
+  
+  // Calculate temperature (drops with depth)
+  const temp = (SURFACE_TEMP + (ABYSS_TEMP - SURFACE_TEMP) * scrollProgress).toFixed(1);
+  
+  // Update background
+  bgGradient.style.background = getBackgroundGradient(scrollProgress);
+  
+  // Update gauges
+  if (gaugeFill) gaugeFill.style.height = `${scrollProgress * 100}%`;
+  if (gaugeMarker) gaugeMarker.style.top = `${scrollProgress * 100}%`;
+  if (mobileProgress) mobileProgress.style.width = `${scrollProgress * 100}%`;
+  
+  // Update data panel
+  depthDisplay.textContent = `${currentDepth.toLocaleString()} m`;
+  pressureDisplay.textContent = `${pressure.toLocaleString()} bar`;
+  tempDisplay.textContent = `${temp}°C`;
+  
+  // Apply pressure compression to cards
+  const compression = 1 - (scrollProgress * 0.15); // scaleY from 1 to 0.85
+  const blur = scrollProgress * 2; // 0 to 2px
+  
+  cards.forEach(card => {
+    card.style.transform = `scaleY(${compression})`;
+    card.style.filter = `blur(${Math.min(blur * 0.5, 1)}px)`;
+  });
+  
+  // Data panel compression
+  dataPanel.style.transform = `scaleY(${1 - scrollProgress * 0.1})`;
+  
+  // Caustics fade
+  const caustics = document.getElementById('caustics');
+  caustics.style.opacity = Math.max(0, 0.3 - scrollProgress * 0.3);
+}
+
+// Intersection Observer for fade-in
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.2 });
+
+fadeElements.forEach(el => observer.observe(el));
+
+// Particles (Marine Snow)
+const canvas = document.getElementById('particles');
+const ctx = canvas.getContext('2d');
+let particles = [];
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+function createParticles() {
+  particles = [];
+  const count = Math.min(80, Math.floor(window.innerWidth / 15));
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      size: Math.random() * 2 + 0.5,
+      speedY: Math.random() * 0.3 + 0.1,
+      speedX: (Math.random() - 0.5) * 0.2,
+      opacity: Math.random() * 0.5 + 0.1
+    });
+  }
+}
+
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  const particleOpacity = 1 - scrollProgress * 0.7;
+  
+  particles.forEach(p => {
+    p.y -= p.speedY + scrollProgress * 0.5;
+    p.x += p.speedX;
+    
+    if (p.y < -10) {
+      p.y = canvas.height + 10;
+      p.x = Math.random() * canvas.width;
+    }
+    if (p.x < -10) p.x = canvas.width + 10;
+    if (p.x > canvas.width + 10) p.x = -10;
+    
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(148, 210, 189, ${p.opacity * particleOpacity})`;
+    ctx.fill();
+  });
+  
+  requestAnimationFrame(animateParticles);
+}
+
+// Event Listeners
+window.addEventListener('scroll', updateUI, { passive: true });
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  createParticles();
+});
+
+// Initialize
+resizeCanvas();
+createParticles();
+animateParticles();
+updateUI();
+</script>
+</body>
+</html>

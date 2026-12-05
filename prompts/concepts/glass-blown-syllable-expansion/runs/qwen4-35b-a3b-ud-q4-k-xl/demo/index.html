@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glass Blown Syllable Expansion</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: crosshair;
+    font-family: 'Cormorant Garamond', serif;
+  }
+
+  .furnace-glow {
+    position: fixed;
+    width: 600px;
+    height: 600px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(255,69,0,0.06) 0%, transparent 70%);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    z-index: 0;
+  }
+
+  .furnace-glow.active {
+    opacity: 1;
+  }
+
+  .hero-container {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    user-select: none;
+  }
+
+  .main-word {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0;
+    line-height: 1;
+    margin-bottom: 2rem;
+  }
+
+  .syllable-group {
+    display: inline-flex;
+    align-items: baseline;
+  }
+
+  .letter {
+    display: inline-block;
+    color: #ffffff;
+    font-weight: 300;
+    will-change: transform, color, filter, opacity;
+    transition: none;
+    position: relative;
+    opacity: 0;
+  }
+
+  .letter.entered {
+    opacity: 1;
+    transition: opacity 0.6s ease;
+  }
+
+  .subtitle {
+    font-size: clamp(0.7rem, 1.5vw, 1rem);
+    font-weight: 300;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: #555;
+    opacity: 0;
+    animation: fadeInSub 1.5s ease 1.2s forwards;
+  }
+
+  @keyframes fadeInSub {
+    to { opacity: 1; }
+  }
+
+  .ember {
+    position: fixed;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter {
+      transition: transform 0.3s ease, color 0.3s ease !important;
+    }
+    .furnace-glow {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .subtitle {
+      letter-spacing: 0.3em;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="furnace-glow" id="furnaceGlow"></div>
+
+<div class="hero-container">
+  <div class="main-word" id="mainWord"></div>
+  <div class="subtitle">thermal typography study</div>
+</div>
+
+<script>
+(function() {
+  const WORD = "MOLTEN";
+  const mainWordEl = document.getElementById('mainWord');
+  const furnaceGlow = document.getElementById('furnaceGlow');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Build letters
+  const letters = [];
+  for (let i = 0; i < WORD.length; i++) {
+    const span = document.createElement('span');
+    span.className = 'letter';
+    span.textContent = WORD[i];
+    span.dataset.index = i;
+    mainWordEl.appendChild(span);
+    letters.push({
+      el: span,
+      heat: 0,
+      targetHeat: 0,
+      scale: 1,
+      scaleX: 1,
+      scaleY: 1,
+      velocityScale: 0,
+      rect: null
+    });
+  }
+
+  // Font size responsive
+  function setFontSize() {
+    const vw = window.innerWidth;
+    let size;
+    if (vw > 1200) size = 9;
+    else if (vw > 768) size = 10;
+    else size = 12;
+    letters.forEach(l => {
+      l.el.style.fontSize = size + 'rem';
+    });
+  }
+  setFontSize();
+  window.addEventListener('resize', () => {
+    setFontSize();
+    updateRects();
+  });
+
+  function updateRects() {
+    letters.forEach(l => {
+      l.rect = l.el.getBoundingClientRect();
+    });
+  }
+
+  // Entrance animation
+  setTimeout(() => {
+    updateRects();
+    letters.forEach((l, i) => {
+      setTimeout(() => {
+        l.el.classList.add('entered');
+      }, i * 120);
+    });
+  }, 300);
+
+  // Mouse tracking
+  let mouseX = -9999, mouseY = -9999;
+  let mouseActive = false;
+
+  document.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    mouseActive = true;
+    furnaceGlow.style.left = mouseX + 'px';
+    furnaceGlow.style.top = mouseY + 'px';
+    furnaceGlow.classList.add('active');
+  });
+
+  document.addEventListener('mouseleave', () => {
+    mouseActive = false;
+    furnaceGlow.classList.remove('active');
+  });
+
+  // Touch support
+  document.addEventListener('touchstart', handleTouch, { passive: true });
+  document.addEventListener('touchmove', handleTouch, { passive: true });
+  document.addEventListener('touchend', () => {
+    mouseX = -9999;
+    mouseY = -9999;
+    mouseActive = false;
+    furnaceGlow.classList.remove('active');
+  });
+
+  function handleTouch(e) {
+    const touch = e.touches[0];
+    if (touch) {
+      mouseX = touch.clientX;
+      mouseY = touch.clientY;
+      mouseActive = true;
+      furnaceGlow.style.left = mouseX + 'px';
+      furnaceGlow.style.top = mouseY + 'px';
+      furnaceGlow.classList.add('active');
+    }
+  }
+
+  // Ember particles at peak heat
+  const embers = [];
+  function spawnEmber(x, y) {
+    if (reducedMotion || embers.length > 30) return;
+    const el = document.createElement('div');
+    el.className = 'ember';
+    document.body.appendChild(el);
+    const ember = {
+      el,
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 2,
+      vy: -Math.random() * 3 - 1,
+      life: 1,
+      decay: 0.02 + Math.random() * 0.03,
+      size: 1 + Math.random() * 3
+    };
+    el.style.width = ember.size + 'px';
+    el.style.height = ember.size + 'px';
+    embers.push(ember);
+  }
+
+  function updateEmbers() {
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i];
+      e.x += e.vx;
+      e.y += e.vy;
+      e.life -= e.decay;
+      if (e.life <= 0) {
+        e.el.remove();
+        embers.splice(i, 1);
+      } else {
+        e.el.style.left = e.x + 'px';
+        e.el.style.top = e.y + 'px';
+        e.el.style.opacity = e.life;
+        e.el.style.background = `rgba(255, ${Math.floor(69 + 186 * e.life)}, 0, ${e.life})`;
+        e.el.style.boxShadow = `0 0 ${e.size * 2}px rgba(255,69,0,${e.life * 0.5})`;
+      }
+    }
+  }
+
+  // Color interpolation helpers
+  function lerpColor(heat) {
+    // white (#fff) -> amber (#ffb347) -> orange (#ff4500) -> white-hot (#fffbe6)
+    let r, g, b;
+    if (heat < 0.3) {
+      // white to amber
+      const t = heat / 0.3;
+      r = 255;
+      g = Math.round(255 - t * (255 - 179));
+      b = Math.round(255 - t * (255 - 71));
+    } else if (heat < 0.7) {
+      // amber to orange-red
+      const t = (heat - 0.3) / 0.4;
+      r = 255;
+      g = Math.round(179 - t * (179 - 69));
+      b = Math.round(71 - t * 71);
+    } else {
+      // orange to white-hot
+      const t = (heat - 0.7) / 0.3;
+      r = 255;
+      g = Math.round(69 + t * (251 - 69));
+      b = Math.round(0 + t * (230 - 0));
+    }
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function getGlowColor(heat) {
+    if (heat < 0.2) return 'transparent';
+    if (heat < 0.5) {
+      const t = (heat - 0.2) / 0.3;
+      return `rgba(255, 180, 70, ${t * 0.8})`;
+    }
+    if (heat < 0.85) {
+      const t = (heat - 0.5) / 0.35;
+      return `rgba(255, 69, 0, ${0.8 + t * 0.2})`;
+    }
+    return `rgba(255, 250, 230, 1)`;
+  }
+
+  // Heat radius
+  const HEAT_RADIUS = 250;
+  const COOL_RATE = 0.015;
+  const HEAT_RATE = 0.08;
+
+  // Animation loop
+  let lastTime = performance.now();
+  let frameCount = 0;
+
+  function animate(now) {
+    const dt = Math.min((now - lastTime) / 16.667, 3); // normalize to ~60fps
+    lastTime = now;
+    frameCount++;
+
+    let maxHeatGlobal = 0;
+
+    letters.forEach((letter, idx) => {
+      if (!letter.rect && frameCount % 60 === 0) updateRects();
+
+      // Calculate distance from mouse to letter center
+      let dist = Infinity;
+      if (letter.rect) {
+        const cx = letter.rect.left + letter.rect.width / 2;
+        const cy = letter.rect.top + letter.rect.height / 2;
+        const dx = mouseX - cx;
+        const dy = mouseY - cy;
+        dist = Math.sqrt(dx * dx + dy * dy);
+      }
+
+      // Set target heat based on proximity
+      if (mouseActive && dist < HEAT_RADIUS) {
+        const proximity = 1 - (dist / HEAT_RADIUS);
+        letter.targetHeat = proximity * proximity; // quadratic falloff for more dramatic effect
+      } else {
+        letter.targetHeat = 0;
+      }
+
+      // Update heat with different rates for heating vs cooling
+      if (letter.targetHeat > letter.heat) {
+        letter.heat += (letter.targetHeat - letter.heat) * HEAT_RATE * dt;
+      } else {
+        letter.heat += (letter.targetHeat - letter.heat) * COOL_RATE * dt;
+      }
+
+      // Clamp
+      letter.heat = Math.max(0, Math.min(1, letter.heat));
+      maxHeatGlobal = Math.max(maxHeatGlobal, letter.heat);
+
+      // Spring physics for scale (non-uniform bulging)
+      const targetScale = 1 + letter.heat * 0.45;
+      const springK = 0.08;
+      const damping = 0.7;
+
+      // Asymmetric scaling — wider than tall for "blown glass" feel
+      const scaleXTarget = targetScale + letter.heat * 0.15;
+      const scaleYTarget = targetScale - letter.heat * 0.05;
+
+      // Spring integration
+      const scaleForceX = (scaleXTarget - letter.scaleX) * springK;
+      letter.velocityScale += scaleForceX * dt;
+      letter.velocityScale *= damping;
+      letter.scaleX += letter.velocityScale * dt;
+      letter.scaleY += (scaleYTarget - letter.scaleY) * springK * dt;
+
+      // Apply transforms and styles
+      const h = letter.heat;
+      const blur = h > 0.6 ? (h - 0.6) * 1.5 : 0;
+      const glowColor = getGlowColor(h);
+      const color = lerpColor(h);
+
+      // Opacity: slightly less than 1 at peak heat for transparency effect
+      const opacity = 1 - h * 0.15;
+
+      letter.el.style.transform = `scale(${letter.scaleX.toFixed(4)}, ${letter.scaleY.toFixed(4)})`;
+      letter.el.style.color = color;
+      letter.el.style.opacity = opacity;
+
+      if (blur > 0.05) {
+        letter.el.style.filter = `blur(${blur.toFixed(2)}px) drop-shadow(0 0 ${Math.round(h * 25)}px ${glowColor}) drop-shadow(0 0 ${Math.round(h * 50)}px rgba(255,69,0,${h * 0.3}))`;
+      } else if (h > 0.05) {
+        letter.el.style.filter = `drop-shadow(0 0 ${Math.round(h * 20)}px ${glowColor})`;
+      } else {
+        letter.el.style.filter = 'none';
+      }
+
+      // Spawn embers at high heat
+      if (h > 0.7 && Math.random() < 0.15 && letter.rect) {
+        spawnEmber(
+          letter.rect.left + Math.random() * letter.rect.width,
+          letter.rect.top + Math.random() * letter.rect.height
+        );
+      }
+
+      // Internal gradient simulation via text-shadow for refraction look
+      if (h > 0.4) {
+        const spread = Math.round(h * 3);
+        letter.el.style.textShadow = `
+          ${spread}px ${spread}px ${Math.round(h * 10)}px rgba(135,206,235,${h * 0.3}),
+          -${spread}px -${spread}px ${Math.round(h * 8)}px rgba(255,140,0,${h * 0.2}),
+          0 0 ${Math.round(h * 30)}px rgba(255,69,0,${h * 0.4})
+        `;
+      } else {
+        letter.el.style.textShadow = 'none';
+      }
+    });
+
+    // Update embers
+    updateEmbers();
+
+    requestAnimationFrame(animate);
+  }
+
+  // Recalculate rects periodically and on scroll/resize
+  setInterval(updateRects, 500);
+  window.addEventListener('scroll', updateRects);
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

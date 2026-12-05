@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dust Devil Shadow Play</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{overflow:hidden;background:#dcd4c8;font-family:'Space Mono',monospace}
+  canvas{display:block;width:100vw;height:100vh;cursor:default}
+  #hud{position:fixed;bottom:20px;left:24px;color:#5c5854;font-size:11px;letter-spacing:.08em;line-height:1.7;opacity:0;transition:opacity 1.5s ease;pointer-events:none;user-select:none}
+  #hud.visible{opacity:.7}
+  #brand{position:fixed;top:20px;left:24px;color:#5c5854;font-size:13px;letter-spacing:.15em;text-transform:uppercase;opacity:0;transition:opacity 2s ease;pointer-events:none;user-select:none}
+  #brand.visible{opacity:.5}
+  @media(max-width:768px){
+    #hud{font-size:10px;bottom:14px;left:16px}
+    #brand{font-size:11px;top:14px;left:16px}
+  }
+</style>
+</head>
+<body>
+<div id="brand">Dust Devil Shadow Play</div>
+<canvas id="c"></canvas>
+<div id="hud">
+  <span id="ws">WIND &mdash;&mdash;</span><br>
+  <span id="tm">TIME &mdash;&mdash;</span>
+</div>
+<script>
+(function(){
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('hud');
+  const brand = document.getElementById('brand');
+  const wsEl = document.getElementById('ws');
+  const tmEl = document.getElementById('tm');
+
+  let W, H, dpr;
+  let grainPattern = null;
+  let time = 0;
+  let shadowX = -0.15;
+  let scrollEnergy = 0;
+  let isPaused = false;
+  let pauseFade = 0;
+  let speedMultiplier = 1;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let particles = [];
+  let sandGrains = [];
+  let lastTime = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    generateGrain();
+    generateSandGrains();
+  }
+
+  // Pre-render grain texture to offscreen canvas
+  let grainCanvas, grainCtx;
+  function generateGrain() {
+    const size = 256;
+    if (!grainCanvas) {
+      grainCanvas = document.createElement('canvas');
+      grainCtx = grainCanvas.getContext('2d');
+    }
+    grainCanvas.width = size;
+    grainCanvas.height = size;
+    const imgData = grainCtx.createImageData(size, size);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.random() * 30 - 15;
+      d[i] = 220 + v;
+      d[i+1] = 212 + v;
+      d[i+2] = 200 + v;
+      d[i+3] = 255;
+    }
+    grainCtx.putImageData(imgData, 0, 0);
+    grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+  }
+
+  function generateSandGrains() {
+    sandGrains = [];
+    const count = Math.floor(W * H / 800);
+    for (let i = 0; i < count; i++) {
+      sandGrains.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.2 + 0.3,
+        brightness: Math.random() * 0.15 + 0.05,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  // Simplex-like noise
+  function noise2D(x, y) {
+    const sin1 = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return sin1 - Math.floor(sin1);
+  }
+
+  function smoothNoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const n00 = noise2D(ix, iy);
+    const n10 = noise2D(ix + 1, iy);
+    const n01 = noise2D(ix, iy + 1);
+    const n11 = noise2D(ix + 1, iy + 1);
+    const nx0 = n00 * (1 - sx) + n10 * sx;
+    const nx1 = n01 * (1 - sx) + n11 * sx;
+    return nx0 * (1 - sy) + nx1 * sy;
+  }
+
+  function fbm(x, y, octaves) {
+    let val = 0, amp = 0.5, freq = 1;
+    for (let i = 0; i < octaves; i++) {
+      val += amp * smoothNoise(x * freq, y * freq);
+      amp *= 0.5;
+      freq *= 2.0;
+    }
+    return val;
+  }
+
+  // Dust particles in the wake
+  class Particle {
+    constructor(x, y) {
+      this.x = x + (Math.random() - 0.5) * 30;
+      this.y = y + (Math.random() - 0.5) * 10;
+      this.vx = (Math.random() - 0.3) * 0.5;
+      this.vy = -Math.random() * 0.8 - 0.2;
+      this.life = 1;
+      this.decay = Math.random() * 0.015 + 0.008;
+      this.size = Math.random() * 2.5 + 0.5;
+    }
+    update(dt) {
+      this.x += this.vx * dt * 60;
+      this.y += this.vy * dt * 60;
+      this.life -= this.decay * dt * 60;
+      this.vy -= 0.005 * dt * 60;
+    }
+    draw(ctx) {
+      if (this.life <= 0) return;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(180,170,155,${this.life * 0.3})`;
+      ctx.fill();
+    }
+  }
+
+  function getShadowParams(t) {
+    // Time of day simulation: affects shadow length
+    const dayProgress = (Math.sin(t * 0.05) + 1) / 2; // 0=dawn, 1=noon-ish
+    const effectiveDay = dayProgress * (1 - scrollEnergy * 0.5);
+    
+    // Shadow stretch: longer at dawn/dusk
+    const baseStretch = 3.5 - effectiveDay * 2.5;
+    const stretch = baseStretch + Math.sin(t * 0.3) * 0.3;
+    
+    // Width varies with wobble
+    const baseWidth = 25 + Math.sin(t * 0.7) * 5 + Math.sin(t * 1.3) * 3;
+    
+    return { stretch, baseWidth, effectiveDay };
+  }
+
+  function drawShadow(cx, cy, t, opacity) {
+    const { stretch, baseWidth, effectiveDay } = getShadowParams(t);
+    
+    // Sun angle from left-low
+    const sunAngle = -0.15 + Math.sin(t * 0.05) * 0.05;
+    
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(sunAngle);
+    
+    // Multiple soft layers for diffused shadow
+    const layers = 8;
+    for (let l = layers; l >= 0; l--) {
+      const lFactor = l / layers;
+      const alpha = opacity * (0.06 + lFactor * 0.02) * (1 - lFactor * 0.3);
+      const expand = l * 4;
+      
+      ctx.beginPath();
+      
+      // Build organic shadow shape with wobbling column
+      const segments = 40;
+      const shadowLength = 80 * stretch;
+      
+      // Top points (left side of elongated shadow)
+      const points = [];
+      for (let i = 0; i <= segments; i++) {
+        const frac = i / segments;
+        const yPos = -shadowLength * frac;
+        
+        // Column width narrows toward top
+        const taper = 1 - frac * 0.6;
+        // Wobble
+        const wobbleX = Math.sin(frac * 4 + t * 2.5) * (8 + frac * 12) 
+                        + Math.sin(frac * 7 + t * 1.8) * (3 + frac * 5)
+                        + Math.sin(frac * 2 + t * 0.9) * (5 + frac * 8);
+        const wobbleScale = 1 + Math.sin(frac * 3 + t * 1.5) * 0.15;
+        
+        const halfW = (baseWidth * taper * wobbleScale + expand) ;
+        
+        points.push({
+          lx: wobbleX - halfW,
+          rx: wobbleX + halfW,
+          y: yPos
+        });
+      }
+      
+      // Draw as filled path
+      ctx.moveTo(points[0].lx, 0);
+      for (let i = 1; i <= segments; i++) {
+        const p = points[i];
+        const pp = points[i-1];
+        const cpx = (p.lx + pp.lx) / 2;
+        const cpy = (p.y + pp.y) / 2;
+        ctx.quadraticCurveTo(pp.lx, pp.y, cpx, cpy);
+      }
+      // Right side going back down
+      for (let i = segments; i >= 0; i--) {
+        const p = points[i];
+        if (i === segments) {
+          ctx.lineTo(p.rx, p.y);
+        } else {
+          const pn = points[i + 1];
+          const cpx = (p.rx + pn.rx) / 2;
+          const cpy = (p.y + pn.y) / 2;
+          ctx.quadraticCurveTo(pn.rx, pn.y, cpx, cpy);
+        }
+      }
+      ctx.closePath();
+      
+      // Gradient fill: darker at base, lighter at top
+      const grad = ctx.createLinearGradient(0, 0, 0, -shadowLength);
+      grad.addColorStop(0, `rgba(92,88,84,${alpha * 1.2})`);
+      grad.addColorStop(0.3, `rgba(92,88,84,${alpha})`);
+      grad.addColorStop(0.7, `rgba(92,88,84,${alpha * 0.6})`);
+      grad.addColorStop(1, `rgba(92,88,84,0)`);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+    
+    // Add a concentrated dark core
+    ctx.save();
+    ctx.filter = `blur(${6}px)`;
+    const coreAlpha = opacity * 0.15;
+    const coreGrad = ctx.createLinearGradient(0, 0, 0, -60 * stretch);
+    coreGrad.addColorStop(0, `rgba(80,76,72,${coreAlpha})`);
+    coreGrad.addColorStop(0.5, `rgba(80,76,72,${coreAlpha * 0.5})`);
+    coreGrad.addColorStop(1, `rgba(80,76,72,0)`);
+    ctx.fillStyle = coreGrad;
+    
+    const coreWobble = Math.sin(t * 2.5) * 5;
+    ctx.beginPath();
+    ctx.ellipse(coreWobble, -20 * stretch, baseWidth * 0.4, 20 * stretch, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    
+    ctx.restore();
+  }
+
+  function drawGround(t) {
+    // Base ground color
+    ctx.fillStyle = '#f0e9e0';
+    ctx.fillRect(0, 0, W, H);
+    
+    // Subtle gradient for depth (lighter at top/horizon)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, 'rgba(240,233,224,1)');
+    skyGrad.addColorStop(0.15, 'rgba(235,226,215,1)');
+    skyGrad.addColorStop(0.5, 'rgba(220,212,200,1)');
+    skyGrad.addColorStop(1, 'rgba(210,200,188,1)');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+    
+    // Apply grain
+    if (grainPattern) {
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = grainPattern;
+      // Slowly drift the grain
+      ctx.translate(Math.sin(t * 0.1) * 2, Math.cos(t * 0.08) * 1);
+      ctx.fillRect(-5, -5, W + 10, H + 10);
+      ctx.restore();
+    }
+    
+    // Sand detail grains
+    ctx.save();
+    for (const g of sandGrains) {
+      const flickr = Math.sin(t * 0.5 + g.phase) * 0.3 + 0.7;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(240,233,224,${g.brightness * flickr})`;
+      ctx.fill();
+    }
+    ctx.restore();
+    
+    // Horizon haze line
+    const hazeY = H * 0.08;
+    const hazeGrad = ctx.createLinearGradient(0, hazeY - 20, 0, hazeY + 40);
+    hazeGrad.addColorStop(0, 'rgba(138,130,120,0)');
+    hazeGrad.addColorStop(0.4, 'rgba(138,130,120,0.06)');
+    hazeGrad.addColorStop(0.6, 'rgba(138,130,120,0.04)');
+    hazeGrad.addColorStop(1, 'rgba(138,130,120,0)');
+    ctx.fillStyle = hazeGrad;
+    ctx.fillRect(0, hazeY - 20, W, 60);
+  }
+
+  function spawnParticles(cx, cy, t) {
+    if (reducedMotion) return;
+    const rate = 0.3 + scrollEnergy * 0.5;
+    if (Math.random() < rate) {
+      particles.push(new Particle(cx, cy));
+    }
+    if (particles.length > 80) {
+      particles.splice(0, particles.length - 80);
+    }
+  }
+
+  function updateHUD(t) {
+    const windSpeed = (12 + Math.sin(t * 0.7) * 5 + scrollEnergy * 20).toFixed(1);
+    const hour = Math.floor(6 + ((Math.sin(t * 0.05) + 1) / 2) * 6);
+    const min = Math.floor(((t * 3) % 60));
+    wsEl.textContent = `WIND ${windSpeed} KM/H`;
+    tmEl.textContent = `TIME ${String(hour).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+  }
+
+  function animate(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const rawDt = (timestamp - lastTime) / 1000;
+    const dt = Math.min(rawDt, 0.05); // Cap delta
+    lastTime = timestamp;
+    
+    if (reducedMotion) {
+      // Static scene for reduced motion
+      time = 5;
+    } else {
+      time += dt * speedMultiplier;
+    }
+    
+    // Decay scroll energy
+    scrollEnergy *= 0.97;
+    if (scrollEnergy < 0.001) scrollEnergy = 0;
+    
+    // Pause fade
+    if (isPaused) {
+      pauseFade = Math.min(pauseFade + dt * 2, 1);
+    } else {
+      pauseFade = Math.max(pauseFade - dt * 1.5, 0);
+    }
+    
+    // Move shadow
+    if (!isPaused && !reducedMotion) {
+      shadowX += dt * 0.02 * speedMultiplier * (1 + scrollEnergy * 2);
+      if (shadowX > 1.3) shadowX = -0.2;
+    }
+    
+    const opacity = 1 - pauseFade * 0.8;
+    const cx = shadowX * W;
+    const cy = H * 0.72;
+    
+    // Draw
+    drawGround(time);
+    
+    // Ground disturbance near shadow base
+    if (opacity > 0.1) {
+      ctx.save();
+      const disturbGrad = ctx.createRadialGradient(cx, cy + 5, 0, cx, cy + 5, 60);
+      disturbGrad.addColorStop(0, `rgba(180,170,155,${0.15 * opacity})`);
+      disturbGrad.addColorStop(0.5, `rgba(190,180,165,${0.08 * opacity})`);
+      disturbGrad.addColorStop(1, 'rgba(200,190,175,0)');
+      ctx.fillStyle = disturbGrad;
+      ctx.fillRect(cx - 80, cy - 20, 160, 50);
+      ctx.restore();
+    }
+    
+    // Spawn and draw particles
+    if (shadowX > -0.05 && shadowX < 1.1) {
+      spawnParticles(cx, cy, time);
+    }
+    
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].update(dt);
+      if (particles[i].life <= 0) {
+        particles.splice(i, 1);
+      } else {
+        particles[i].draw(ctx);
+      }
+    }
+    
+    // Draw the shadow
+    if (shadowX > -0.25 && shadowX < 1.25) {
+      drawShadow(cx, cy, time, opacity);
+    }
+    
+    // Subtle vignette
+    const vigGrad = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.3, W/2, H/2, Math.max(W,H)*0.8);
+    vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    vigGrad.addColorStop(1, 'rgba(0,0,0,0.08)');
+    ctx.fillStyle = vigGrad;
+    ctx.fillRect(0, 0, W, H);
+    
+    // Update HUD every ~30 frames
+    if (Math.floor(time * 30) % 30 === 0) {
+      updateHUD(time);
+    }
+    
+    requestAnimationFrame(animate);
+  }
+
+  // Interactions
+  let scrollTimeout;
+  window.addEventListener('wheel', (e) => {
+    scrollEnergy = Math.min(scrollEnergy + Math.abs(e.deltaY) / 500, 1);
+    clearTimeout(scrollTimeout);
+    scrollTimeout = setTimeout(() => { scrollEnergy *= 0.5; }, 100);
+  }, { passive: true });
+
+  // Touch for mobile
+  let touchStartY = 0;
+  window.addEventListener('touchstart', (e) => {
+    touchStartY = e.touches[0].clientY;
+    // Tap detection
+    isPaused = !isPaused;
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    scrollEnergy = Math.min(scrollEnergy + dy / 300, 1);
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  // Keyboard
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      isPaused = !isPaused;
+    }
+  });
+
+  // Init
+  window.addEventListener('resize', resize);
+  resize();
+  
+  // Show UI after a moment
+  setTimeout(() => {
+    hud.classList.add('visible');
+    brand.classList.add('visible');
+  }, 800);
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

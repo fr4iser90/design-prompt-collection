@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Microfilm Reel Focus</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --blur-val: 4;
+    --opacity-val: 0.6;
+    --focus-progress: 0;
+    --bg: #e0e0e0;
+    --text: #2b2b2b;
+    --green: #00ff00;
+  }
+
+  body {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Vignette */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.15) 100%);
+    z-index: 100;
+  }
+
+  /* Scanline overlay */
+  .scanline-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 99;
+    overflow: hidden;
+  }
+
+  .scanline-overlay::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: rgba(0,0,0,0.08);
+    animation: scanMove 3s linear infinite;
+  }
+
+  @keyframes scanMove {
+    0% { top: -2px; }
+    100% { top: 100vh; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scanline-overlay::before {
+      animation: none;
+      opacity: 0;
+    }
+    .reel-spinner { animation: none !important; }
+    .focus-indicator.locked { animation: none !important; }
+  }
+
+  .main-container {
+    width: 90%;
+    max-width: 800px;
+    position: relative;
+    z-index: 10;
+  }
+
+  /* Header / Brand */
+  .header {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  .brand-title {
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    line-height: 1.1;
+    color: var(--text);
+  }
+
+  .subtitle {
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-top: 8px;
+    opacity: 0.5;
+  }
+
+  /* Microfilm Reader Card */
+  .reader-card {
+    background: #d6d6d6;
+    border-radius: 4px;
+    padding: 30px;
+    box-shadow: 
+      inset 0 1px 0 rgba(255,255,255,0.3),
+      0 2px 20px rgba(0,0,0,0.08);
+    position: relative;
+    border: 1px solid #c0c0c0;
+  }
+
+  /* Reel mechanism visual */
+  .reel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #bbb;
+  }
+
+  .reel-icon {
+    width: 40px;
+    height: 40px;
+    border: 3px solid #999;
+    border-radius: 50%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .reel-icon::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    background: #999;
+    border-radius: 50%;
+  }
+
+  .reel-spinner {
+    animation: spinReel 4s linear infinite;
+  }
+
+  @keyframes spinReel {
+    to { transform: rotate(360deg); }
+  }
+
+  .reel-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #777;
+  }
+
+  /* Focus Indicator */
+  .focus-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .focus-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #555;
+    transition: background 0.1s, box-shadow 0.1s;
+  }
+
+  .focus-indicator.locked {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green), 0 0 16px rgba(0,255,0,0.3);
+    animation: lockPulse 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  @keyframes lockPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.6); }
+    100% { transform: scale(1); }
+  }
+
+  .focus-text {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #777;
+    transition: color 0.2s;
+  }
+
+  .focus-text.active {
+    color: var(--green);
+  }
+
+  /* Document area with blur */
+  .document-area {
+    min-height: 180px;
+    padding: 20px;
+    background: #eaeaea;
+    border: 1px solid #ccc;
+    margin-bottom: 24px;
+    position: relative;
+    filter: blur(calc(var(--blur-val) * 1px));
+    opacity: var(--opacity-val);
+    transition: filter 0.05s linear, opacity 0.05s linear;
+    will-change: filter, opacity;
+  }
+
+  .document-area p {
+    font-size: clamp(0.8rem, 2vw, 0.95rem);
+    line-height: 1.7;
+    margin-bottom: 12px;
+  }
+
+  .document-area p:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Slider control */
+  .control-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #777;
+  }
+
+  .slider-track {
+    position: relative;
+    width: 100%;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .slider-rail {
+    width: 100%;
+    height: 4px;
+    background: #aaa;
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .slider-fill {
+    height: 100%;
+    background: var(--text);
+    width: calc(var(--focus-progress) * 1%);
+    transition: width 0.05s linear;
+  }
+
+  .slider-thumb {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--focus-progress) * 1%);
+    transform: translate(-50%, -50%);
+    width: 20px;
+    height: 20px;
+    background: var(--text);
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    transition: left 0.05s linear;
+  }
+
+  .slider-thumb::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    border: 2px solid #d6d6d6;
+  }
+
+  /* Tick marks on slider */
+  .tick-marks {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+
+  .tick {
+    width: 1px;
+    height: 6px;
+    background: #999;
+  }
+
+  /* Scroll hint */
+  .scroll-hint {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #999;
+    opacity: 0.7;
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 600px) {
+    .reader-card {
+      padding: 20px;
+    }
+    .document-area {
+      min-height: 140px;
+      padding: 15px;
+    }
+    .slider-track {
+      height: 44px;
+    }
+    .slider-thumb {
+      width: 26px;
+      height: 26px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="scanline-overlay"></div>
+
+<div class="main-container">
+  <header class="header">
+    <h1 class="brand-title">Microfilm Reel Focus</h1>
+    <p class="subtitle">Optical Archive Reader — Est. 1964</p>
+  </header>
+
+  <div class="reader-card">
+    <div class="reel-header">
+      <div class="reel-icon reel-spinner">
+      </div>
+      <span class="reel-label">Reel No. 0472-B</span>
+      <div class="focus-status">
+        <div class="focus-indicator" id="focusDot"></div>
+        <span class="focus-text" id="focusText">Out of Focus</span>
+      </div>
+    </div>
+
+    <div class="document-area" id="docArea">
+      <p>THE FOLLOWING RECORD IS TRANSCRIBED FROM ORIGINAL MICROFILM ARCHIVE, CATALOGUED UNDER REFERENCE CODE MF-1964-0472B.</p>
+      <p>All observations herein were recorded under standard laboratory conditions and have been verified against the primary source documents held in the central repository.</p>
+      <p>This document contains confidential material. Distribution is restricted to authorized personnel only.</p>
+    </div>
+
+    <div class="control-section">
+      <div class="control-label">
+        <span>Focus Adjustment</span>
+        <span id="percentLabel">0%</span>
+      </div>
+      <div class="slider-track" id="sliderTrack">
+        <div class="slider-rail">
+          <div class="slider-fill"></div>
+        </div>
+        <div class="slider-thumb" id="thumb"></div>
+      </div>
+      <div class="tick-marks">
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+        <span class="tick"></span>
+      </div>
+    </div>
+  </div>
+
+  <p class="scroll-hint">Drag slider or scroll to adjust focus</p>
+</div>
+
+<script>
+(function() {
+  const root = document.documentElement;
+  const docArea = document.getElementById('docArea');
+  const focusDot = document.getElementById('focusDot');
+  const focusText = document.getElementById('focusText');
+  const percentLabel = document.getElementById('percentLabel');
+  const sliderTrack = document.getElementById('sliderTrack');
+  const thumb = document.getElementById('thumb');
+
+  let progress = 0; // 0–100
+  let isDragging = false;
+  let wasLocked = false;
+
+  function setProgress(val) {
+    progress = Math.max(0, Math.min(100, val));
+    
+    // Non-linear mapping: quick sharpness at the end
+    // Use an exponential ease-out curve
+    const t = progress / 100;
+    const easedT = 1 - Math.pow(1 - t, 3); // cubic ease-out
+    
+    const blurVal = 4 * (1 - easedT);
+    const opacityVal = 0.6 + 0.4 * easedT;
+
+    root.style.setProperty('--blur-val', blurVal.toFixed(2));
+    root.style.setProperty('--opacity-val', opacityVal.toFixed(2));
+    root.style.setProperty('--focus-progress', progress.toFixed(1));
+
+    percentLabel.textContent = Math.round(progress) + '%';
+
+    // Check focus lock threshold (blur < 1px)
+    const isLocked = blurVal < 1;
+    
+    if (isLocked && !wasLocked) {
+      focusDot.classList.add('locked');
+      focusText.classList.add('active');
+      focusText.textContent = 'Focus Locked';
+      wasLocked = true;
+      // Remove animation class after it plays so it can re-trigger
+      setTimeout(() => {
+        // keep locked class but allow re-pulse if unlocked then re-locked
+      }, 400);
+    } else if (!isLocked && wasLocked) {
+      focusDot.classList.remove('locked');
+      focusText.classList.remove('active');
+      focusText.textContent = 'Out of Focus';
+      wasLocked = false;
+    }
+  }
+
+  // Slider drag interaction
+  function getSliderProgress(e) {
+    const rect = sliderTrack.getBoundingClientRect();
+    const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    return (x / rect.width) * 100;
+  }
+
+  sliderTrack.addEventListener('pointerdown', function(e) {
+    isDragging = true;
+    sliderTrack.setPointerCapture(e.pointerId);
+    setProgress(getSliderProgress(e));
+  });
+
+  sliderTrack.addEventListener('pointermove', function(e) {
+    if (!isDragging) return;
+    e.preventDefault();
+    setProgress(getSliderProgress(e));
+  });
+
+  sliderTrack.addEventListener('pointerup', function() {
+    isDragging = false;
+  });
+
+  sliderTrack.addEventListener('pointercancel', function() {
+    isDragging = false;
+  });
+
+  // Scroll/wheel interaction over the reader card
+  document.querySelector('.reader-card').addEventListener('wheel', function(e) {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -3 : 3;
+    setProgress(progress + delta);
+  }, { passive: false });
+
+  // Keyboard support
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      setProgress(progress + 2);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      setProgress(progress - 2);
+    }
+  });
+
+  // Initialize
+  setProgress(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hazard Tape Peel Reveal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#1a1a1a;font-family:'IBM Plex Sans',system-ui,sans-serif}
+
+.scene{position:relative;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;perspective:1200px;overflow:hidden}
+
+/* ─── Revealed Content ─── */
+.revealed{position:absolute;inset:0;background:linear-gradient(160deg,#3a3a3a 0%,#2c2c2c 40%,#222 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1;padding:2rem;text-align:center}
+.revealed h1{font-size:clamp(2rem,6vw,4.5rem);font-weight:700;color:#fff;letter-spacing:-.02em;line-height:1.1;margin-bottom:.5em}
+.revealed h1 span{color:#FFD700}
+.revealed p{font-size:clamp(.9rem,2vw,1.25rem);color:rgba(255,255,255,.7);max-width:540px;line-height:1.6}
+.revealed .badge{display:inline-block;margin-top:1.5em;padding:.5em 1.2em;border:2px solid #FFD700;color:#FFD700;font-family:'Roboto Mono',monospace;font-size:.85rem;text-transform:uppercase;letter-spacing:.15em}
+
+/* ─── Glue Residue Layer ─── */
+.glue-layer{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .3s}
+.glue-layer.visible{opacity:1}
+.glue-stripe{position:absolute;background:rgba(240,230,140,.12);border-radius:2px}
+
+/* ─── Tape Container ─── */
+.tape-container{position:absolute;inset:0;z-index:10;transform-style:preserve-3d;cursor:grab;will-change:transform;user-select:none;-webkit-user-select:none;touch-action:none}
+.tape-container.grabbing{cursor:grabbing}
+.tape-container.peeled{pointer-events:none}
+
+/* ─── Individual Tape Strips ─── */
+.tape-strip{position:absolute;left:-10%;width:120%;height:var(--h,80px);background:repeating-linear-gradient(-45deg,#FFD700 0px,#FFD700 20px,#000 20px,#000 40px);transform-origin:left center;will-change:transform,clip-path;transform-style:preserve-3d;animation:breathe var(--breathe-dur,4s) ease-in-out infinite alternate}
+.tape-strip::before{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E");mix-blend-mode:multiply;pointer-events:none;z-index:1}
+.tape-strip::after{content:attr(data-text);position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(var(--text-rot,0deg));font-family:'Roboto Mono',monospace;font-weight:700;font-size:clamp(.7rem,1.5vw,1rem);color:#000;text-transform:uppercase;letter-spacing:.3em;white-space:nowrap;z-index:2;text-shadow:0 0 4px rgba(255,215,0,.5);opacity:.85;pointer-events:none}
+
+.tape-shadow{position:absolute;left:-10%;width:120%;height:var(--h,80px);top:var(--top);transform-origin:left center;pointer-events:none;z-index:9;opacity:0;transition:opacity .2s;filter:blur(12px);background:rgba(0,0,0,.6)}
+
+/* ─── Curl Edge (the lifted fold) ─── */
+.curl-edge{position:absolute;pointer-events:none;z-index:11;opacity:0;transform-style:preserve-3d;will-change:transform}
+
+/* ─── Dust Particles ─── */
+.dust-container{position:absolute;inset:0;pointer-events:none;z-index:15}
+.dust{position:absolute;width:3px;height:3px;background:#FFD700;border-radius:50%;opacity:0;will-change:transform,opacity}
+
+/* ─── Hint ─── */
+.hint{position:absolute;bottom:clamp(1.5rem,4vh,3rem);left:50%;transform:translateX(-50%);z-index:20;font-family:'Roboto Mono',monospace;font-size:.8rem;color:#000;background:#FFD700;padding:.6em 1.4em;letter-spacing:.1em;text-transform:uppercase;pointer-events:none;transition:opacity .5s;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+.hint.hidden{opacity:0}
+
+/* ─── Progress Indicator ─── */
+.progress-ring{position:absolute;top:clamp(1rem,3vw,2rem);right:clamp(1rem,3vw,2rem);z-index:20;width:50px;height:50px;opacity:0;transition:opacity .3s;pointer-events:none}
+.progress-ring.visible{opacity:1}
+.progress-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.progress-ring circle{fill:none;stroke-width:3}
+.progress-ring .track{stroke:rgba(0,0,0,.2)}
+.progress-ring .fill{stroke:#FFD700;stroke-dasharray:126;stroke-dashoffset:126;transition:stroke-dashoffset .1s linear}
+
+/* ─── Animations ─── */
+@keyframes breathe{
+  0%{transform:scaleY(1) scaleX(1)}
+  100%{transform:scaleY(1.001) scaleX(1.001)}
+}
+@keyframes snapWobble{
+  0%{transform:var(--peel-transform) scaleY(1)}
+  30%{transform:var(--snap-transform) scaleY(.97) skewX(-1deg)}
+  50%{transform:var(--snap-transform) scaleY(1.01) skewX(.5deg)}
+  70%{transform:var(--snap-transform) scaleY(.99) skewX(-.3deg)}
+  100%{transform:var(--flat-transform) scaleY(1) skewX(0)}
+}
+@keyframes dustFall{
+  0%{opacity:.8;transform:translate(0,0) scale(1)}
+  100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(0)}
+}
+@keyframes glueFade{
+  0%{opacity:1}
+  100%{opacity:0}
+}
+
+/* ─── Reduced Motion ─── */
+@media(prefers-reduced-motion:reduce){
+  .tape-strip{animation:none!important}
+  .tape-strip.snapping{animation:none!important}
+  .dust{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="scene" id="scene">
+  <!-- Revealed Content -->
+  <div class="revealed">
+    <h1>Site <span>Cleared</span></h1>
+    <p>All hazard barriers have been removed. The underlying data is now accessible. Drag the tape to reveal this content.</p>
+    <div class="badge">Access Granted</div>
+  </div>
+
+  <!-- Glue Residue -->
+  <div class="glue-layer" id="glueLayer"></div>
+
+  <!-- Tape Overlay -->
+  <div class="tape-container" id="tapeContainer"></div>
+
+  <!-- Shadows -->
+  <div id="shadowContainer"></div>
+
+  <!-- Dust -->
+  <div class="dust-container" id="dustContainer"></div>
+
+  <!-- Hint -->
+  <div class="hint" id="hint">↓ Drag tape to peel ↓</div>
+
+  <!-- Progress -->
+  <div class="progress-ring" id="progressRing">
+    <svg viewBox="0 0 44 44">
+      <circle class="track" cx="22" cy="22" r="20"/>
+      <circle class="fill" id="progressFill" cx="22" cy="22" r="20"/>
+    </svg>
+  </div>
+</div>
+
+<script>
+(function(){
+  const scene = document.getElementById('scene');
+  const container = document.getElementById('tapeContainer');
+  const glueLayer = document.getElementById('glueLayer');
+  const shadowContainer = document.getElementById('shadowContainer');
+  const dustContainer = document.getElementById('dustContainer');
+  const hint = document.getElementById('hint');
+  const progressRing = document.getElementById('progressRing');
+  const progressFill = document.getElementById('progressFill');
+
+  const STRIP_COUNT = 5;
+  const PEEL_THRESHOLD = 0.55;
+  const SNAP_DURATION = 600;
+  const PEEL_DURATION = 800;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let strips = [];
+  let activeStrip = null;
+  let dragStart = null;
+  let peelProgress = 0;
+  let hintShown = true;
+  let allPeeled = false;
+
+  const tapeTexts = ['⚠ DANGER ⚠','HIGH VOLTAGE','DO NOT ENTER','CAUTION','RESTRICTED'];
+
+  function createStrips(){
+    container.innerHTML = '';
+    shadowContainer.innerHTML = '';
+    strips = [];
+
+    const vh = window.innerHeight;
+    const stripH = Math.max(60, vh / (STRIP_COUNT + 1.5));
+    const gap = (vh - stripH * STRIP_COUNT) / (STRIP_COUNT + 1);
+
+    for(let i = 0; i < STRIP_COUNT; i++){
+      const top = gap + i * (stripH + gap);
+      const rot = -2 + Math.random() * 4;
+      const textIdx = i % tapeTexts.length;
+      const breatheDur = 3.5 + Math.random() * 2;
+
+      // Strip element
+      const strip = document.createElement('div');
+      strip.className = 'tape-strip';
+      strip.style.cssText = `
+        --h:${stripH}px;--top:${top}px;--breathe-dur:${breatheDur}s;--text-rot:${rot * 0.3}deg;
+        top:${top}px;height:${stripH}px;
+        transform:rotate(${rot}deg);
+      `;
+      strip.setAttribute('data-text', tapeTexts[textIdx]);
+      strip.dataset.index = i;
+      strip.dataset.top = top;
+      strip.dataset.height = stripH;
+      strip.dataset.baseRot = rot;
+      strip.dataset.peeled = '0';
+      container.appendChild(strip);
+
+      // Shadow
+      const shadow = document.createElement('div');
+      shadow.className = 'tape-shadow';
+      shadow.style.cssText = `--top:${top}px;--h:${stripH}px;top:${top}px;height:${stripH}px;`;
+      shadowContainer.appendChild(shadow);
+
+      strips.push({
+        el: strip,
+        shadow: shadow,
+        top, height: stripH, baseRot: rot,
+        peeled: false,
+        progress: 0
+      });
+    }
+  }
+
+  // ─── Drag Logic ───
+  function getPointer(e){
+    if(e.touches && e.touches.length) return {x:e.touches[0].clientX, y:e.touches[0].clientY};
+    if(e.changedTouches && e.changedTouches.length) return {x:e.changedTouches[0].clientX, y:e.changedTouches[0].clientY};
+    return {x:e.clientX, y:e.clientY};
+  }
+
+  function findStrip(y){
+    for(const s of strips){
+      if(s.peeled) continue;
+      if(y >= s.top - 10 && y <= s.top + s.height + 10) return s;
+    }
+    return null;
+  }
+
+  function onPointerDown(e){
+    if(allPeeled) return;
+    const pt = getPointer(e);
+    const strip = findStrip(pt.y);
+    if(!strip) return;
+
+    activeStrip = strip;
+    dragStart = pt;
+    peelProgress = 0;
+    container.classList.add('grabbing');
+    strip.el.style.animation = 'none';
+    hint.classList.add('hidden');
+    hintShown = false;
+    progressRing.classList.add('visible');
+    e.preventDefault();
+  }
+
+  function onPointerMove(e){
+    if(!activeStrip || !dragStart) return;
+    e.preventDefault();
+    const pt = getPointer(e);
+    const dx = pt.x - dragStart.x;
+    const maxDist = window.innerWidth * 0.85;
+    peelProgress = Math.max(0, Math.min(1, dx / maxDist));
+
+    applyPeel(activeStrip, peelProgress, pt);
+    spawnDust(pt, peelProgress);
+    updateGlueTrail(activeStrip, peelProgress);
+    updateProgress(peelProgress);
+  }
+
+  function onPointerUp(e){
+    if(!activeStrip) return;
+    e.preventDefault();
+    container.classList.remove('grabbing');
+    progressRing.classList.remove('visible');
+
+    if(peelProgress >= PEEL_THRESHOLD){
+      completePeel(activeStrip);
+    } else {
+      snapBack(activeStrip);
+    }
+
+    activeStrip = null;
+    dragStart = null;
+    peelProgress = 0;
+  }
+
+  // ─── Apply Peel Transform ───
+  function applyPeel(strip, progress, pointer){
+    const clipPercent = progress * 100;
+    const curlAngle = progress * 35;
+    const liftZ = progress * 60;
+    const skewAmt = progress * -3;
+
+    // Clip from right side as it peels left-to-right
+    const clipRight = 100 - clipPercent;
+    strip.el.style.clipPath = `polygon(0 0, ${clipRight}% 0, ${clipRight - 2}% 100%, 0 100%)`;
+
+    // 3D curl on the remaining visible portion
+    const tx = `rotate(${strip.baseRot + skewAmt * 0.3}deg) rotateY(${-curlAngle}deg) translateZ(${liftZ}px)`;
+    strip.el.style.transform = tx;
+
+    // Shadow intensifies
+    strip.shadow.style.opacity = progress * 0.7;
+    strip.shadow.style.transform = `translateY(${progress * 15}px) rotate(${strip.baseRot}deg)`;
+
+    strip.progress = progress;
+  }
+
+  // ─── Complete Peel ───
+  function completePeel(strip){
+    strip.peeled = true;
+    strip.el.dataset.peeled = '1';
+    strip.el.style.transition = `all ${PEEL_DURATION}ms cubic-bezier(.2,.8,.3,1)`;
+    strip.el.style.clipPath = 'polygon(0 0, 0 0, 0 100%, 0 100%)';
+    strip.el.style.transform = `rotate(${strip.baseRot + 15}deg) rotateY(-80deg) translateZ(200px) translateX(100px)`;
+    strip.el.style.opacity = '0';
+
+    strip.shadow.style.transition = `opacity ${PEEL_DURATION}ms ease`;
+    strip.shadow.style.opacity = '0';
+
+    // Leave glue residue that fades
+    leaveGlueResidue(strip);
+
+    // Burst of dust
+    burstDust(strip);
+
+    // Check if all peeled
+    if(strips.every(s => s.peeled)){
+      allPeeled = true;
+    }
+  }
+
+  // ─── Snap Back ───
+  function snapBack(strip){
+    if(reducedMotion){
+      strip.el.style.transition = 'all 0.2s ease';
+      strip.el.style.clipPath = 'polygon(0 0, 100% 0, 100% 100%, 0 100%)';
+      strip.el.style.transform = `rotate(${strip.baseRot}deg)`;
+      strip.shadow.style.opacity = '0';
+      setTimeout(()=>{ strip.el.style.animation = ''; }, 250);
+      clearGlueTrail();
+      return;
+    }
+
+    const flatTransform = `rotate(${strip.baseRot}deg)`;
+    const currentTransform = strip.el.style.transform;
+    const midTransform = `rotate(${strip.baseRot - 2}deg) rotateY(-5deg) translateZ(5px)`;
+
+    strip.el.style.setProperty('--peel-transform', currentTransform);
+    strip.el.style.setProperty('--snap-transform', midTransform);
+    strip.el.style.setProperty('--flat-transform', flatTransform);
+
+    strip.el.style.transition = 'none';
+    strip.el.style.animation = `snapWobble ${SNAP_DURATION}ms cubic-bezier(.22,.68,.31,1.1) forwards`;
+    strip.el.style.clipPath = 'polygon(0 0, 100% 0, 100% 100%, 0 100%)';
+
+    strip.shadow.style.transition = `opacity ${SNAP_DURATION}ms ease`;
+    strip.shadow.style.opacity = '0';
+
+    setTimeout(()=>{
+      strip.el.style.animation = '';
+      strip.el.style.clipPath = '';
+      strip.el.style.transform = '';
+      strip.progress = 0;
+    }, SNAP_DURATION + 50);
+
+    // Fade glue trail
+    clearGlueTrail();
+  }
+
+  // ─── Glue Residue ───
+  function leaveGlueResidue(strip){
+    const residue = document.createElement('div');
+    residue.style.cssText = `
+      position:absolute;left:0;top:${strip.top}px;width:100%;height:${strip.height}px;
+      background:linear-gradient(90deg,
+        rgba(240,230,140,.15) 0%,
+        rgba(240,230,140,.08) ${Math.random()*30+20}%,
+        transparent 100%
+      );
+      z-index:2;pointer-events:none;
+      animation:glueFade 3s ease forwards;
+    `;
+    scene.appendChild(residue);
+    setTimeout(()=> residue.remove(), 3500);
+  }
+
+  function updateGlueTrail(strip, progress){
+    glueLayer.classList.add('visible');
+    glueLayer.innerHTML = '';
+    if(progress < 0.05) return;
+
+    const residueWidth = progress * 100;
+    const g = document.createElement('div');
+    g.className = 'glue-stripe';
+    g.style.cssText = `
+      left:0;top:${strip.top}px;width:${residueWidth}%;height:${strip.height}px;
+      background:linear-gradient(90deg,
+        rgba(240,230,140,.18) 0%,
+        rgba(240,230,140,.10) ${residueWidth * 0.7}%,
+        rgba(240,230,140,.04) 100%
+      );
+    `;
+    glueLayer.appendChild(g);
+  }
+
+  function clearGlueTrail(){
+    setTimeout(()=>{
+      glueLayer.classList.remove('visible');
+      setTimeout(()=>{ glueLayer.innerHTML = ''; }, 300);
+    }, 1000);
+  }
+
+  // ─── Dust Particles ───
+  function spawnDust(pointer, progress){
+    if(reducedMotion || progress < 0.1 || Math.random() > 0.3) return;
+    const dust = document.createElement('div');
+    dust.className = 'dust';
+    const size = 1 + Math.random() * 3;
+    const dx = (Math.random() - 0.5) * 60;
+    const dy = 20 + Math.random() * 80;
+    dust.style.cssText = `
+      left:${pointer.x}px;top:${pointer.y + (Math.random()-0.5)*40}px;
+      width:${size}px;height:${size}px;
+      --dx:${dx}px;--dy:${dy}px;
+      animation:dustFall ${0.4+Math.random()*0.6}s ease-out forwards;
+    `;
+    dustContainer.appendChild(dust);
+    setTimeout(()=> dust.remove(), 1200);
+  }
+
+  function burstDust(strip){
+    if(reducedMotion) return;
+    for(let i = 0; i < 20; i++){
+      setTimeout(()=>{
+        const dust = document.createElement('div');
+        dust.className = 'dust';
+        const x = Math.random() * window.innerWidth;
+        const y = strip.top + Math.random() * strip.height;
+        const size = 1 + Math.random() * 4;
+        const dx = (Math.random() - 0.5) * 120;
+        const dy = 30 + Math.random() * 150;
+        dust.style.cssText = `
+          left:${x}px;top:${y}px;
+          width:${size}px;height:${size}px;
+          background:${Math.random()>0.5?'#FFD700':'#888'};
+          --dx:${dx}px;--dy:${dy}px;
+          animation:dustFall ${0.5+Math.random()*1}s ease-out forwards;
+        `;
+        dustContainer.appendChild(dust);
+        setTimeout(()=> dust.remove(), 1800);
+      }, i * 30);
+    }
+  }
+
+  // ─── Progress Ring ───
+  function updateProgress(p){
+    const circumference = 2 * Math.PI * 20; // ~126
+    const offset = circumference * (1 - p);
+    progressFill.style.strokeDashoffset = offset;
+    if(p >= PEEL_THRESHOLD){
+      progressFill.style.stroke = '#4f4';
+    } else {
+      progressFill.style.stroke = '#FFD700';
+    }
+  }
+
+  // ─── Events ───
+  container.addEventListener('mousedown', onPointerDown);
+  container.addEventListener('touchstart', onPointerDown, {passive:false});
+  window.addEventListener('mousemove', onPointerMove);
+  window.addEventListener('touchmove', onPointerMove, {passive:false});
+  window.addEventListener('mouseup', onPointerUp);
+  window.addEventListener('touchend', onPointerUp);
+
+  // ─── Init ───
+  function init(){
+    createStrips();
+    allPeeled = false;
+    hint.classList.remove('hidden');
+    hintShown = true;
+  }
+
+  // Double-click to reset
+  scene.addEventListener('dblclick', ()=>{
+    init();
+  });
+
+  window.addEventListener('resize', ()=>{
+    if(!activeStrip) init();
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>

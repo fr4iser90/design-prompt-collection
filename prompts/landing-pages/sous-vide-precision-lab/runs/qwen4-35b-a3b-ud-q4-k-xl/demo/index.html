@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vapor &amp; Steel — Sous-Vide Precision Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-deep: #0F172A;
+    --bg-mid: #1E293B;
+    --bg-card: rgba(30, 41, 59, 0.6);
+    --cyan: #06B6D4;
+    --cyan-glow: rgba(6, 182, 212, 0.3);
+    --cyan-dim: rgba(6, 182, 212, 0.08);
+    --white: #F8FAFC;
+    --slate: #94A3B8;
+    --slate-dark: #475569;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+    --sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  }
+
+  html { scroll-behavior: smooth; font-size: 16px; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--white);
+    font-family: var(--sans);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Caustic Background ── */
+  .caustics {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    opacity: 0.04;
+  }
+  .caustics canvas { width: 100%; height: 100%; }
+
+  /* ── Navigation ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 24px 48px;
+    background: linear-gradient(to bottom, rgba(15,23,42,0.95), transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .nav-brand {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 0.875rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--white);
+  }
+  .nav-brand span { color: var(--cyan); }
+  .nav-links { display: flex; gap: 32px; list-style: none; }
+  .nav-links a {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--slate);
+    text-decoration: none;
+    letter-spacing: 0.05em;
+    transition: color 0.4s linear;
+  }
+  .nav-links a:hover { color: var(--cyan); }
+
+  /* ── Hero ── */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 120px 48px 80px;
+    overflow: hidden;
+  }
+
+  .hero-title {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: clamp(3rem, 8vw, 7rem);
+    letter-spacing: -0.03em;
+    line-height: 0.95;
+    text-align: center;
+    text-transform: uppercase;
+    color: var(--white);
+    position: relative;
+    z-index: 2;
+  }
+  .hero-title .accent { color: var(--cyan); }
+
+  .hero-sub {
+    font-family: var(--mono);
+    font-size: clamp(0.7rem, 1.2vw, 0.875rem);
+    color: var(--slate);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 24px;
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Product Visual */
+  .product-visual {
+    position: relative;
+    width: 320px;
+    height: 400px;
+    margin-top: 56px;
+    z-index: 2;
+  }
+
+  .circulator-body {
+    position: absolute;
+    left: 50%; top: 0;
+    transform: translateX(-50%);
+    width: 80px;
+    height: 280px;
+    background: linear-gradient(135deg, #334155 0%, #1E293B 50%, #0F172A 100%);
+    border-radius: 8px 8px 4px 4px;
+    border: 1px solid var(--slate-dark);
+    box-shadow: 0 0 60px rgba(6,182,212,0.08), inset 0 1px 0 rgba(248,250,252,0.05);
+  }
+  .circulator-screen {
+    position: absolute;
+    top: 24px; left: 50%;
+    transform: translateX(-50%);
+    width: 56px; height: 40px;
+    background: rgba(6,182,212,0.1);
+    border: 1px solid rgba(6,182,212,0.3);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .circulator-temp {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--cyan);
+    animation: tempPulse 3s ease-in-out infinite;
+  }
+  .circulator-unit {
+    font-family: var(--mono);
+    font-size: 0.5rem;
+    color: rgba(6,182,212,0.6);
+    letter-spacing: 0.1em;
+  }
+  .circulator-stem {
+    position: absolute;
+    bottom: -80px; left: 50%;
+    transform: translateX(-50%);
+    width: 12px; height: 80px;
+    background: linear-gradient(to bottom, #475569, #334155);
+    border-radius: 0 0 3px 3px;
+  }
+  .circulator-rings {
+    position: absolute;
+    bottom: -80px; left: 50%;
+    transform: translateX(-50%);
+    width: 120px; height: 120px;
+  }
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(6,182,212,0.15);
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    animation: ringPulse 4s ease-in-out infinite;
+  }
+  .ring:nth-child(1) { width: 40px; height: 40px; animation-delay: 0s; }
+  .ring:nth-child(2) { width: 70px; height: 70px; animation-delay: 0.5s; }
+  .ring:nth-child(3) { width: 100px; height: 100px; animation-delay: 1s; }
+
+  /* Floating UI Cards */
+  .float-card {
+    position: absolute;
+    background: var(--bg-card);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(6,182,212,0.15);
+    border-radius: 8px;
+    padding: 16px 20px;
+    z-index: 3;
+    animation: breathe 5s ease-in-out infinite;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.8s linear, transform 0.8s linear;
+  }
+  .float-card.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .float-card-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--slate);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .float-card-value {
+    font-family: var(--mono);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--cyan);
+  }
+  .float-card-detail {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--slate-dark);
+    margin-top: 4px;
+  }
+
+  .fc-1 { top: 40px; left: -40px; animation-delay: 0s; }
+  .fc-2 { top: 120px; right: -60px; animation-delay: 1.5s; }
+  .fc-3 { bottom: 60px; left: -60px; animation-delay: 3s; }
+  .fc-4 { bottom: 20px; right: -30px; animation-delay: 0.8s; }
+
+  @keyframes breathe {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  .float-card.breathe-active {
+    animation: breatheCard 5s ease-in-out infinite;
+  }
+  @keyframes breatheCard {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  @keyframes tempPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+  @keyframes ringPulse {
+    0%, 100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
+    50% { opacity: 0.08; transform: translate(-50%, -50%) scale(1.15); }
+  }
+
+  /* ── Section Shared ── */
+  section {
+    position: relative;
+    z-index: 1;
+    padding: 120px 48px;
+  }
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--cyan);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+  .section-heading {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin-bottom: 24px;
+  }
+  .section-text {
+    font-family: var(--sans);
+    font-weight: 300;
+    font-size: 1rem;
+    line-height: 1.7;
+    color: var(--slate);
+    max-width: 480px;
+  }
+
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 0.8s linear, transform 0.8s linear;
+  }
+  .reveal.in-view {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* ── Precision Section ── */
+  .precision {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 80px;
+    align-items: center;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .precision-left { position: relative; }
+  .accuracy-badge {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 32px;
+    padding: 12px 24px;
+    border: 1px solid rgba(6,182,212,0.2);
+    border-radius: 4px;
+    background: var(--cyan-dim);
+  }
+  .accuracy-badge .value {
+    font-family: var(--mono);
+    font-size: 2rem;
+    font-weight: 600;
+    color: var(--cyan);
+  }
+  .accuracy-badge .unit {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--slate);
+  }
+
+  .graph-container {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: var(--bg-card);
+    border: 1px solid rgba(6,182,212,0.1);
+    border-radius: 8px;
+    overflow: hidden;
+    padding: 24px;
+  }
+  .graph-title {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--slate);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+  .graph-canvas { width: 100%; height: calc(100% - 30px); }
+
+  /* ── The Seal ── */
+  .seal-section {
+    max-width: 1200px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .seal-visual {
+    position: relative;
+    width: 100%;
+    max-width: 600px;
+    margin: 48px auto 0;
+    aspect-ratio: 16/9;
+    background: linear-gradient(145deg, rgba(30,41,59,0.8), rgba(15,23,42,0.9));
+    border: 1px solid rgba(6,182,212,0.1);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bag-shape {
+    position: relative;
+    width: 70%;
+    height: 75%;
+    border: 1px solid rgba(248,250,252,0.08);
+    border-radius: 4px;
+    background: linear-gradient(
+      135deg,
+      rgba(248,250,252,0.03) 0%,
+      rgba(248,250,252,0.06) 30%,
+      rgba(248,250,252,0.02) 60%,
+      rgba(248,250,252,0.05) 100%
+    );
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bag-shape::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 10%; right: 10%;
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgba(6,182,212,0.3), transparent);
+  }
+  .bag-content {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--slate-dark);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .vacuum-indicator {
+    position: absolute;
+    top: 12px; right: 16px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .vacuum-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    animation: blink 2s ease-in-out infinite;
+  }
+  .vacuum-text {
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: var(--cyan);
+    letter-spacing: 0.1em;
+  }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .oxygen-quote {
+    font-family: var(--sans);
+    font-weight: 300;
+    font-size: clamp(1.2rem, 2.5vw, 1.75rem);
+    color: var(--white);
+    margin-top: 48px;
+    font-style: italic;
+    letter-spacing: -0.01em;
+  }
+  .oxygen-quote span { color: var(--cyan); font-weight: 500; font-style: normal; }
+
+  /* ── Recipe Matrix ── */
+  .matrix-section {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+    margin-top: 48px;
+  }
+  .matrix-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(6,182,212,0.08);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.4s linear;
+  }
+  .matrix-card:hover {
+    border-color: rgba(6,182,212,0.3);
+  }
+  .matrix-card:hover .mc-highlight { color: var(--cyan); }
+  .mc-visual {
+    height: 180px;
+    position: relative;
+    overflow: hidden;
+  }
+  .mc-texture {
+    width: 100%;
+    height: 100%;
+  }
+  .mc-data {
+    padding: 20px;
+  }
+  .mc-name {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 12px;
+    color: var(--white);
+  }
+  .mc-specs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .mc-spec-item {}
+  .mc-spec-label {
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: var(--slate-dark);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .mc-spec-value {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--white);
+    transition: color 0.3s linear;
+  }
+  .mc-highlight { transition: color 0.3s linear; }
+
+  /* ── Footer ── */
+  footer {
+    position: relative;
+    z-index: 1;
+    padding: 48px;
+    border-top: 1px solid rgba(6,182,212,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .footer-brand {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--slate);
+  }
+  .footer-brand span { color: var(--cyan); }
+  .footer-copy {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--slate-dark);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Divider ── */
+  .divider {
+    max-width: 1200px;
+    margin: 0 auto;
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgba(6,182,212,0.15), transparent);
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    nav { padding: 16px 24px; }
+    .nav-links { display: none; }
+    section { padding: 80px 24px; }
+    .hero { padding: 100px 24px 60px; }
+    .precision {
+      grid-template-columns: 1fr;
+      gap: 48px;
+    }
+    .product-visual { width: 240px; height: 320px; }
+    .circulator-body { width: 60px; height: 220px; }
+    .circulator-screen { width: 44px; height: 32px; }
+    .circulator-temp { font-size: 0.85rem; }
+    .float-card { padding: 10px 14px; }
+    .float-card-value { font-size: 1rem; }
+    .fc-1 { left: -10px; top: 20px; }
+    .fc-2 { right: -10px; top: 80px; }
+    .fc-3 { left: -10px; bottom: 40px; }
+    .fc-4 { right: -10px; bottom: 10px; }
+    .matrix-grid { grid-template-columns: 1fr; }
+    footer { flex-direction: column; gap: 16px; text-align: center; }
+  }
+
+  @media (max-width: 480px) {
+    .hero-title { font-size: 2.2rem; }
+    .section-heading { font-size: 1.6rem; }
+    .float-card { display: none; }
+  }
+
+  /* ── Reduced Motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .float-card { opacity: 1; transform: none; }
+    .reveal { opacity: 1; transform: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Caustic Background -->
+<div class="caustics"><canvas id="causticCanvas"></canvas></div>
+
+<!-- Navigation -->
+<nav>
+  <div class="nav-brand">Vapor <span>&amp;</span> Steel</div>
+  <ul class="nav-links">
+    <li><a href="#precision">Precision</a></li>
+    <li><a href="#seal">The Seal</a></li>
+    <li><a href="#results">Results</a></li>
+  </ul>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <h1 class="hero-title reveal">Vapor <span class="accent">&amp;</span> Steel</h1>
+  <p class="hero-sub reveal" style="transition-delay:0.15s">Sous-Vide Precision Circulator</p>
+
+  <div class="product-visual reveal" style="transition-delay:0.3s">
+    <div class="circulator-body">
+      <div class="circulator-screen">
+        <div class="circulator-temp" id="heroTemp">54.0</div>
+        <div class="circulator-unit">°C</div>
+      </div>
+      <div class="circulator-stem"></div>
+      <div class="circulator-rings">
+        <div class="ring"></div>
+        <div class="ring"></div>
+        <div class="ring"></div>
+      </div>
+    </div>
+
+    <!-- Floating UI Cards -->
+    <div class="float-card fc-1" data-float>
+      <div class="float-card-label">Stability</div>
+      <div class="float-card-value">±0.1°C</div>
+      <div class="float-card-detail">PID LOCKED</div>
+    </div>
+    <div class="float-card fc-2" data-float>
+      <div class="float-card-label">Timer</div>
+      <div class="float-card-value" id="heroTimer">02:34:17</div>
+      <div class="float-card-detail">ELAPSED</div>
+    </div>
+    <div class="float-card fc-3" data-float>
+      <div class="float-card-label">Flow Rate</div>
+      <div class="float-card-value">10 L/m</div>
+      <div class="float-card-detail">LAMINAR</div>
+    </div>
+    <div class="float-card fc-4" data-float>
+      <div class="float-card-label">Water Temp</div>
+      <div class="float-card-value">54.0°C</div>
+      <div class="float-card-detail">HOMOGENEUS</div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- Precision Section -->
+<section id="precision">
+  <div class="precision">
+    <div class="precision-left reveal">
+      <div class="section-label">// Precision</div>
+      <h2 class="section-heading">Engineered for<br>Thermal Mastery</h2>
+      <p class="section-text">
+        Our proprietary PID algorithm samples water temperature 40 times per second, adjusting heating elements with surgical precision. The result is an environment so stable that protein denaturation becomes predictable chemistry.
+      </p>
+      <div class="accuracy-badge">
+        <span class="value">±0.1</span>
+        <span class="unit">°C ACCURACY</span>
+      </div>
+    </div>
+    <div class="graph-container reveal" style="transition-delay:0.2s">
+      <div class="graph-title">Temperature Stability — 60min Window</div>
+      <canvas class="graph-canvas" id="graphCanvas"></canvas>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- The Seal Section -->
+<section id="seal">
+  <div class="seal-section">
+    <div class="reveal">
+      <div class="section-label">// The Seal</div>
+      <h2 class="section-heading">Vacuum-Sealed<br>Perfection</h2>
+      <p class="section-text" style="margin: 0 auto;">
+        Every degree of oxidation degrades texture and flavor. Our chamber-seal protocol removes 99.7% of ambient air, creating an anaerobic environment where moisture stays locked inside the cellular structure of your ingredient.
+      </p>
+    </div>
+    <div class="seal-visual reveal" style="transition-delay:0.2s">
+      <div class="vacuum-indicator">
+        <div class="vacuum-dot"></div>
+        <div class="vacuum-text">VACUUM ACTIVE</div>
+      </div>
+      <div class="bag-shape">
+        <div class="bag-content">VACUUM SEALED · 0.3 kPa</div>
+      </div>
+    </div>
+    <p class="oxygen-quote reveal" style="transition-delay:0.35s">"<span>Oxygen</span> is the enemy of texture."</p>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- Recipe Matrix -->
+<section id="results">
+  <div class="matrix-section">
+    <div class="reveal">
+      <div class="section-label">// Results</div>
+      <h2 class="section-heading">The Recipe Matrix</h2>
+      <p class="section-text">
+        Data-driven outcomes. Each entry represents hundreds of iterations to achieve reproducible perfection.
+      </p>
+    </div>
+    <div class="matrix-grid">
+
+      <div class="matrix-card reveal" style="transition-delay:0.1s">
+        <div class="mc-visual">
+          <canvas class="mc-texture" data-pattern="crust"></canvas>
+        </div>
+        <div class="mc-data">
+          <div class="mc-name">Ribeye · Maillard Crust</div>
+          <div class="mc-specs">
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Temp</div>
+              <div class="mc-spec-value mc-highlight">54.0°C</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Time</div>
+              <div class="mc-spec-value mc-highlight">2:45</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Core</div>
+              <div class="mc-spec-value mc-highlight">53.8°C</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="matrix-card reveal" style="transition-delay:0.2s">
+        <div class="mc-visual">
+          <canvas class="mc-texture" data-pattern="salmon"></canvas>
+        </div>
+        <div class="mc-data">
+          <div class="mc-name">Salmon · Translucent</div>
+          <div class="mc-specs">
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Temp</div>
+              <div class="mc-spec-value mc-highlight">46.0°C</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Time</div>
+              <div class="mc-spec-value mc-highlight">0:45</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Core</div>
+              <div class="mc-spec-value mc-highlight">45.9°C</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="matrix-card reveal" style="transition-delay:0.3s">
+        <div class="mc-visual">
+          <canvas class="mc-texture" data-pattern="egg"></canvas>
+        </div>
+        <div class="mc-data">
+          <div class="mc-name">Egg yolk · Custard</div>
+          <div class="mc-specs">
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Temp</div>
+              <div class="mc-spec-value mc-highlight">63.5°C</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Time</div>
+              <div class="mc-spec-value mc-highlight">1:00</div>
+            </div>
+            <div class="mc-spec-item">
+              <div class="mc-spec-label">Core</div>
+              <div class="mc-spec-value mc-highlight">63.4°C</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="footer-brand">Vapor <span>&amp;</span> Steel</div>
+  <div class="footer-copy">© 2024 Vapor &amp; Steel Instruments. All specifications subject to change.</div>
+</footer>
+
+<script>
+(function() {
+  // ── Caustic Background ──
+  const cCanvas = document.getElementById('causticCanvas');
+  const cCtx = cCanvas.getContext('2d');
+  let cW, cH;
+  let causticT = 0;
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resizeCaustics() {
+    cW = cCanvas.width = window.innerWidth;
+    cH = cCanvas.height = window.innerHeight;
+  }
+  resizeCaustics();
+  window.addEventListener('resize', resizeCaustics);
+
+  function drawCaustics() {
+    cCtx.clearRect(0, 0, cW, cH);
+    const time = causticT;
+    for (let i = 0; i < 5; i++) {
+      cCtx.beginPath();
+      const ox = Math.sin(time * 0.3 + i * 1.2) * 100;
+      const oy = Math.cos(time * 0.2 + i * 0.8) * 80;
+      for (let x = 0; x <= cW; x += 4) {
+        const y = cH * 0.3 + Math.sin(x * 0.005 + time * 0.5 + i) * 60
+                + Math.sin(x * 0.01 + time * 0.3 + i * 2) * 30 + oy;
+        if (x === 0) cCtx.moveTo(x + ox, y);
+        else cCtx.lineTo(x + ox, y);
+      }
+      cCtx.strokeStyle = `rgba(6,182,212,${0.15 + i * 0.03})`;
+      cCtx.lineWidth = 1;
+      cCtx.stroke();
+    }
+    causticT += 0.008;
+    if (!prefersReduced) requestAnimationFrame(drawCaustics);
+  }
+  if (!prefersReduced) drawCaustics();
+  else drawCaustics(); // draw once
+
+  // ── Hero Temperature Animation ──
+  const heroTempEl = document.getElementById('heroTemp');
+  let baseTemp = 54.0;
+  function updateHeroTemp() {
+    const drift = (Math.random() - 0.5) * 0.2;
+    baseTemp += drift;
+    if (baseTemp > 54.15) baseTemp = 54.15;
+    if (baseTemp < 53.85) baseTemp = 53.85;
+    heroTempEl.textContent = baseTemp.toFixed(1);
+  }
+  setInterval(updateHeroTemp, 2000);
+
+  // ── Hero Timer ──
+  const heroTimerEl = document.getElementById('heroTimer');
+  let timerSec = 9257;
+  function updateTimer() {
+    timerSec++;
+    const h = String(Math.floor(timerSec / 3600)).padStart(2, '0');
+    const m = String(Math.floor((timerSec % 3600) / 60)).padStart(2, '0');
+    const s = String(timerSec % 60).padStart(2, '0');
+    heroTimerEl.textContent = `${h}:${m}:${s}`;
+  }
+  setInterval(updateTimer, 1000);
+
+  // ── Scroll Reveal ──
+  const reveals = document.querySelectorAll('.reveal');
+  const floatCards = document.querySelectorAll('[data-float]');
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible', 'in-view');
+        if (entry.target.hasAttribute('data-float')) {
+          entry.target.classList.add('breathe-active');
+        }
+      }
+    });
+  }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+  reveals.forEach(el => observer.observe(el));
+  floatCards.forEach(el => observer.observe(el));
+
+  // Trigger hero elements immediately
+  setTimeout(() => {
+    document.querySelectorAll('.hero .reveal').forEach(el => {
+      el.classList.add('visible', 'in-view');
+    });
+    document.querySelectorAll('.hero [data-float]').forEach(el => {
+      el.classList.add('visible', 'breathe-active');
+    });
+  }, 300);
+
+  // ── Precision Graph ──
+  const gCanvas = document.getElementById('graphCanvas');
+  const gCtx = gCanvas.getContext('2d');
+  let graphData = [];
+  for (let i = 0; i < 120; i++) {
+    graphData.push(54.0 + (Math.random() - 0.5) * 0.15);
+  }
+
+  function drawGraph() {
+    const rect = gCanvas.parentElement.getBoundingClientRect();
+    const w = gCanvas.width = rect.width - 48;
+    const h = gCanvas.height = rect.height - 54;
+
+    gCtx.clearRect(0, 0, w, h);
+
+    // Grid lines
+    const minY = 53.85, maxY = 54.15;
+    for (let i = 0; i <= 4; i++) {
+      const y = (i / 4) * h;
+      gCtx.beginPath();
+      gCtx.moveTo(0, y);
+      gCtx.lineTo(w, y);
+      gCtx.strokeStyle = 'rgba(148,163,184,0.08)';
+      gCtx.lineWidth = 1;
+      gCtx.stroke();
+    }
+
+    // Target line
+    const targetY = h - ((54.0 - minY) / (maxY - minY)) * h;
+    gCtx.beginPath();
+    gCtx.moveTo(0, targetY);
+    gCtx.lineTo(w, targetY);
+    gCtx.strokeStyle = 'rgba(6,182,212,0.2)';
+    gCtx.setLineDash([4, 4]);
+    gCtx.lineWidth = 1;
+    gCtx.stroke();
+    gCtx.setLineDash([]);
+
+    // Data line
+    gCtx.beginPath();
+    for (let i = 0; i < graphData.length; i++) {
+      const x = (i / (graphData.length - 1)) * w;
+      const y = h - ((graphData[i] - minY) / (maxY - minY)) * h;
+      if (i === 0) gCtx.moveTo(x, y);
+      else gCtx.lineTo(x, y);
+    }
+    gCtx.strokeStyle = '#06B6D4';
+    gCtx.lineWidth = 1.5;
+    gCtx.stroke();
+
+    // Glow
+    gCtx.lineTo(w, h);
+    gCtx.lineTo(0, h);
+    gCtx.closePath();
+    const grad = gCtx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(6,182,212,0.1)');
+    grad.addColorStop(1, 'rgba(6,182,212,0)');
+    gCtx.fillStyle = grad;
+    gCtx.fill();
+
+    // Labels
+    gCtx.font = '10px "IBM Plex Mono", monospace';
+    gCtx.fillStyle = '#475569';
+    gCtx.textAlign = 'right';
+    gCtx.fillText('54.2°C', w - 4, 10);
+    gCtx.fillText('53.8°C', w - 4, h - 2);
+  }
+
+  // Animate graph data
+  function animateGraph() {
+    graphData.shift();
+    const last = graphData[graphData.length - 1];
+    const next = last + (Math.random() - 0.5) * 0.08;
+    graphData.push(Math.max(53.88, Math.min(54.12, next)));
+    drawGraph();
+  }
+
+  // Observe graph
+  const graphObs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting && !prefersReduced) {
+        setInterval(animateGraph, 500);
+        graphObs.disconnect();
+      }
+    });
+  }, { threshold: 0.3 });
+  graphObs.observe(gCanvas);
+
+  window.addEventListener('resize', () => {
+    drawGraph();
+    document.querySelectorAll('.mc-texture').forEach(c => drawTexture(c));
+  });
+
+  // ── Texture Canvases ──
+  function drawTexture(canvas) {
+    const pattern = canvas.dataset.pattern;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+
+    if (pattern === 'crust') {
+      const grad = ctx.createRadialGradient(w*0.5, h*0.5, 0, w*0.5, h*0.5, w*0.7);
+      grad.addColorStop(0, '#3B1F0B');
+      grad.addColorStop(0.5, '#5C2E0E');
+      grad.addColorStop(1, '#1A0A02');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = Math.random() * 3;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${100 + Math.random()*60}, ${40 + Math.random()*30}, ${10 + Math.random()*15}, ${0.3 + Math.random()*0.3})`;
+        ctx.fill();
+      }
+    } else if (pattern === 'salmon') {
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 12) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 2) {
+          ctx.lineTo(x, y + Math.sin(x * 0.03 + y * 0.1) * 4);
+        }
+        ctx.strokeStyle = `rgba(244, 114, 88, ${0.15 + Math.random() * 0.15})`;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      }
+      // White fat lines
+      for (let y = 6; y < h; y += 24) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 2) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02) * 2);
+        }
+        ctx.strokeStyle = 'rgba(248,250,252,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    } else if (pattern === 'egg') {
+      const grad = ctx.createRadialGradient(w*0.5, h*0.5, 0, w*0.5, h*0.5, w*0.4);
+      grad.addColorStop(0, '#E8A825');
+      grad.addColorStop(0.6, '#D4941E');
+      grad.addColorStop(1, 'rgba(248,250,252,0.05)');
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, w, h);
+      // Egg white
+      ctx.beginPath();
+      ctx.ellipse(w*0.5, h*0.5, w*0.35, h*0.35, 0, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(248,250,252,0.06)';
+      ctx.fill();
+      // Yolk
+      ctx.beginPath();
+      ctx.arc(w*0.5, h*0.5, w*0.15, 0, Math.PI*2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      // Gloss
+      ctx.beginPath();
+      ctx.arc(w*0.47, h*0.45, w*0.04, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(248,250,252,0.2)';
+      ctx.fill();
+    }
+  }
+
+  // Draw textures when visible
+  const texObs = new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        drawTexture(e.target);
+        texObs.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.mc-texture').forEach(c => texObs.observe(c));
+
+  // Initial draw
+  setTimeout(() => {
+    drawGraph();
+    document.querySelectorAll('.mc-texture').forEach(c => {
+      const r = c.parentElement.getBoundingClientRect();
+      if (r.top < window.innerHeight) drawTexture(c);
+    });
+  }, 100);
+
+  // ── Parallax on scroll (subtle) ──
+  if (!prefersReduced) {
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          const scrollY = window.scrollY;
+          const caustics = document.querySelector('.caustics');
+          if (caustics) {
+            caustics.style.transform = `translateY(${scrollY * 0.08}px)`;
+          }
+          ticking = false;
+        });
+        ticking = true;
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caustic Light Refraction Tile</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#002a45}
+canvas{display:block;width:100vw;height:100vh}
+#info{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);color:rgba(224,247,250,.35);font-family:'Segoe UI',system-ui,sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none;z-index:2;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+@media(prefers-reduced-motion:reduce){#info::after{content:' (motion reduced)'}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info">Caustic Light Refraction Tile</div>
+<script>
+'use strict';
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;padding:2em">WebGL not supported</p>'; throw new Error('No WebGL'); }
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ── shaders ─────────────────────────────────────────── */
+
+const VS = `#version 100
+attribute vec2 a_position;
+void main(){ gl_Position = vec4(a_position, 0.0, 1.0); }`;
+
+const FS = `#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2 u_resolution;
+uniform float u_time;
+
+#define PI 3.14159265359
+#define TAU 6.28318530718
+
+float hash(vec2 p){
+    return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453123);
+}
+
+vec2 hash2(vec2 p){
+    return fract(sin(vec2(
+        dot(p, vec2(127.1,311.7)),
+        dot(p, vec2(269.5,183.3))
+    )) * 43758.5453123);
+}
+
+float noise(vec2 p){
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f*f*(3.0 - 2.0*f);
+    float a = hash(i);
+    float b = hash(i + vec2(1.0, 0.0));
+    float c = hash(i + vec2(0.0, 1.0));
+    float d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a,b,f.x), mix(c,d,f.x), f.y);
+}
+
+float fbm(vec2 p){
+    float v = 0.0, a = 0.5;
+    mat2 rot = mat2(0.8,0.6,-0.6,0.8);
+    for(int i = 0; i < 5; i++){
+        v += a * noise(p);
+        p = rot * p * 2.0;
+        a *= 0.5;
+    }
+    return v;
+}
+
+vec2 domainWarp(vec2 p, float t){
+    float s1 = t * 0.31;
+    float s2 = t * 0.23;
+    float s3 = t * 0.19;
+    float s4 = t * 0.27;
+
+    vec2 q = vec2(
+        fbm(p + vec2(0.0, 0.0) + s1),
+        fbm(p + vec2(5.2, 1.3) + s2)
+    );
+
+    vec2 r = vec2(
+        fbm(p + 4.0*q + vec2(1.7, 9.2) + s3),
+        fbm(p + 4.0*q + vec2(8.3, 2.8) + s4)
+    );
+
+    return p + r;
+}
+
+/* Caustic network: thin bright lines at Voronoi cell boundaries */
+float causticNetwork(vec2 p, float t){
+    float result = 0.0;
+
+    /* Two offset layers for complexity */
+    for(int layer = 0; layer < 2; layer++){
+        float lo = float(layer);
+        vec2 off = vec2(lo * 3.7, lo * 5.1);
+        vec2 pp = p * (1.0 + lo * 0.3) + off;
+
+        vec2 ip = floor(pp);
+        vec2 fp = fract(pp);
+
+        float d1 = 10.0, d2 = 10.0;
+
+        for(int y = -1; y <= 1; y++){
+            for(int x = -1; x <= 1; x++){
+                vec2 nb = vec2(float(x), float(y));
+                vec2 h = hash2(ip + nb + lo * 7.3);
+
+                /* Animate seed points in seamless loops */
+                float ax = t * (0.17 + h.x * 0.13 + lo * 0.05);
+                float ay = t * (0.13 + h.y * 0.11 + lo * 0.07);
+                vec2 animSeed = vec2(sin(ax), cos(ay)) * (0.3 + h.x * 0.4);
+
+                vec2 point = nb + animSeed;
+                float dist = length(fp - point);
+
+                if(dist < d1){
+                    d2 = d1;
+                    d1 = dist;
+                } else if(dist < d2){
+                    d2 = dist;
+                }
+            }
+        }
+
+        float edge = d2 - d1;
+        /* Sharp thin lines via smoothstep */
+        float line = 1.0 - smoothstep(0.0, 0.06 + 0.02 * sin(t * 0.4 + lo), edge);
+        line = pow(line, 1.5);
+        result += line * (layer == 0 ? 1.0 : 0.55);
+    }
+
+    return clamp(result, 0.0, 1.0);
+}
+
+/* Dumbbell convergence spots */
+float dumbbells(vec2 p, float t){
+    float total = 0.0;
+    for(int i = 0; i < 4; i++){
+        float fi = float(i);
+        vec2 seed = hash2(vec2(fi * 17.3, fi * 31.7));
+        float speed1 = t * (0.08 + seed.x * 0.06);
+        float speed2 = t * (0.06 + seed.y * 0.05);
+        vec2 center = vec2(
+            sin(speed1 + fi * 1.5) * 0.35,
+            cos(speed2 + fi * 2.1) * 0.35
+        ) + seed * 0.5 + 0.25;
+
+        float angle = t * (0.05 + seed.x * 0.03) + fi * 1.2;
+        vec2 dir = vec2(cos(angle), sin(angle));
+        vec2 rel = p - center;
+        float along = dot(rel, dir);
+        float perp = abs(dot(rel, vec2(-dir.y, dir.x)));
+
+        float spot = exp(-along*along*25.0 - perp*perp*80.0);
+        spot *= 0.5 + 0.5 * sin(t * 0.3 + fi * 1.7);
+        spot = max(spot, 0.0);
+        total += spot;
+    }
+    return clamp(total, 0.0, 1.0);
+}
+
+/* Water surface ripple distortion */
+vec2 waterRipple(vec2 uv, float t){
+    float dx = fbm(uv * 3.0 + t * 0.15) * 0.012;
+    float dy = fbm(uv * 3.0 + vec2(5.0, 3.0) + t * 0.12) * 0.012;
+    return vec2(dx, dy);
+}
+
+/* Tile pattern with grout */
+float tilePattern(vec2 uv, float tileSize){
+    vec2 grid = fract(uv * tileSize);
+    float gx = min(grid.x, 1.0 - grid.x);
+    float gy = min(grid.y, 1.0 - grid.y);
+    float grout = min(gx, gy);
+    float groutMask = smoothstep(0.0, 0.025, grout);
+
+    vec2 tid = floor(uv * tileSize);
+    float tileVar = hash(tid) * 0.06 - 0.03;
+
+    return groutMask * (0.92 + tileVar);
+}
+
+void main(){
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float aspect = u_resolution.x / u_resolution.y;
+    vec2 uvA = vec2((uv.x - 0.5) * aspect + 0.5, uv.y);
+
+    float t = u_time;
+
+    /* Water surface distortion */
+    vec2 ripple = waterRipple(uvA, t);
+    vec2 uvD = uvA + ripple;
+
+    /* Domain-warped coordinates for caustics */
+    vec2 warped = domainWarp(uvD * 3.5, t);
+
+    /* Main caustic network */
+    float caustic = causticNetwork(warped, t);
+
+    /* Secondary fine detail */
+    float detail = causticNetwork(warped * 2.2 + 10.0, t * 1.1) * 0.35;
+
+    /* Dumbbell convergence spots */
+    float dumb = dumbbells(uvA, t);
+
+    /* Combine light */
+    float light = caustic + detail + dumb * 0.5;
+    light = pow(light, 0.9);
+
+    /* Cloud-passing intensity modulation (seamless loop) */
+    float cloudMod = 0.85 + 0.15 * sin(t * 0.13) * sin(t * 0.089 + 1.3);
+    light *= cloudMod;
+
+    /* ── Colors ── */
+    vec3 deepOcean   = vec3(0.0, 0.231, 0.361);    /* #003b5c */
+    vec3 midWater    = vec3(0.0, 0.412, 0.580);    /* #006994 */
+    vec3 shallowLight= vec3(0.0, 0.659, 0.910);    /* #00a8e8 */
+    vec3 causticHi   = vec3(0.878, 0.969, 0.980);  /* #e0f7fa */
+    vec3 pureLight   = vec3(1.0, 1.0, 1.0);
+
+    /* Tile base color */
+    float tileVal = tilePattern(uvD, 8.0);
+    vec3 tileColor = mix(deepOcean * 0.7, midWater * 0.8, tileVal);
+
+    /* Grout darkening */
+    vec2 grid = fract(uvD * 8.0);
+    float gx = min(grid.x, 1.0 - grid.x);
+    float gy = min(grid.y, 1.0 - grid.y);
+    float grout = min(gx, gy);
+    float groutDark = smoothstep(0.0, 0.02, grout);
+    tileColor *= mix(0.4, 1.0, groutDark);
+
+    /* Water depth tint on tiles */
+    vec3 waterTint = mix(midWater, shallowLight, 0.3);
+    tileColor = mix(tileColor, tileColor * waterTint, 0.4);
+
+    /* Apply caustic light to tiles */
+    vec3 color = tileColor;
+
+    /* Layer caustic colors */
+    vec3 causticColor1 = mix(shallowLight, causticHi, light);
+    color = mix(color, causticColor1, light * 0.7);
+
+    /* Bright highlights */
+    float highlight = pow(max(light - 0.5, 0.0) * 2.0, 2.0);
+    color = mix(color, pureLight, highlight * 0.6);
+
+    /* Subtle ambient light gradient (sun from top-right) */
+    float sunGrad = 1.0 - length(uv - vec2(0.7, 0.8)) * 0.3;
+    color *= sunGrad;
+
+    /* Fine water noise texture */
+    float microNoise = noise(uv * 200.0 + t * 0.5) * 0.03;
+    color += microNoise;
+
+    /* Vignette */
+    float vign = 1.0 - length(uv - 0.5) * 0.6;
+    vign = smoothstep(0.0, 1.0, vign);
+    color *= mix(0.7, 1.0, vign);
+
+    /* Tone mapping */
+    color = color / (color + 0.8);
+
+    /* Gamma */
+    color = pow(color, vec3(0.9));
+
+    gl_FragColor = vec4(color, 1.0);
+}`;
+
+/* ── compile helpers ─────────────────────────────────── */
+
+function createShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+        gl.deleteShader(s);
+        return null;
+    }
+    return s;
+}
+
+function createProgram(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(p));
+        return null;
+    }
+    return p;
+}
+
+const vs = createShader(gl.VERTEX_SHADER, VS);
+const fs = createShader(gl.FRAGMENT_SHADER, FS);
+const program = createProgram(vs, fs);
+
+/* fullscreen quad */
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1,-1, 1,-1, -1,1,
+    -1,1, 1,-1, 1,1
+]), gl.STATIC_DRAW);
+
+const aPos = gl.getAttribLocation(program, 'a_position');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+const uResolution = gl.getUniformLocation(program, 'u_resolution');
+const uTime = gl.getUniformLocation(program, 'u_time');
+
+gl.useProgram(program);
+
+/* ── resize ──────────────────────────────────────────── */
+
+function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ── render loop ─────────────────────────────────────── */
+
+const startTime = performance.now();
+
+function render() {
+    let t = reducedMotion ? 5.0 : (performance.now() - startTime) * 0.001;
+    gl.uniform2f(uResolution, canvas.width, canvas.height);
+    gl.uniform1f(uTime, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if (!reducedMotion) requestAnimationFrame(render);
+}
+
+render();
+if (reducedMotion) {
+    // Render one frame only
+} 
+</script>
+</body>
+</html>

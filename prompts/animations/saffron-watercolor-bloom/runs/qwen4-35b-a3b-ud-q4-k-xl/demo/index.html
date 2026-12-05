@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saffron Watercolor Bloom</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #FFFDFB; font-family: 'Inter', sans-serif; }
+canvas#fluid { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+canvas#threads { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+canvas#caustics { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+.overlay {
+  position: fixed; bottom: 6vh; left: 5vw; z-index: 10; pointer-events: none;
+}
+.overlay h1 {
+  font-weight: 100; font-size: clamp(1.4rem, 3vw, 2.8rem);
+  letter-spacing: 0.35em; text-transform: uppercase;
+  color: rgba(80, 40, 20, 0.7); line-height: 1.6;
+}
+.overlay .sub {
+  font-weight: 200; font-size: clamp(0.6rem, 1.2vw, 0.9rem);
+  letter-spacing: 0.6em; text-transform: uppercase;
+  color: rgba(160, 120, 60, 0.5); margin-top: 0.5em;
+}
+@media (max-width: 768px) {
+  .overlay { bottom: 4vh; left: 50%; transform: translateX(-50%); text-align: center; }
+  .overlay h1 { font-size: 1.2rem; letter-spacing: 0.25em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  canvas { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<canvas id="caustics"></canvas>
+<canvas id="fluid"></canvas>
+<canvas id="threads"></canvas>
+<div class="overlay">
+  <h1>Saffron Watercolor Bloom</h1>
+  <div class="sub">Pigment Diffusion Study</div>
+</div>
+
+<script>
+// ============================================================
+// SAFFRON WATERCOLOR BLOOM — Fluid Pigment Simulation
+// ============================================================
+
+const fluidCanvas = document.getElementById('fluid');
+const threadCanvas = document.getElementById('threads');
+const causticsCanvas = document.getElementById('caustics');
+const fCtx = fluidCanvas.getContext('2d');
+const tCtx = threadCanvas.getContext('2d');
+const cCtx = causticsCanvas.getContext('2d');
+
+let W, H, dpr;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  [fluidCanvas, threadCanvas, causticsCanvas].forEach(c => {
+    c.width = W * dpr;
+    c.height = H * dpr;
+    c.style.width = W + 'px';
+    c.style.height = H + 'px';
+    c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  });
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- Mouse/Touch interaction ---
+let mouse = { x: W / 2, y: H / 2, px: W / 2, py: H / 2, vx: 0, vy: 0, active: false };
+function updateMouse(x, y) {
+  mouse.px = mouse.x; mouse.py = mouse.y;
+  mouse.x = x; mouse.y = y;
+  mouse.vx = (mouse.x - mouse.px) * 0.5;
+  mouse.vy = (mouse.y - mouse.py) * 0.5;
+  mouse.active = true;
+}
+window.addEventListener('mousemove', e => updateMouse(e.clientX, e.clientY));
+window.addEventListener('touchmove', e => {
+  e.preventDefault();
+  updateMouse(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: false });
+window.addEventListener('mouseleave', () => { mouse.active = false; });
+
+// ============================================================
+// SIMPLEX NOISE (compact implementation)
+// ============================================================
+class SimplexNoise {
+  constructor(seed = Math.random()) {
+    this.p = new Uint8Array(512);
+    const perm = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) perm[i] = i;
+    // Seeded shuffle
+    let s = seed * 2147483647;
+    for (let i = 255; i > 0; i--) {
+      s = (s * 16807) % 2147483647;
+      const j = s % (i + 1);
+      [perm[i], perm[j]] = [perm[j], perm[i]];
+    }
+    for (let i = 0; i < 512; i++) this.p[i] = perm[i & 255];
+    this.grad3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
+  }
+  dot3(g, x, y, z) { return g[0]*x + g[1]*y + g[2]*z; }
+  noise3D(x, y, z) {
+    const F3 = 1/3, G3 = 1/6;
+    const s = (x+y+z)*F3;
+    const i = Math.floor(x+s), j = Math.floor(y+s), k = Math.floor(z+s);
+    const t = (i+j+k)*G3;
+    const X0 = i-t, Y0 = j-t, Z0 = k-t;
+    const x0 = x-X0, y0 = y-Y0, z0 = z-Z0;
+    let i1,j1,k1,i2,j2,k2;
+    if (x0>=y0) {
+      if (y0>=z0) {i1=1;j1=0;k1=0;i2=1;j2=1;k2=0;}
+      else if (x0>=z0) {i1=1;j1=0;k1=0;i2=1;j2=0;k2=1;}
+      else {i1=0;j1=0;k1=1;i2=1;j2=0;k2=1;}
+    } else {
+      if (y0<z0) {i1=0;j1=0;k1=1;i2=0;j2=1;k2=1;}
+      else if (x0<z0) {i1=0;j1=1;k1=0;i2=0;j2=1;k2=1;}
+      else {i1=0;j1=1;k1=0;i2=1;j2=1;k2=0;}
+    }
+    const x1=x0-i1+G3, y1=y0-j1+G3, z1=z0-k1+G3;
+    const x2=x0-i2+2*G3, y2=y0-j2+2*G3, z2=z0-k2+2*G3;
+    const x3=x0-1+3*G3, y3=y0-1+3*G3, z3=z0-1+3*G3;
+    const ii=i&255, jj=j&255, kk=k&255;
+    const p = this.p, g = this.grad3;
+    let n = 0;
+    let tt = 0.6-x0*x0-y0*y0-z0*z0;
+    if (tt>0) { tt*=tt; n += tt*tt*this.dot3(g[p[ii+p[jj+p[kk]]]%12],x0,y0,z0); }
+    tt = 0.6-x1*x1-y1*y1-z1*z1;
+    if (tt>0) { tt*=tt; n += tt*tt*this.dot3(g[p[ii+i1+p[jj+j1+p[kk+k1]]]%12],x1,y1,z1); }
+    tt = 0.6-x2*x2-y2*y2-z2*z2;
+    if (tt>0) { tt*=tt; n += tt*tt*this.dot3(g[p[ii+i2+p[jj+j2+p[kk+k2]]]%12],x2,y2,z2); }
+    tt = 0.6-x3*x3-y3*y3-z3*z3;
+    if (tt>0) { tt*=tt; n += tt*tt*this.dot3(g[p[ii+1+p[jj+1+p[kk+1]]]%12],x3,y3,z3); }
+    return 32 * n;
+  }
+  noise2D(x, y) { return this.noise3D(x, y, 0); }
+}
+
+const simplex = new SimplexNoise(42);
+const simplex2 = new SimplexNoise(137);
+
+// ============================================================
+// PIGMENT PARTICLE SYSTEM
+// ============================================================
+const MAX_PARTICLES = 4000;
+const particles = [];
+
+class Particle {
+  constructor(x, y, thread) {
+    this.x = x;
+    this.y = y;
+    this.originX = x;
+    this.originY = y;
+    this.vx = (Math.random() - 0.5) * 0.3;
+    this.vy = (Math.random() - 0.5) * 0.3 + 0.1;
+    this.life = 1.0;
+    this.maxLife = 300 + Math.random() * 500;
+    this.age = 0;
+    this.size = 1.5 + Math.random() * 4;
+    this.baseSize = this.size;
+    this.turbulenceScale = 0.3 + Math.random() * 0.7;
+    this.branchAngle = Math.random() * Math.PI * 2;
+    this.branchSpeed = 0.2 + Math.random() * 0.8;
+    this.thread = thread;
+    this.delay = thread ? thread.releaseDelay : 0;
+    this.released = false;
+    this.colorPhase = 0; // 0 = crimson, 1 = amber
+    this.fractalDepth = Math.floor(Math.random() * 3);
+    this.wanderAngle = Math.random() * Math.PI * 2;
+    this.drag = 0.985 + Math.random() * 0.01;
+    this.settled = false;
+    this.sinkRate = 0.05 + Math.random() * 0.15;
+  }
+
+  update(time, dt) {
+    if (!this.released) {
+      if (this.age > this.delay) this.released = true;
+      else return;
+    }
+
+    this.age++;
+    const lifeRatio = this.age / this.maxLife;
+    this.life = Math.max(0, 1 - lifeRatio);
+
+    if (this.life <= 0) return;
+
+    // Color transition: crimson -> amber over lifetime
+    this.colorPhase = Math.min(1, lifeRatio * 1.5);
+
+    // Size grows as pigment diffuses
+    this.size = this.baseSize * (1 + lifeRatio * 3);
+
+    // Noise-driven flow field
+    const scale = 0.003;
+    const timeScale = time * 0.0004;
+
+    const nx = simplex.noise3D(this.x * scale, this.y * scale, timeScale) * this.turbulenceScale;
+    const ny = simplex.noise3D(this.x * scale + 100, this.y * scale + 100, timeScale) * this.turbulenceScale;
+
+    // Secondary turbulence layer
+    const scale2 = 0.008;
+    const nx2 = simplex2.noise3D(this.x * scale2, this.y * scale2, timeScale * 1.5) * 0.3;
+    const ny2 = simplex2.noise3D(this.x * scale2 + 50, this.y * scale2 + 50, timeScale * 1.5) * 0.3;
+
+    // Fine detail turbulence
+    const scale3 = 0.02;
+    const nx3 = simplex.noise3D(this.x * scale3, this.y * scale3, timeScale * 2) * 0.15;
+    const ny3 = simplex.noise3D(this.x * scale3 + 200, this.y * scale3 + 200, timeScale * 2) * 0.15;
+
+    const totalNx = (nx + nx2 + nx3) * (1 + lifeRatio * 0.5);
+    const totalNy = (ny + ny2 + ny3) * (1 + lifeRatio * 0.5);
+
+    // Branching behavior - fractal-like tendrils
+    const branchForce = this.branchSpeed * (1 - lifeRatio * 0.3);
+    const branchX = Math.cos(this.branchAngle + time * 0.001) * branchForce * 0.1;
+    const branchY = Math.sin(this.branchAngle + time * 0.001) * branchForce * 0.1;
+
+    // Gentle downward drift (gravity in water)
+    const gravity = this.sinkRate * (1 - lifeRatio * 0.5);
+
+    // Apply forces
+    this.vx += totalNx * 0.15 + branchX * 0.05;
+    this.vy += totalNy * 0.15 + branchY * 0.05 + gravity * 0.02;
+
+    // Wander
+    this.wanderAngle += (Math.random() - 0.5) * 0.3;
+    this.vx += Math.cos(this.wanderAngle) * 0.02;
+    this.vy += Math.sin(this.wanderAngle) * 0.02;
+
+    // Mouse interaction - vortex effect
+    if (mouse.active) {
+      const dx = this.x - mouse.x;
+      const dy = this.y - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const radius = 150;
+      if (dist < radius && dist > 1) {
+        const force = (1 - dist / radius) * 2;
+        // Perpendicular force for swirl
+        const perpX = -dy / dist;
+        const perpY = dx / dist;
+        this.vx += (perpX * mouse.vx + dx / dist * mouse.vx * 0.3) * force * 0.15;
+        this.vy += (perpY * mouse.vy + dy / dist * mouse.vy * 0.3) * force * 0.15;
+        // Push away from cursor
+        this.vx += (dx / dist) * force * 0.5;
+        this.vy += (dy / dist) * force * 0.5;
+      }
+    }
+
+    // Drag
+    this.vx *= this.drag;
+    this.vy *= this.drag;
+
+    // Speed limit
+    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+    if (speed > 3) {
+      this.vx = (this.vx / speed) * 3;
+      this.vy = (this.vy / speed) * 3;
+    }
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // Soft boundary
+    const margin = 50;
+    if (this.x < margin) this.vx += 0.1;
+    if (this.x > W - margin) this.vx -= 0.1;
+    if (this.y < margin) this.vy += 0.05;
+    if (this.y > H - margin) this.vy -= 0.1;
+  }
+
+  getColor(alpha) {
+    // Crimson #E31837 to Amber #FFC72C
+    const r = Math.round(227 + (255 - 227) * this.colorPhase);
+    const g = Math.round(24 + (199 - 24) * this.colorPhase);
+    const b = Math.round(55 + (44 - 55) * this.colorPhase);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  isDead() {
+    return this.life <= 0 || this.age > this.maxLife;
+  }
+}
+
+// ============================================================
+// SAFFRON THREADS
+// ============================================================
+class SaffronThread {
+  constructor(index, total) {
+    this.reset(index, total);
+    this.fallProgress = 0;
+    this.landed = false;
+    this.releaseDelay = index * 40 + Math.random() * 60;
+    this.emitTimer = 0;
+    this.emitCount = 0;
+    this.maxEmit = 600 + Math.random() * 400;
+    this.bendPhase = Math.random() * Math.PI * 2;
+    this.segments = 8 + Math.floor(Math.random() * 5);
+    this.length = 25 + Math.random() * 20;
+    this.thickness = 1 + Math.random() * 1.5;
+    this.curve = (Math.random() - 0.5) * 0.6;
+    this.fadeOut = 1.0;
+    this.landedTime = 0;
+  }
+
+  reset(index, total) {
+    const spread = 0.6;
+    const centerX = W * 0.5;
+    this.targetX = centerX + (index - (total - 1) / 2) * (W * 0.08) + (Math.random() - 0.5) * 40;
+    this.targetY = H * 0.3 + Math.random() * H * 0.25;
+    this.startX = this.targetX + (Math.random() - 0.5) * 60;
+    this.startY = -30 - Math.random() * 80;
+    this.angle = (Math.random() - 0.5) * 0.5;
+    this.rotationSpeed = (Math.random() - 0.5) * 0.01;
+    this.currentRotation = 0;
+    this.fallDuration = 80 + Math.random() * 60;
+    this.fallProgress = 0;
+    this.landed = false;
+    this.emitCount = 0;
+    this.fadeOut = 1.0;
+  }
+
+  update(time) {
+    if (!this.landed) {
+      this.fallProgress += 1 / this.fallDuration;
+      if (this.fallProgress >= 1) {
+        this.fallProgress = 1;
+        this.landed = true;
+        this.landedTime = time;
+      }
+      // Eased fall with slight bounce
+      const t = this.fallProgress;
+      const ease = t < 0.7 ? t * t * 2 : 1 - Math.pow(1 - (t - 0.7) / 0.3, 2) * 0.3 + 0.7;
+      this.currentX = this.startX + (this.targetX - this.startX) * ease;
+      this.currentY = this.startY + (this.targetY - this.startY) * ease;
+      this.currentRotation += this.rotationSpeed;
+    } else {
+      // Slowly dissolve
+      const timeSinceLand = time - this.landedTime;
+      if (timeSinceLand > 200) {
+        this.fadeOut = Math.max(0, this.fadeOut - 0.003);
+      }
+      // Gentle sway after landing
+      this.currentX = this.targetX + Math.sin(time * 0.002 + this.bendPhase) * 2;
+      this.currentY = this.targetY + Math.sin(time * 0.0015 + this.bendPhase + 1) * 1.5;
+      this.currentRotation = this.angle + Math.sin(time * 0.001 + this.bendPhase) * 0.1;
+    }
+
+    // Emit particles
+    if (this.landed && this.emitCount < this.maxEmit && this.fadeOut > 0) {
+      this.emitTimer++;
+      const emitRate = 2 + Math.floor((1 - this.emitCount / this.maxEmit) * 4);
+      if (this.emitTimer >= 1) {
+        this.emitTimer = 0;
+        for (let i = 0; i < emitRate; i++) {
+          if (particles.length < MAX_PARTICLES && this.emitCount < this.maxEmit) {
+            const angle = Math.random() * Math.PI * 2;
+            const r = Math.random() * 5;
+            const p = new Particle(
+              this.currentX + Math.cos(angle) * r,
+              this.currentY + Math.sin(angle) * r,
+              this
+            );
+            p.released = true;
+            // Initial burst velocity
+            const burstAngle = Math.random() * Math.PI * 2;
+            const burstSpeed = 0.3 + Math.random() * 0.8;
+            p.vx = Math.cos(burstAngle) * burstSpeed;
+            p.vy = Math.sin(burstAngle) * burstSpeed + 0.2;
+            particles.push(p);
+            this.emitCount++;
+          }
+        }
+      }
+    }
+  }
+
+  draw(ctx, time) {
+    if (this.fadeOut <= 0) return;
+    const alpha = this.fadeOut;
+
+    ctx.save();
+    ctx.translate(this.currentX, this.currentY);
+    ctx.rotate(this.currentRotation + this.angle);
+
+    // Draw thread as curved brittle shape
+    ctx.beginPath();
+    const len = this.length;
+    const segs = this.segments;
+
+    // Main thread curve with wobble
+    const wobble = this.landed ? Math.sin(time * 0.003 + this.bendPhase) * 2 : 0;
+
+    ctx.moveTo(0, -len / 2);
+    for (let i = 1; i <= segs; i++) {
+      const t = i / segs;
+      const x = Math.sin(t * Math.PI + this.curve) * (3 + wobble) * t;
+      const y = -len / 2 + len * t;
+      ctx.lineTo(x, y);
+    }
+
+    // Thread gradient - dark red to slightly lighter
+    const grad = ctx.createLinearGradient(0, -len / 2, 0, len / 2);
+    grad.addColorStop(0, `rgba(120, 20, 30, ${alpha})`);
+    grad.addColorStop(0.3, `rgba(160, 25, 35, ${alpha})`);
+    grad.addColorStop(0.7, `rgba(140, 22, 32, ${alpha * 0.9})`);
+    grad.addColorStop(1, `rgba(100, 18, 28, ${alpha * 0.7})`);
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = this.thickness;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Frayed tip at bottom
+    if (this.landed) {
+      for (let f = 0; f < 3; f++) {
+        ctx.beginPath();
+        const fx = Math.sin((this.curve + f * 0.3)) * 3;
+        ctx.moveTo(fx, len / 2);
+        ctx.lineTo(fx + (Math.random() - 0.5) * 4, len / 2 + 3 + Math.random() * 5);
+        ctx.strokeStyle = `rgba(180, 30, 40, ${alpha * 0.5})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+}
+
+// Create threads
+const threadCount = 4;
+const threads = [];
+for (let i = 0; i < threadCount; i++) {
+  threads.push(new SaffronThread(i, threadCount));
+}
+
+// ============================================================
+// RIPPLE EFFECT ON LANDING
+// ============================================================
+const ripples = [];
+class Ripple {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.radius = 0;
+    this.maxRadius = 60 + Math.random() * 40;
+    this.speed = 1.5;
+    this.life = 1.0;
+  }
+  update() {
+    this.radius += this.speed;
+    this.life = 1 - this.radius / this.maxRadius;
+    return this.life > 0;
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(200, 180, 160, ${this.life * 0.15})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+// ============================================================
+// CAUSTICS RENDERING
+// ============================================================
+function drawCaustics(ctx, time) {
+  ctx.clearRect(0, 0, W, H);
+
+  const cellSize = 60;
+  const cols = Math.ceil(W / cellSize) + 1;
+  const rows = Math.ceil(H / cellSize) + 1;
+  const t = time * 0.0003;
+
+  ctx.globalAlpha = 0.04;
+
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const x = i * cellSize;
+      const y = j * cellSize;
+
+      const n1 = simplex.noise3D(i * 0.15, j * 0.15, t);
+      const n2 = simplex.noise3D(i * 0.15 + 50, j * 0.15 + 50, t * 1.3);
+
+      const brightness = (n1 + n2) * 0.5;
+
+      if (brightness > 0.1) {
+        const size = cellSize * (0.3 + brightness * 0.4);
+        const ox = n1 * 10;
+        const oy = n2 * 10;
+
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, size, size * 0.6, n1 * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 240, 200, ${brightness * 0.3})`;
+        ctx.fill();
+      }
+    }
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ============================================================
+// AMBIENT PIGMENT CLOUDS (background diffusion)
+// ============================================================
+const clouds = [];
+class Cloud {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = W * 0.3 + Math.random() * W * 0.4;
+    this.y = H * 0.2 + Math.random() * H * 0.5;
+    this.radius = 30 + Math.random() * 80;
+    this.growRate = 0.05 + Math.random() * 0.1;
+    this.maxRadius = 80 + Math.random() * 150;
+    this.life = 1.0;
+    this.decay = 0.0003 + Math.random() * 0.0005;
+    this.driftX = (Math.random() - 0.5) * 0.1;
+    this.driftY = 0.02 + Math.random() * 0.05;
+    this.colorPhase = Math.random() * 0.5;
+    this.phase = Math.random() * Math.PI * 2;
+  }
+  update(time) {
+    this.radius = Math.min(this.maxRadius, this.radius + this.growRate);
+    this.life -= this.decay;
+    this.x += this.driftX + Math.sin(time * 0.001 + this.phase) * 0.1;
+    this.y += this.driftY;
+    this.colorPhase = Math.min(1, this.colorPhase + 0.0005);
+    if (this.life <= 0) this.reset();
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    const r = Math.round(227 + (255 - 227) * this.colorPhase);
+    const g = Math.round(24 + (199 - 24) * this.colorPhase);
+    const b = Math.round(55 + (44 - 55) * this.colorPhase);
+    const alpha = this.life * 0.03;
+
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+    grad.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+    grad.addColorStop(0.5, `rgba(${r},${g},${b},${alpha * 0.5})`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+for (let i = 0; i < 15; i++) clouds.push(new Cloud());
+
+// ============================================================
+// MAIN ANIMATION LOOP
+// ============================================================
+let startTime = null;
+let lastCausticUpdate = 0;
+let frameCount = 0;
+
+function animate(timestamp) {
+  if (!startTime) startTime = timestamp;
+  const time = timestamp - startTime;
+  frameCount++;
+
+  // Clear canvases
+  fCtx.clearRect(0, 0, W, H);
+  tCtx.clearRect(0, 0, W, H);
+
+  // Background fill
+  fCtx.fillStyle = '#FFFDFB';
+  fCtx.fillRect(0, 0, W, H);
+
+  // Caustics (update every few frames for performance)
+  if (frameCount % 3 === 0) {
+    drawCaustics(cCtx, time);
+  }
+
+  // Update and draw clouds
+  for (const cloud of clouds) {
+    cloud.update(time);
+    cloud.draw(fCtx);
+  }
+
+  // Update threads
+  for (const thread of threads) {
+    thread.update(time);
+
+    // Check for landing ripple
+    if (thread.landed && thread.landedTime && time - thread.landedTime < 2) {
+      if (!thread.rippleCreated) {
+        ripples.push(new Ripple(thread.currentX, thread.currentY));
+        thread.rippleCreated = true;
+      }
+    }
+  }
+
+  // Update and draw particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.update(time, 1);
+
+    if (p.isDead()) {
+      particles.splice(i, 1);
+      continue;
+    }
+
+    const alpha = p.life * 0.6;
+    const size = p.size;
+
+    // Draw particle with soft edge
+    const grad = fCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, size);
+    grad.addColorStop(0, p.getColor(alpha));
+    grad.addColorStop(0.6, p.getColor(alpha * 0.4));
+    grad.addColorStop(1, p.getColor(0));
+
+    fCtx.fillStyle = grad;
+    fCtx.beginPath();
+    fCtx.arc(p.x, p.y, size, 0, Math.PI * 2);
+    fCtx.fill();
+  }
+
+  // Draw filament trails between nearby same-thread particles
+  if (particles.length < 2000 && frameCount % 2 === 0) {
+    fCtx.lineWidth = 0.5;
+    for (let i = 0; i < particles.length; i += 8) {
+      const a = particles[i];
+      if (!a.released || a.life < 0.3) continue;
+      for (let j = i + 1; j < Math.min(i + 20, particles.length); j++) {
+        const b = particles[j];
+        if (a.thread !== b.thread) continue;
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const d = dx * dx + dy * dy;
+        if (d < 400) {
+          const alpha = (1 - d / 400) * a.life * b.life * 0.15;
+          fCtx.beginPath();
+          fCtx.moveTo(a.x, a.y);
+          // Curved connection
+          const mx = (a.x + b.x) / 2 + (Math.random() - 0.5) * 5;
+          const my = (a.y + b.y) / 2 + (Math.random() - 0.5) * 5;
+          fCtx.quadraticCurveTo(mx, my, b.x, b.y);
+          fCtx.strokeStyle = a.getColor(alpha);
+          fCtx.stroke();
+        }
+      }
+    }
+  }
+
+  // Draw ripples
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    if (!ripples[i].update()) {
+      ripples.splice(i, 1);
+    } else {
+      ripples[i].draw(fCtx);
+    }
+  }
+
+  // Draw threads on top
+  for (const thread of threads) {
+    thread.draw(tCtx, time);
+  }
+
+  // Restart loop after all threads dissipated
+  if (time > 25000) {
+    restartAnimation();
+  }
+
+  requestAnimationFrame(animate);
+}
+
+function restartAnimation() {
+  particles.length = 0;
+  ripples.length = 0;
+  for (let i = 0; i < threads.length; i++) {
+    threads[i].reset(i, threadCount);
+    threads[i].rippleCreated = false;
+    threads[i].fadeOut = 1.0;
+  }
+  for (const cloud of clouds) cloud.reset();
+  startTime = null;
+}
+
+// ============================================================
+// REDUCED MOTION CHECK
+// ============================================================
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+if (prefersReducedMotion) {
+  // Show static version
+  fCtx.fillStyle = '#FFFDFB';
+  fCtx.fillRect(0, 0, W, H);
+
+  // Draw some static pigment splashes
+  for (let i = 0; i < 200; i++) {
+    const x = W * 0.3 + Math.random() * W * 0.4;
+    const y = H * 0.2 + Math.random() * H * 0.5;
+    const size = 2 + Math.random() * 8;
+    const phase = Math.random();
+    const r = Math.round(227 + (255 - 227) * phase);
+    const g = Math.round(24 + (199 - 24) * phase);
+    const b = Math.round(55 + (44 - 55) * phase);
+    const grad = fCtx.createRadialGradient(x, y, 0, x, y, size);
+    grad.addColorStop(0, `rgba(${r},${g},${b},0.3)`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    fCtx.fillStyle = grad;
+    fCtx.beginPath();
+    fCtx.arc(x, y, size, 0, Math.PI * 2);
+    fCtx.fill();
+  }
+
+  // Draw static threads
+  for (const thread of threads) {
+    thread.currentX = thread.targetX;
+    thread.currentY = thread.targetY;
+    thread.landed = true;
+    thread.draw(tCtx, 0);
+  }
+} else {
+  requestAnimationFrame(animate);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vitreous Labs — Caustic Refraction</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Work+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --air: #F4F6F8;
+  --mid-water: #8C9EA0;
+  --deep-floor: #0A1C28;
+  --caustic-hl: #E0F7FA;
+}
+
+html { scroll-behavior: auto; }
+
+body {
+  background: var(--deep-floor);
+  overflow-x: hidden;
+  font-family: 'Work Sans', sans-serif;
+  color: var(--air);
+}
+
+.scroll-track {
+  height: 300vh;
+  position: relative;
+}
+
+.sticky-container {
+  position: sticky;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Layer 0: Concrete texture background */
+.layer-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--deep-floor);
+  z-index: 0;
+}
+.layer-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+/* Layer 1: Air region */
+.layer-air {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(to bottom, 
+    rgba(244,246,248,0.03) 0%, 
+    rgba(244,246,248,0.01) 40%,
+    transparent 50%
+  );
+  transition: clip-path 0.05s linear;
+}
+
+/* Layer 2: Water body */
+.layer-water {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.water-fill {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  background: linear-gradient(to bottom,
+    rgba(224,247,250,0.12) 0%,
+    rgba(140,158,160,0.25) 30%,
+    rgba(10,28,40,0.6) 100%
+  );
+  transition: height 0.05s linear;
+}
+.water-surface {
+  position: absolute;
+  left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(224,247,250,0.6) 20%, 
+    rgba(224,247,250,0.9) 50%, 
+    rgba(224,247,250,0.6) 80%, 
+    transparent 100%
+  );
+  transition: bottom 0.05s linear;
+  box-shadow: 0 0 12px 2px rgba(224,247,250,0.3);
+}
+
+/* Layer 3: Light ray SVG */
+.layer-light {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.light-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Layer 4: Caustics */
+.layer-caustics {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.caustics-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Layer 5: Text */
+.layer-text {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.brand-name {
+  font-family: 'Playfair Display', 'Didot', serif;
+  font-size: 8vw;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--air);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.6s ease, text-shadow 0.3s ease, transform 0.1s ease;
+  will-change: opacity, text-shadow;
+  user-select: none;
+}
+.brand-sub {
+  font-family: 'Work Sans', sans-serif;
+  font-size: 1.1vw;
+  font-weight: 300;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(244,246,248,0.5);
+  margin-top: 0.5em;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.6s ease 0.3s;
+}
+
+@media (max-width: 768px) {
+  .brand-name { font-size: 12vw; }
+  .brand-sub { font-size: 2.5vw; }
+}
+
+/* Depth Gauge */
+.depth-gauge {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  z-index: 100;
+  background: rgba(10,28,40,0.85);
+  border: 1px solid rgba(224,247,250,0.15);
+  padding: 1rem 1.4rem;
+  font-family: 'Work Sans', monospace;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: var(--caustic-hl);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+  line-height: 1.8;
+}
+.depth-gauge.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.gauge-label {
+  color: rgba(140,158,160,0.7);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  display: block;
+  margin-bottom: 2px;
+}
+.gauge-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* Scroll hint */
+.scroll-hint {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  font-family: 'Work Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(244,246,248,0.3);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  animation: pulseHint 2.5s ease-in-out infinite;
+}
+@keyframes pulseHint {
+  0%, 100% { opacity: 0.3; transform: translateX(-50%) translateY(0); }
+  50% { opacity: 0.6; transform: translateX(-50%) translateY(-4px); }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint { animation: none; opacity: 0.3; }
+  .layer-water, .water-fill, .water-surface, .brand-name {
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="scroll-track" id="scrollTrack">
+  <div class="sticky-container" id="stickyContainer">
+    
+    <!-- Background -->
+    <div class="layer-bg"></div>
+    
+    <!-- Air gradient -->
+    <div class="layer-air" id="layerAir"></div>
+    
+    <!-- Water -->
+    <div class="layer-water" id="layerWater">
+      <div class="water-fill" id="waterFill" style="height: 50%;"></div>
+      <div class="water-surface" id="waterSurface" style="bottom: 50%;"></div>
+    </div>
+    
+    <!-- Caustics -->
+    <div class="layer-caustics" id="layerCaustics">
+      <svg class="caustics-svg" viewBox="0 0 1200 630" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="causticFilter" x="-20%" y="-20%" width="140%" height="140%">
+            <feTurbulence id="turbulence" type="fractalNoise" baseFrequency="0.015 0.025" numOctaves="3" seed="2" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="30" xChannelSelector="R" yChannelSelector="G" result="displaced"/>
+            <feColorMatrix type="matrix" values="0 0 0 0 0.878
+                                                  0 0 0 0 0.969
+                                                  0 0 0 0 0.980
+                                                  0 0 0 1 0" result="colored"/>
+          </filter>
+          <radialGradient id="causticGlow" cx="50%" cy="30%" r="60%">
+            <stop offset="0%" stop-color="#E0F7FA" stop-opacity="0.4"/>
+            <stop offset="60%" stop-color="#8C9EA0" stop-opacity="0.1"/>
+            <stop offset="100%" stop-color="#0A1C28" stop-opacity="0"/>
+          </radialGradient>
+          <clipPath id="causticClip">
+            <rect id="causticClipRect" x="0" y="315" width="1200" height="315"/>
+          </clipPath>
+        </defs>
+        <g clip-path="url(#causticClip)">
+          <rect width="1200" height="630" fill="url(#causticGlow)" filter="url(#causticFilter)" opacity="0.7"/>
+          <ellipse id="causticCenter" cx="600" cy="480" rx="200" ry="100" fill="none" stroke="#E0F7FA" stroke-width="0.5" opacity="0.3" filter="url(#causticFilter)"/>
+        </g>
+      </svg>
+    </div>
+    
+    <!-- Light Ray -->
+    <div class="layer-light" id="layerLight">
+      <svg class="light-svg" viewBox="0 0 1200 630" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="beamGlow">
+            <feGaussianBlur stdDeviation="3" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+          <filter id="beamGlowWide">
+            <feGaussianBlur stdDeviation="8" result="blur"/>
+            <feComposite in="blur" in2="SourceGraphic" operator="over"/>
+          </filter>
+          <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#E0F7FA" stop-opacity="0.6"/>
+          </linearGradient>
+          <linearGradient id="refractedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#E0F7FA" stop-opacity="0.8"/>
+            <stop offset="100%" stop-color="#8C9EA0" stop-opacity="0.3"/>
+          </linearGradient>
+        </defs>
+        
+        <!-- Incident beam glow (wide) -->
+        <path id="incidentGlow" d="" stroke="rgba(244,246,248,0.15)" stroke-width="12" fill="none" filter="url(#beamGlowWide)" stroke-linecap="round"/>
+        <!-- Incident beam core -->
+        <path id="incidentBeam" d="" stroke="url(#beamGrad)" stroke-width="2" fill="none" filter="url(#beamGlow)" stroke-linecap="round"/>
+        
+        <!-- Reflected beam -->
+        <path id="reflectedBeam" d="" stroke="rgba(244,246,248,0.1)" stroke-width="1" fill="none" stroke-linecap="round" opacity="0"/>
+        
+        <!-- Refracted beam glow -->
+        <path id="refractedGlow" d="" stroke="rgba(224,247,250,0.2)" stroke-width="10" fill="none" filter="url(#beamGlowWide)" stroke-linecap="round" opacity="0"/>
+        <!-- Refracted beam core -->
+        <path id="refractedBeam" d="" stroke="url(#refractedGrad)" stroke-width="2.5" fill="none" filter="url(#beamGlow)" stroke-linecap="round" opacity="0"/>
+        
+        <!-- Impact point glow -->
+        <circle id="impactPoint" cx="0" cy="0" r="0" fill="#E0F7FA" opacity="0" filter="url(#beamGlowWide)"/>
+      </svg>
+    </div>
+    
+    <!-- Text -->
+    <div class="layer-text">
+      <div style="text-align:center;">
+        <div class="brand-name" id="brandName">VITREOUS</div>
+        <div class="brand-sub" id="brandSub">Labs</div>
+      </div>
+    </div>
+    
+    <!-- Scroll hint -->
+    <div class="scroll-hint" id="scrollHint">Scroll to refract</div>
+  </div>
+</div>
+
+<!-- Depth Gauge -->
+<div class="depth-gauge" id="depthGauge">
+  <span class="gauge-label">Depth</span>
+  <span class="gauge-value" id="gaugeDepth">0%</span><br>
+  <span class="gauge-label">Refractive Index</span>
+  <span class="gauge-value" id="gaugeIndex">1.000</span><br>
+  <span class="gauge-label">Beam Angle</span>
+  <span class="gauge-value" id="gaugeAngle">45.0°</span>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // State
+  let waterLevel = 0.5; // 0 = no water, 1 = full screen
+  let targetWaterLevel = 0.5;
+  let animPhase = 0; // 0=entrance, 1=interactive
+  let entranceStart = null;
+  const ENTRANCE_DURATION = 1500;
+  let isHovering = false;
+  let mouseX = 0, mouseY = 0;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let turbulenceTime = 0;
+  let rafId = null;
+
+  // Elements
+  const waterFill = document.getElementById('waterFill');
+  const waterSurface = document.getElementById('waterSurface');
+  const layerAir = document.getElementById('layerAir');
+  const layerCaustics = document.getElementById('layerCaustics');
+  const brandName = document.getElementById('brandName');
+  const brandSub = document.getElementById('brandSub');
+  const scrollHint = document.getElementById('scrollHint');
+  const depthGauge = document.getElementById('depthGauge');
+  const gaugeDepth = document.getElementById('gaugeDepth');
+  const gaugeIndex = document.getElementById('gaugeIndex');
+  const gaugeAngle = document.getElementById('gaugeAngle');
+  const incidentBeam = document.getElementById('incidentBeam');
+  const incidentGlow = document.getElementById('incidentGlow');
+  const reflectedBeam = document.getElementById('reflectedBeam');
+  const refractedBeam = document.getElementById('refractedBeam');
+  const refractedGlow = document.getElementById('refractedGlow');
+  const impactPoint = document.getElementById('impactPoint');
+  const causticClipRect = document.getElementById('causticClipRect');
+  const turbulence = document.getElementById('turbulence');
+  const causticCenter = document.getElementById('causticCenter');
+
+  // Constants
+  const VW = 1200;
+  const VH = 630;
+  const BEAM_START_X = VW * 0.08;
+  const BEAM_START_Y = 0;
+  const INCIDENT_ANGLE = Math.PI / 4; // 45 degrees from vertical
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeInOutQuad(t) { return t < 0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
+
+  // Calculate where the incident beam hits the water surface
+  function calcBeamGeometry(wl) {
+    // Water surface Y position (from top): higher waterLevel = water is higher up
+    const surfaceY = VH * (1 - wl);
+    
+    // Where does the beam hit the surface?
+    // Beam comes from (BEAM_START_X, 0) at angle INCIDENT_ANGLE from vertical
+    // dx/dy = tan(INCIDENT_ANGLE)
+    const dx = Math.tan(INCIDENT_ANGLE);
+    const hitX = BEAM_START_X + surfaceY * dx;
+    const hitY = surfaceY;
+    
+    // Refraction using Snell's law approximation
+    // n_air = 1.0, n_water = 1.33
+    const n_ratio = 1.0 / 1.33;
+    const sinRefracted = n_ratio * Math.sin(INCIDENT_ANGLE);
+    const refractedAngle = Math.asin(clamp(sinRefracted, -1, 1));
+    
+    // Refracted beam endpoint (goes to bottom or edge)
+    const remainY = VH - hitY;
+    const refDx = remainY * Math.tan(refractedAngle);
+    const refEndX = hitX + refDx;
+    const refEndY = VH;
+    
+    // Reflected beam (mirror of incident around normal)
+    const reflLen = Math.min(hitY, 200);
+    const reflEndX = hitX - reflLen * Math.tan(INCIDENT_ANGLE);
+    const reflEndY = hitY - reflLen;
+    
+    return {
+      startX: BEAM_START_X, startY: BEAM_START_Y,
+      hitX, hitY,
+      refEndX: Math.min(refEndX, VW), refEndY,
+      reflEndX, reflEndY,
+      surfaceY,
+      refractedAngleDeg: (refractedAngle * 180 / Math.PI)
+    };
+  }
+
+  function updateLightRay(wl, drawProgress) {
+    const geo = calcBeamGeometry(wl);
+    
+    // Draw progress for entrance animation
+    const dp = clamp(drawProgress, 0, 1);
+    
+    // Incident beam: from start to hit point
+    const incEndX = lerp(geo.startX, geo.hitX, dp);
+    const incEndY = lerp(geo.startY, geo.hitY, dp);
+    const incPath = `M ${geo.startX} ${geo.startY} L ${incEndX} ${incEndY}`;
+    incidentBeam.setAttribute('d', incPath);
+    incidentGlow.setAttribute('d', incPath);
+    
+    if (dp >= 0.95) {
+      // Show impact point
+      impactPoint.setAttribute('cx', geo.hitX);
+      impactPoint.setAttribute('cy', geo.hitY);
+      impactPoint.setAttribute('r', 4 + wl * 6);
+      impactPoint.setAttribute('opacity', 0.6 + wl * 0.3);
+      
+      // Show refracted beam
+      const refOpacity = clamp((dp - 0.95) / 0.05, 0, 1);
+      const refPath = `M ${geo.hitX} ${geo.hitY} L ${geo.refEndX} ${geo.refEndY}`;
+      refractedBeam.setAttribute('d', refPath);
+      refractedBeam.setAttribute('opacity', refOpacity * (0.5 + wl * 0.5));
+      refractedGlow.setAttribute('d', refPath);
+      refractedGlow.setAttribute('opacity', refOpacity * (0.3 + wl * 0.4));
+      
+      // Show reflected beam
+      const reflPath = `M ${geo.hitX} ${geo.hitY} L ${geo.reflEndX} ${geo.reflEndY}`;
+      reflectedBeam.setAttribute('d', reflPath);
+      reflectedBeam.setAttribute('opacity', refOpacity * 0.3);
+    } else {
+      refractedBeam.setAttribute('opacity', 0);
+      refractedGlow.setAttribute('opacity', 0);
+      reflectedBeam.setAttribute('opacity', 0);
+      impactPoint.setAttribute('opacity', 0);
+    }
+  }
+
+  function updateWater(wl) {
+    const pct = wl * 100;
+    waterFill.style.height = pct + '%';
+    waterSurface.style.bottom = pct + '%';
+    
+    // Update air gradient
+    const airBottom = 100 - pct;
+    layerAir.style.background = `linear-gradient(to bottom, 
+      rgba(244,246,248,${0.02 + (1-wl)*0.03}) 0%, 
+      rgba(244,246,248,${0.01 + (1-wl)*0.02}) ${airBottom * 0.8}%,
+      transparent ${airBottom}%
+    )`;
+  }
+
+  function updateCaustics(wl) {
+    // Caustics only visible below water line
+    const clipY = VH * (1 - wl);
+    causticClipRect.setAttribute('y', clipY);
+    causticClipRect.setAttribute('height', VH - clipY);
+    
+    // Opacity based on water level
+    const causticOpacity = clamp(wl * 1.5, 0, 0.8);
+    layerCaustics.style.opacity = causticOpacity;
+    
+    // Move caustic center based on refracted beam
+    const geo = calcBeamGeometry(wl);
+    const centerX = lerp(VW * 0.5, geo.refEndX, 0.5);
+    const centerY = lerp(clipY + 50, VH - 50, 0.3);
+    causticCenter.setAttribute('cx', centerX);
+    causticCenter.setAttribute('cy', centerY);
+    causticCenter.setAttribute('rx', 150 + wl * 200);
+    causticCenter.setAttribute('ry', 80 + wl * 120);
+  }
+
+  function updateText(wl, drawProgress) {
+    // Text fades in after beam starts drawing
+    const textOpacity = clamp((drawProgress - 0.3) / 0.7, 0, 1);
+    brandName.style.opacity = textOpacity;
+    brandSub.style.opacity = textOpacity * 0.6;
+    
+    // Text interaction with water
+    const textIsSubmerged = wl > 0.5;
+    const submergeAmount = clamp((wl - 0.3) / 0.7, 0, 1);
+    
+    if (submergeAmount > 0) {
+      // Add glow when submerged
+      const glowIntensity = submergeAmount * 20;
+      brandName.style.textShadow = `0 0 ${glowIntensity}px rgba(224,247,250,${submergeAmount * 0.5}), 0 0 ${glowIntensity*2}px rgba(224,247,250,${submergeAmount * 0.2})`;
+      
+      // Slight distortion effect via transform
+      const distort = submergeAmount * 0.5;
+      brandName.style.transform = `scaleX(${1 + distort * 0.01}) scaleY(${1 - distort * 0.005})`;
+    } else {
+      brandName.style.textShadow = `0 0 10px rgba(244,246,248,0.3)`;
+      brandName.style.transform = 'none';
+    }
+  }
+
+  function updateGauge(wl) {
+    const geo = calcBeamGeometry(wl);
+    const depthPct = Math.round(wl * 100);
+    const refractiveIdx = (1.0 + wl * 0.33).toFixed(3);
+    const beamAngle = (45.0 + (geo.refractedAngleDeg - 32.1) * wl).toFixed(1);
+    
+    gaugeDepth.textContent = depthPct + '%';
+    gaugeIndex.textContent = refractiveIdx;
+    gaugeAngle.textContent = beamAngle + '°';
+  }
+
+  function animateTurbulence(time) {
+    const freq1 = 0.015 + Math.sin(time * 0.0003) * 0.003;
+    const freq2 = 0.025 + Math.cos(time * 0.0004) * 0.005;
+    turbulence.setAttribute('baseFrequency', `${freq1} ${freq2}`);
+    
+    // Slowly shift seed for organic movement
+    const seed = Math.floor(time * 0.001) % 100;
+    turbulence.setAttribute('seed', seed);
+  }
+
+  // Entrance animation
+  function runEntrance(timestamp) {
+    if (!entranceStart) entranceStart = timestamp;
+    const elapsed = timestamp - entranceStart;
+    const progress = clamp(elapsed / ENTRANCE_DURATION, 0, 1);
+    const easedProgress = easeOutCubic(progress);
+    
+    updateWater(0.5);
+    updateLightRay(0.5, easedProgress);
+    updateCaustics(0.5);
+    updateText(0.5, easedProgress);
+    
+    if (progress < 1) {
+      requestAnimationFrame(runEntrance);
+    } else {
+      animPhase = 1;
+      scrollHint.style.opacity = '1';
+      // Start continuous loop
+      lastFrameTime = performance.now();
+      rafId = requestAnimationFrame(mainLoop);
+    }
+  }
+
+  // Scroll handling
+  function getScrollProgress() {
+    const scrollH = document.documentElement.scrollHeight - window.innerHeight;
+    if (scrollH <= 0) return 0;
+    return clamp(window.scrollY / scrollH, 0, 1);
+  }
+
+  // Main loop
+  let lastFrameTime = 0;
+  function mainLoop(timestamp) {
+    const dt = timestamp - lastFrameTime;
+    lastFrameTime = timestamp;
+    
+    if (animPhase === 1) {
+      const scrollProg = getScrollProgress();
+      
+      // Map scroll to water level: 0->0.1, 0.5->0.5, 1->0.95
+      targetWaterLevel = 0.1 + scrollProg * 0.85;
+      
+      // Smooth interpolation
+      waterLevel += (targetWaterLevel - waterLevel) * Math.min(dt * 0.008, 0.15);
+      
+      updateWater(waterLevel);
+      updateLightRay(waterLevel, 1);
+      updateCaustics(waterLevel);
+      updateText(waterLevel, 1);
+      updateGauge(waterLevel);
+      
+      // Animate turbulence
+      if (!reducedMotion) {
+        turbulenceTime += dt;
+        animateTurbulence(turbulenceTime);
+      }
+      
+      // Hide scroll hint after scrolling
+      if (scrollProg > 0.05) {
+        scrollHint.style.opacity = '0';
+      } else {
+        scrollHint.style.opacity = '1';
+      }
+    }
+    
+    rafId = requestAnimationFrame(mainLoop);
+  }
+
+  // Hover detection for gauge
+  const container = document.getElementById('stickyContainer');
+  
+  container.addEventListener('mouseenter', () => {
+    isHovering = true;
+    depthGauge.classList.add('visible');
+  });
+  
+  container.addEventListener('mouseleave', () => {
+    isHovering = false;
+    depthGauge.classList.remove('visible');
+  });
+  
+  container.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  });
+
+  // Touch support for gauge
+  container.addEventListener('touchstart', () => {
+    depthGauge.classList.add('visible');
+  }, { passive: true });
+  
+  container.addEventListener('touchend', () => {
+    setTimeout(() => depthGauge.classList.remove('visible'), 2000);
+  }, { passive: true });
+
+  // Click/space to replay
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && animPhase === 1) {
+      e.preventDefault();
+      resetAndReplay();
+    }
+  });
+  
+  container.addEventListener('dblclick', () => {
+    if (animPhase === 1) resetAndReplay();
+  });
+
+  function resetAndReplay() {
+    if (rafId) cancelAnimationFrame(rafId);
+    animPhase = 0;
+    entranceStart = null;
+    waterLevel = 0.5;
+    scrollHint.style.opacity = '0';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(runEntrance);
+  }
+
+  // Reduced motion: show static poster immediately
+  function showStaticPoster() {
+    waterLevel = 0.5;
+    updateWater(0.5);
+    updateLightRay(0.5, 1);
+    updateCaustics(0.5);
+    updateText(0.5, 1);
+    updateGauge(0.5);
+    animPhase = 1;
+    scrollHint.style.opacity = '0';
+    // Still allow scroll updates but no turbulence animation
+    rafId = requestAnimationFrame(mainLoop);
+  }
+
+  // Init
+  function init() {
+    if (reducedMotion) {
+      showStaticPoster();
+    } else {
+      requestAnimationFrame(runEntrance);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Catalog Drawer Slide</title>
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --wood-dark: #2A1B12;
+    --wood-mid: #3E2C23;
+    --wood-light: #5C3D2E;
+    --wood-highlight: #8B5A2B;
+    --card-cream: #F0E6D2;
+    --card-aged: #E8DCC8;
+    --brass: #B08D57;
+    --brass-dark: #8A6D3B;
+    --brass-highlight: #D4AF6A;
+    --shadow-deep: #0D0805;
+    --glow-warm: rgba(255, 200, 100, 0.6);
+  }
+
+  body {
+    background: var(--wood-dark);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'Crimson Text', serif;
+  }
+
+  .scene-title {
+    color: var(--card-cream);
+    font-size: clamp(1.2rem, 3vw, 2.2rem);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 2rem;
+    opacity: 0.7;
+    font-weight: 400;
+    text-align: center;
+    padding: 0 1rem;
+  }
+
+  .cabinet-container {
+    perspective: 900px;
+    perspective-origin: 50% 60%;
+    width: clamp(320px, 80vw, 700px);
+    height: clamp(200px, 35vw, 350px);
+    position: relative;
+  }
+
+  .cabinet {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+  }
+
+  /* Cabinet frame */
+  .cabinet-frame {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      var(--wood-light) 0%,
+      var(--wood-mid) 4%,
+      var(--wood-dark) 6%,
+      var(--wood-mid) 8%,
+      var(--wood-mid) 100%
+    );
+    border-radius: 4px 4px 2px 2px;
+    box-shadow:
+      0 8px 32px rgba(0,0,0,0.6),
+      inset 0 1px 0 rgba(139,90,43,0.3),
+      inset 0 -1px 0 rgba(0,0,0,0.4);
+    overflow: hidden;
+  }
+
+  .cabinet-frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      repeating-linear-gradient(
+        85deg,
+        transparent 0px,
+        rgba(139,90,43,0.03) 1px,
+        transparent 2px,
+        transparent 6px
+      ),
+      repeating-linear-gradient(
+        92deg,
+        transparent 0px,
+        rgba(0,0,0,0.05) 1px,
+        transparent 3px,
+        transparent 12px
+      );
+    pointer-events: none;
+  }
+
+  /* Frame border details */
+  .frame-border {
+    position: absolute;
+    inset: 8px;
+    border: 2px solid rgba(139,90,43,0.15);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
+  .frame-inner-border {
+    position: absolute;
+    inset: 12px;
+    border: 1px solid rgba(0,0,0,0.3);
+    border-radius: 1px;
+    pointer-events: none;
+  }
+
+  /* Drawer cavity (visible when drawer opens) */
+  .drawer-cavity {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    background: var(--shadow-deep);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .cavity-depth {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(30,18,10,1) 0%,
+      rgba(13,8,5,1) 40%,
+      rgba(5,3,2,1) 100%
+    );
+  }
+
+  /* Cards inside the cavity */
+  .cards-interior {
+    position: absolute;
+    top: 0;
+    left: 5%;
+    right: 5%;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  .cards-interior.visible {
+    opacity: 1;
+  }
+
+  .card-row {
+    display: flex;
+    gap: 1px;
+    flex: 1;
+    align-items: stretch;
+  }
+
+  .index-card {
+    flex: 1;
+    background: var(--card-aged);
+    border-radius: 0.5px;
+    position: relative;
+    min-width: 0;
+  }
+
+  .index-card::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 10%;
+    right: 10%;
+    height: 1px;
+    background: rgba(0,0,0,0.08);
+  }
+
+  .index-card::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 10%;
+    right: 15%;
+    height: 1px;
+    background: rgba(0,0,0,0.05);
+  }
+
+  .index-card.glowing {
+    animation: cardGlow 2s ease-in-out infinite;
+  }
+
+  @keyframes cardGlow {
+    0%, 100% {
+      box-shadow: inset 0 0 8px rgba(255,200,100,0.1), 0 0 4px rgba(255,200,100,0.05);
+      background: var(--card-aged);
+    }
+    50% {
+      box-shadow: inset 0 0 15px rgba(255,200,100,0.3), 0 0 10px rgba(255,200,100,0.15);
+      background: #F5EBDA;
+    }
+  }
+
+  /* The drawer itself */
+  .drawer {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    transform-style: preserve-3d;
+    transform: translateZ(0px);
+    will-change: transform;
+  }
+
+  .drawer-front {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      180deg,
+      var(--wood-highlight) 0%,
+      var(--wood-light) 3%,
+      var(--wood-mid) 8%,
+      var(--wood-mid) 92%,
+      var(--wood-light) 97%,
+      var(--wood-highlight) 100%
+    );
+    border-radius: 1px;
+    position: relative;
+    box-shadow:
+      inset 0 1px 0 rgba(212,175,106,0.2),
+      inset 0 -1px 0 rgba(0,0,0,0.3),
+      2px 0 8px rgba(0,0,0,0.4),
+      -2px 0 8px rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .drawer-front::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      repeating-linear-gradient(
+        88deg,
+        transparent 0px,
+        rgba(139,90,43,0.06) 1px,
+        transparent 2px,
+        transparent 8px
+      ),
+      repeating-linear-gradient(
+        91deg,
+        transparent 0px,
+        rgba(0,0,0,0.04) 1px,
+        transparent 2px,
+        transparent 15px
+      ),
+      repeating-linear-gradient(
+        87deg,
+        transparent 0px,
+        rgba(92,61,46,0.05) 1px,
+        transparent 3px,
+        transparent 20px
+      );
+    pointer-events: none;
+    border-radius: 1px;
+  }
+
+  /* Wood grain detail lines */
+  .grain-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: 1px;
+  }
+
+  .grain-line {
+    position: absolute;
+    height: 1px;
+    background: rgba(139,90,43,0.08);
+    border-radius: 50%;
+  }
+
+  /* Brass handle */
+  .handle-mount {
+    width: clamp(60px, 15%, 100px);
+    height: clamp(24px, 40%, 40px);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .handle-backplate {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      180deg,
+      var(--brass-highlight) 0%,
+      var(--brass) 30%,
+      var(--brass-dark) 70%,
+      var(--brass) 100%
+    );
+    border-radius: 3px;
+    box-shadow:
+      inset 0 1px 0 rgba(212,175,106,0.5),
+      inset 0 -1px 0 rgba(0,0,0,0.3),
+      0 1px 3px rgba(0,0,0,0.4);
+  }
+
+  .handle-pull {
+    position: relative;
+    width: 60%;
+    height: 40%;
+    z-index: 1;
+  }
+
+  .handle-bar {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      180deg,
+      var(--brass-highlight) 0%,
+      var(--brass) 40%,
+      var(--brass-dark) 100%
+    );
+    border-radius: 2px;
+    box-shadow:
+      0 2px 4px rgba(0,0,0,0.3),
+      inset 0 1px 0 rgba(212,175,106,0.4);
+  }
+
+  /* Card label holder on drawer front */
+  .label-holder {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 55%;
+    height: 50%;
+    border: 1.5px solid var(--brass-dark);
+    border-radius: 2px;
+    background: rgba(0,0,0,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow:
+      inset 0 1px 2px rgba(0,0,0,0.3),
+      0 0.5px 0 rgba(176,141,87,0.3);
+  }
+
+  .label-card {
+    width: 85%;
+    height: 75%;
+    background: var(--card-cream);
+    border-radius: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0.5px 1px rgba(0,0,0,0.1);
+  }
+
+  .label-text {
+    font-family: 'Crimson Text', serif;
+    font-size: clamp(0.5rem, 1.5vw, 0.85rem);
+    color: var(--wood-mid);
+    letter-spacing: 0.08em;
+    font-style: italic;
+  }
+
+  /* Side rails visible during open */
+  .rail-left, .rail-right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background: linear-gradient(90deg, #1a0f08, #2a1b12);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .rail-left { left: -6px; }
+  .rail-right { right: -6px; }
+
+  .rail-visible .rail-left,
+  .rail-visible .rail-right {
+    opacity: 1;
+  }
+
+  /* Shadow under drawer when open */
+  .drawer-shadow {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .drawer-shadow.active {
+    opacity: 1;
+  }
+
+  .shadow-bottom {
+    position: absolute;
+    bottom: -8px;
+    left: 5%;
+    right: 5%;
+    height: 12px;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0.5) 0%, transparent 70%);
+    filter: blur(3px);
+  }
+
+  /* Ambient light effect from above */
+  .ambient-light {
+    position: fixed;
+    top: -50%;
+    left: 0;
+    right: 0;
+    height: 100%;
+    background: radial-gradient(ellipse at 50% 100%, rgba(255,240,220,0.03) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  /* Status indicator */
+  .status {
+    margin-top: 1.5rem;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    color: rgba(240,230,210,0.3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .drawer {
+      animation: none !important;
+      transition: none !important;
+    }
+    .index-card.glowing {
+      animation: none !important;
+      box-shadow: inset 0 0 10px rgba(255,200,100,0.2) !important;
+    }
+    .cards-interior {
+      transition: none !important;
+    }
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 480px) {
+    .scene-title {
+      font-size: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .cabinet-container {
+      width: 92vw;
+      height: 55vw;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient-light"></div>
+
+<h1 class="scene-title">Card Catalog Drawer</h1>
+
+<div class="cabinet-container">
+  <div class="cabinet">
+    <div class="cabinet-frame">
+      <div class="frame-border"></div>
+      <div class="frame-inner-border"></div>
+    </div>
+
+    <div class="drawer-cavity">
+      <div class="cavity-depth"></div>
+      <div class="cards-interior" id="cardsInterior"></div>
+    </div>
+
+    <div class="drawer-shadow" id="drawerShadow">
+      <div class="shadow-bottom"></div>
+    </div>
+
+    <div class="drawer" id="drawer">
+      <div class="drawer-front" id="drawerFront">
+        <div class="grain-overlay" id="grainOverlay"></div>
+        <div class="label-holder">
+          <div class="label-card">
+            <span class="label-text">Melville — Mears</span>
+          </div>
+        </div>
+        <div class="handle-mount">
+          <div class="handle-backplate"></div>
+          <div class="handle-pull">
+            <div class="handle-bar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="status" id="status">idle</div>
+
+<script>
+(function() {
+  const drawer = document.getElementById('drawer');
+  const cardsInterior = document.getElementById('cardsInterior');
+  const drawerShadow = document.getElementById('drawerShadow');
+  const statusEl = document.getElementById('status');
+  const grainOverlay = document.getElementById('grainOverlay');
+
+  // Generate wood grain lines
+  for (let i = 0; i < 12; i++) {
+    const line = document.createElement('div');
+    line.className = 'grain-line';
+    line.style.top = (8 + Math.random() * 84) + '%';
+    line.style.left = (Math.random() * 20) + '%';
+    line.style.width = (30 + Math.random() * 60) + '%';
+    line.style.opacity = 0.3 + Math.random() * 0.4;
+    grainOverlay.appendChild(line);
+  }
+
+  // Generate interior cards
+  const rows = 5;
+  const cols = 12;
+  let glowingCard = null;
+
+  for (let r = 0; r < rows; r++) {
+    const row = document.createElement('div');
+    row.className = 'card-row';
+    for (let c = 0; c < cols; c++) {
+      const card = document.createElement('div');
+      card.className = 'index-card';
+      // Slight random height variation for depth feel
+      const skew = (Math.random() - 0.5) * 0.5;
+      card.style.transform = `skewY(${skew}deg)`;
+      // Vary cream tones slightly
+      const warmth = Math.floor(Math.random() * 8);
+      card.style.background = `rgb(${232 + warmth}, ${220 + warmth}, ${200 + Math.floor(warmth/2)})`;
+      row.appendChild(card);
+
+      if (r === 2 && c === 6) {
+        glowingCard = card;
+      }
+    }
+    cardsInterior.appendChild(row);
+  }
+
+  // Animation state
+  let animState = 'closed'; // closed, opening, open, holding, closing
+  let progress = 0; // 0 to 1 (0 = closed, 1 = fully extended at 20%)
+  let startTime = null;
+  let holdTimer = null;
+
+  const OPEN_DURATION = 1200; // ms
+  const HOLD_DURATION = 1000; // ms
+  const CLOSE_DURATION = 1000; // ms
+  const REST_DURATION = 2000; // ms between cycles
+  const MAX_TRANSLATE = 0; // We'll use scale to simulate pull-out
+
+  // Easing functions
+  function easeOutQuart(t) {
+    return 1 - Math.pow(1 - t, 4);
+  }
+
+  function easeInQuart(t) {
+    return t * t * t * t;
+  }
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function setDrawerPosition(p) {
+    // p goes from 0 (closed) to 1 (20% open)
+    // Simulate with translateY and slight scale for 3D feel
+    const maxOffset = 8; // pixels of visual offset
+    const y = p * maxOffset;
+    const scale = 1 + p * 0.015;
+    const shadowBlur = p * 12;
+
+    drawer.style.transform = `translateY(${y}px) scale(${scale})`;
+    drawer.style.zIndex = 10;
+
+    if (p > 0.05) {
+      cardsInterior.classList.add('visible');
+      drawerShadow.classList.add('active');
+    } else {
+      cardsInterior.classList.remove('visible');
+      drawerShadow.classList.remove('active');
+    }
+
+    // Glow management
+    if (p > 0.3 && glowingCard) {
+      glowingCard.classList.add('glowing');
+    } else if (p <= 0.1 && glowingCard) {
+      glowingCard.classList.remove('glowing');
+    }
+  }
+
+  function animate(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+
+    switch (animState) {
+      case 'opening': {
+        statusEl.textContent = 'opening…';
+        const t = Math.min(elapsed / OPEN_DURATION, 1);
+        progress = easeOutQuart(t);
+        setDrawerPosition(progress);
+
+        if (t >= 1) {
+          animState = 'holding';
+          startTime = timestamp;
+          progress = 1;
+        }
+        break;
+      }
+      case 'holding': {
+        statusEl.textContent = '检索中 · searching';
+        if (elapsed >= HOLD_DURATION) {
+          animState = 'closing';
+          startTime = timestamp;
+        }
+        break;
+      }
+      case 'closing': {
+        statusEl.textContent = 'closing…';
+        const t = Math.min(elapsed / CLOSE_DURATION, 1);
+        progress = 1 - easeInQuart(t);
+        setDrawerPosition(progress);
+
+        if (t >= 1) {
+          animState = 'resting';
+          startTime = timestamp;
+          progress = 0;
+          setDrawerPosition(0);
+        }
+        break;
+      }
+      case 'resting': {
+        statusEl.textContent = 'idle';
+        if (elapsed >= REST_DURATION) {
+          animState = 'opening';
+          startTime = timestamp;
+        }
+        break;
+      }
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  // Check reduced motion preference
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (prefersReducedMotion) {
+    // Show static open state with glow
+    setDrawerPosition(1);
+    if (glowingCard) glowingCard.classList.add('glowing');
+    statusEl.textContent = 'static (reduced motion)';
+  } else {
+    // Start animation loop
+    requestAnimationFrame(animate);
+  }
+
+  // Sound synthesis (subtle wood slide)
+  let audioCtx = null;
+  let soundPlayed = { opening: false, closing: false };
+
+  function playWoodSlide(type) {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch(e) {
+        return;
+      }
+    }
+
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    const duration = type === 'open' ? 1.0 : 0.8;
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+
+    // Brown noise-like sound via filtered oscillator
+    osc.type = 'sawtooth';
+    osc.frequency.value = type === 'open' ? 60 : 50;
+
+    filter.type = 'lowpass';
+    filter.frequency.value = type === 'open' ? 200 : 150;
+    filter.Q.value = 0.5;
+
+    gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+    gainNode.gain.linearRampToValueAtTime(0.015, audioCtx.currentTime + 0.05);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+    osc.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  // Trigger sound on state changes via MutationObserver-like polling
+  let lastState = animState;
+  setInterval(() => {
+    if (animState !== lastState) {
+      if (animState === 'opening' && !soundPlayed.opening) {
+        playWoodSlide('open');
+        soundPlayed.opening = true;
+      }
+      if (animState === 'closing') {
+        playWoodSlide('close');
+      }
+      if (animState === 'resting') {
+        soundPlayed.opening = false;
+      }
+      lastState = animState;
+    }
+  }, 100);
+
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Obsidian Sheer Slice</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#020202}
+  canvas{display:block;width:100%;height:100%}
+  @media(prefers-reduced-motion:reduce){canvas{opacity:1!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function(){
+const cv=document.getElementById('c');
+const gl=cv.getContext('webgl',{antialias:false,alpha:false});
+if(!gl)return;
+
+const prefersReducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const VS=`attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}`;
+
+const FS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2 uR;
+uniform float uT;
+uniform float uPhase;
+varying vec2 fragCoord;
+
+#define PI 3.14159265359
+#define MAX_STEPS 80
+#define MAX_DIST 50.0
+#define SURF_DIST 0.0008
+
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+
+// Smooth min for blending
+float smin(float a,float b,float k){
+  float h=max(k-abs(a-b),0.0)/k;
+  return min(a,b)-h*h*k*0.25;
+}
+
+// Rounded box SDF
+float sdBox(vec3 p,vec3 b){
+  vec3 d=abs(p)-b;
+  return length(max(d,0.0))+min(max(d.x,max(d.y,d.z)),0.0);
+}
+
+// Conchoidal fracture crack pattern
+float conchoidalCrack(vec2 uv,float t){
+  // Multiple concentric arc centers simulating impact points
+  float crack=1e9;
+  
+  // Primary crack center (slightly off-center for natural look)
+  vec2 c1=vec2(-0.15,0.1);
+  float d1=length(uv-c1);
+  
+  // Concentric rings with slight irregularity
+  for(int i=0;i<5;i++){
+    float fi=float(i);
+    float ringR=0.15+fi*0.22;
+    float wobble=noise(vec2(atan(uv.y-c1.y,uv.x-c1.x)*3.0,fi*2.0))*0.06;
+    float ring=abs(d1-ringR-wobble);
+    crack=min(crack,ring);
+  }
+  
+  // Radial cracks from center
+  float angle=atan(uv.y-c1.y,uv.x-c1.x);
+  for(int i=0;i<7;i++){
+    float ra=PI*2.0/7.0*float(i)+0.3*sin(float(i)*1.7);
+    float rd=abs(sin(angle-ra));
+    float radial=rd*d1*0.5;
+    if(d1>0.05 && d1<1.2){
+      crack=min(crack,radial);
+    }
+  }
+  
+  // Secondary impact point
+  vec2 c2=vec2(0.4,-0.2);
+  float d2=length(uv-c2);
+  for(int i=0;i<3;i++){
+    float fi=float(i);
+    float ringR=0.1+fi*0.18;
+    float wobble=noise(vec2(atan(uv.y-c2.y,uv.x-c2.x)*4.0,fi*3.0+10.0))*0.04;
+    float ring=abs(d2-ringR-wobble);
+    crack=min(crack,ring);
+  }
+  
+  // Micro scratches on surface
+  float scratch=0.0;
+  for(int i=0;i<4;i++){
+    float sa=float(i)*1.3+0.5;
+    vec2 sp=vec2(cos(sa),sin(sa))*0.3;
+    float sd=abs(dot(uv-sp,vec2(cos(sa+1.57),sin(sa+1.57))));
+    float smask=smoothstep(0.5,0.3,length(uv-sp));
+    scratch+=smoothstep(0.008,0.0,sd)*smask*0.3;
+  }
+  
+  return min(crack,scratch+1.0);
+}
+
+// Main SDF for the obsidian block with fracture
+float mapDist(vec3 p){
+  // Base block - slightly rounded edges like real obsidian
+  float block=sdBox(p,vec3(1.2,0.4,0.8));
+  // Round the edges slightly
+  block-=0.02;
+  
+  // Fracture separation based on phase
+  float sepAmount=smoothstep(0.3,0.7,uPhase)*0.06;
+  
+  // Define fracture plane using conchoidal pattern
+  vec2 uv=p.xy;
+  float crackPattern=conchoidalCrack(uv, uT);
+  
+  // The primary fracture line - a curved path across the block
+  float primaryAngle=atan(p.y-0.1,p.x+0.15);
+  float primaryR=length(vec2(p.x+0.15,p.y-0.1));
+  
+  // Crack propagation - reveals over time
+  float crackProgress=smoothstep(0.1,0.4,uPhase);
+  float crackWidth=0.003+sepAmount*0.5;
+  
+  // Create the gap between pieces
+  float crackDist=crackPattern;
+  float inBlock=smoothstep(0.0,0.1,-block);
+  
+  // Displacement for separation - pieces move apart along normal
+  if(sepAmount>0.001 && inBlock>0.5){
+    float side=step(0.0,p.x+0.15+sin(p.y*2.0)*0.1);
+    float gapFactor=smoothstep(0.3,0.6,uPhase);
+    p.x+=side*gapFactor*0.025;
+    p.y+=(1.0-side)*gapFactor*0.008-0.004;
+  }
+  
+  // Recalculate block after displacement
+  float newBlock=sdBox(p,vec3(1.2,0.4,0.8))-0.02;
+  
+  // Carve the crack groove
+  float crackGroove=crackPattern-crackWidth;
+  crackGroove=max(crackGroove, -newBlock);
+  
+  // Combine - subtract crack from block
+  float result=max(newBlock, -(crackGroove)*0.5);
+  
+  // Add sharp edge highlights near crack
+  float edgeSharpness=smoothstep(crackWidth+0.02,crackWidth,crackPattern);
+  
+  return result;
+}
+
+float getDist(vec3 p){
+  return mapDist(p);
+}
+
+vec3 getNormal(vec3 p){
+  vec2 e=vec2(0.001,0.0);
+  return normalize(vec3(
+    getDist(p+e.xyy)-getDist(p-e.xyy),
+    getDist(p+e.yxy)-getDist(p-e.yxy),
+    getDist(p+eyy)-getDist(p-e.yyy)
+  ));
+}
+
+// Ray march
+float rayMarch(vec3 ro,vec3 rd){
+  float dO=0.0;
+  for(int i=0;i<MAX_STEPS;i++){
+    vec3 p=ro+rd*dO;
+    float d=getDist(p);
+    dO+=d*0.8; // Slow down for precision
+    if(d<SURF_DIST||dO>MAX_DIST)break;
+  }
+  return dO;
+}
+
+// Soft shadow
+float softShadow(vec3 ro,vec3 rd,float mint,float maxt){
+  float res=1.0,t=mint;
+  for(int i=0;i<32;i++){
+    float h=getDist(ro+rd*t);
+    res=min(res,8.0*h/t);
+    t+=clamp(h,0.01,0.2);
+    if(res<-1.0||t>maxt)break;
+  }
+  res=max(res,0.0);
+  return res*res;
+}
+
+// Ambient occlusion
+float calcAO(vec3 pos,vec3 nor){
+  float occ=0.0,sca=1.0;
+  for(int i=0;i<5;i++){
+    float hgt=0.01+0.12*float(i)/4.0;
+    float d=getDist(pos+nor*hgt);
+    occ+=(hgt-d)*sca;
+    sca*=0.85;
+  }
+  return clamp(1.0-3.0*occ,0.0,1.0);
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-0.5*uR)/uR.y;
+  
+  // Camera setup - macro perspective
+  float camDist=2.8;
+  float camAngle=uT*0.05; // Very subtle camera drift
+  
+  vec3 ro=vec3(sin(camAngle)*0.3, 0.8+sin(uT*0.03)*0.05, camDist);
+  vec3 ta=vec3(0.0,0.0,0.0);
+  
+  // Camera matrix
+  vec3 forward=normalize(ta-ro);
+  vec3 right=normalize(cross(forward,vec3(0,1,0)));
+  vec3 up=cross(right,forward);
+  
+  // Ray direction
+  vec2 screenUV=uv*1.8;
+  vec3 rd=normalize(forward*1.5+right*screenUV.x+up*screenUV.y);
+  
+  // Ray march
+  float t=rayMarch(ro,rd);
+  
+  vec3 col=vec3(0.0);
+  
+  if(t<MAX_DIST){
+    vec3 p=ro+rd*t;
+    vec3 n=getNormal(p);
+    
+    // Key light from top-left
+    vec3 lightPos=vec3(-2.0,3.0,2.0);
+    vec3 lightDir=normalize(lightPos-p);
+    vec3 viewDir=normalize(ro-p);
+    vec3 halfDir=normalize(lightDir+viewDir);
+    
+    // Obsidian material properties
+    float roughness=0.02; // Very smooth glass
+    float fresnel=pow(1.0-max(dot(n,viewDir),0.0),5.0);
+    
+    // Specular highlight - very sharp for glass
+    float spec=pow(max(dot(n,halfDir),0.0),256.0);
+    float spec2=pow(max(dot(n,halfDir),0.0),64.0)*0.3;
+    
+    // Diffuse - nearly zero for black glass
+    float diff=max(dot(n,lightDir),0.0)*0.02;
+    
+    // Reflection of environment (simple gradient)
+    vec3 refl=reflect(-viewDir,n);
+    float envBright=pow(max(refl.y,0.0),2.0)*0.15;
+    envBright+=pow(max(refl.x,0.0)*0.5+0.5,8.0)*0.3; // Light source reflection
+    
+    // Shadow
+    float sha=softShadow(p+n*0.01,lightDir,0.02,2.0);
+    
+    // AO
+    float ao=calcAO(p,n);
+    
+    // Base color - deep black with subtle blue-grey tint
+    col=vec3(0.008,0.008,0.012);
+    
+    // Add specular
+    col+=vec3(1.0,0.98,0.95)*spec*sha*2.5;
+    col+=vec3(0.9,0.88,0.85)*spec2*sha*0.5;
+    
+    // Environment reflection
+    col+=vec3(0.6,0.6,0.65)*envBright*ao;
+    
+    // Fresnel rim
+    col+=vec3(0.15,0.15,0.18)*fresnel*ao;
+    
+    // Subtle diffuse
+    col+=vec3(0.02,0.02,0.025)*diff*sha;
+    
+    // Apply AO
+    col*=ao;
+    
+    // Internal glow during fracture phase
+    float glowIntensity=0.0;
+    if(uPhase>0.3&&uPhase<0.85){
+      float glowPhase=smoothstep(0.3,0.5,uPhase)*(1.0-smoothstep(0.65,0.85,uPhase));
+      
+      // Check proximity to crack
+      vec2 pUV=p.xy;
+      float crackDist=conchoidalCrack(pUV,uT);
+      float glowMask=smoothstep(0.08,0.0,crackDist);
+      
+      // Depth-based glow - stronger in gaps
+      float depthGlow=smoothstep(0.0,-0.1,getDist(p+vec3(0,0,-0.05)));
+      
+      glowIntensity=glowPhase*(glowMask*0.7+depthGlow*0.5);
+      
+      // Pulsing ember effect
+      float pulse=0.7+0.3*sin(uT*3.0+p.x*5.0+p.y*3.0);
+      glowIntensity*=pulse;
+      
+      // Deep red thermal color
+      vec3 emberColor=mix(vec3(0.35,0.05,0.02),vec3(0.6,0.12,0.03),glowIntensity);
+      col+=emberColor*glowIntensity*0.8;
+    }
+    
+    // Sharp edge highlights near fracture
+    if(uPhase>0.2){
+      vec2 pUV=p.xy;
+      float crackDist=conchoidalCrack(pUV,uT);
+      float edgeHighlight=smoothstep(0.015,0.002,crackDist)*smoothstep(0.0,0.002,crackDist);
+      edgeHighlight*=smoothstep(0.2,0.4,uPhase);
+      
+      // White specular on edges
+      float edgeSpec=pow(max(dot(n,halfDir),0.0),128.0);
+      col+=vec3(1.0,0.97,0.92)*edgeHighlight*edgeSpec*3.0*sha;
+      col+=vec3(0.8,0.78,0.75)*edgeHighlight*0.15*sha;
+    }
+    
+    // Surface micro-detail
+    float microNoise=noise(p.xy*80.0)*0.003+noise(p.xy*200.0)*0.001;
+    col+=vec3(microNoise)*ao;
+    
+    // Conchoidal ripple patterns on surface (subtle)
+    float ripple=sin(length(p.xy-vec2(-0.15,0.1))*30.0)*0.002;
+    ripple*=smoothstep(1.0,0.3,length(p.xy-vec2(-0.15,0.1)));
+    col+=vec3(ripple*0.5)*ao;
+    
+  } else {
+    // Background - deep void with subtle gradient
+    float bgGrad=length(uv)*0.15;
+    col=vec3(0.005,0.005,0.008)*(1.0-bgGrad);
+    
+    // Subtle vignette
+    col*=1.0-length(uv)*0.3;
+  }
+  
+  // Ground plane reflection hint
+  if(uv.y<-0.3){
+    float groundFade=smoothstep(-0.3,-0.8,uv.y);
+    col+=vec3(0.003,0.003,0.005)*groundFade;
+  }
+  
+  // Tone mapping (ACES approximation)
+  col=col/(col+vec3(1.0));
+  
+  // Gamma correction
+  col=pow(col,vec3(0.85));
+  
+  // Slight contrast boost
+  col=col*1.1-0.05;
+  col=max(col,0.0);
+  
+  // Vignette
+  float vig=1.0-length(uv)*0.5;
+  vig=smoothstep(0.0,1.0,vig);
+  col*=vig;
+  
+  gl_FragColor=vec4(col,1.0);
+}
+`;
+
+// Fix the normal function typo and compile
+const fixedFS=FS.replace(/eyy/g,'e.yyy').replace(/e\.yyy/g,'e.yyy');
+
+function createShader(src,type){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,src);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s));
+    gl.deleteShader(s);
+    return null;
+  }
+  return s;
+}
+
+const vs=createShader(VS,gl.VERTEX_SHADER);
+const fs=createShader(fixedFS,gl.FRAGMENT_SHADER);
+
+if(!vs||!fs){document.body.innerHTML='<p style="color:#fff;text-align:center;padding:2em">WebGL shader compilation failed.</p>';return;}
+
+const prog=gl.createProgram();
+gl.attachShader(prog,vs);
+gl.attachShader(prog,fs);
+gl.linkProgram(prog);
+
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){
+  console.error(gl.getProgramInfoLog(prog));
+  document.body.innerHTML='<p style="color:#fff;text-align:center;padding:2em">Shader program failed to link.</p>';
+  return;
+}
+
+gl.useProgram(prog);
+
+const buf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+
+const aP=gl.getAttribLocation(prog,'p');
+gl.enableVertexAttribArray(aP);
+gl.vertexAttribPointer(aP,2,gl.FLOAT,false,0,0);
+
+const uR=gl.getUniformLocation(prog,'uR');
+const uT=gl.getUniformLocation(prog,'uT');
+const uPhase=gl.getUniformLocation(prog,'uPhase');
+
+let startTime=null;
+const CYCLE_DURATION=8.0; // seconds per animation cycle
+
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=cv.clientWidth*dpr;
+  const h=cv.clientHeight*dpr;
+  if(cv.width!==w||cv.height!==h){
+    cv.width=w;
+    cv.height=h;
+    gl.viewport(0,0,w,h);
+  }
+}
+
+function getPhase(t){
+  // Phase timeline over CYCLE_DURATION seconds
+  // 0-1.5s: Rest state
+  // 1.5-2.5s: Stress line appears (initiation)
+  // 2.5-4.5s: Fracture propagation
+  // 4.5-6.0s: Internal glow reveal + separation
+  // 6.0-8.0s: Settle and fade
+  const cycle=t%CYCLE_DURATION;
+  
+  if(cycle<1.5)return 0.0; // Rest
+  if(cycle<2.5)return(cycle-1.5)/1.0*0.3; // Initiation: 0 -> 0.3
+  if(cycle<4.5)return 0.3+(cycle-2.5)/2.0*0.3; // Fracture: 0.3 -> 0.6
+  if(cycle<6.0)return 0.6+(cycle-4.5)/1.5*0.25; // Reveal: 0.6 -> 0.85
+  return 0.85-(cycle-6.0)/2.0*0.15; // Settle: 0.85 -> 0.7
+}
+
+function render(timestamp){
+  if(!startTime)startTime=timestamp;
+  const elapsed=(timestamp-startTime)/1000;
+  
+  resize();
+  
+  let t=elapsed;
+  let phase;
+  
+  if(prefersReducedMotion){
+    // Show a static mid-fracture state
+    t=5.0;
+    phase=0.7;
+  } else {
+    phase=getPhase(t);
+  }
+  
+  gl.uniform2f(uR,cv.width,cv.height);
+  gl.uniform1f(uT,t);
+  gl.uniform1f(uPhase,phase);
+  
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  
+  if(!prefersReducedMotion){
+    requestAnimationFrame(render);
+  }
+}
+
+resize();
+requestAnimationFrame(render);
+
+})();
+</script>
+</body>
+</html>

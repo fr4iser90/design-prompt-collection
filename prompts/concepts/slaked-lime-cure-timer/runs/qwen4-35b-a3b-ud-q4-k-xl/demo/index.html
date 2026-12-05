@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slaked Lime Cure Timer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --wet-dark: #4A4A45;
+    --wet-mid: #6A6A65;
+    --wet-base: #8A8A85;
+    --mid-light: #B5B5B0;
+    --mid-pale: #D0D0CB;
+    --cured-bright: #F5F5F0;
+    --cured-cool: #E0E0DB;
+    --bg-frame: #1A1A18;
+    --bg-surface: #2A2A27;
+    --text-muted: #6A6A65;
+    --text-bright: #C5C5C0;
+    --progress: 0;
+  }
+
+  body {
+    background: var(--bg-frame);
+    color: var(--text-bright);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+  }
+
+  .component-wrapper {
+    width: 100%;
+    max-width: 520px;
+    padding: 32px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .hero-title {
+    font-size: clamp(1.6rem, 5vw, 2.4rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-align: center;
+    line-height: 1.1;
+    color: var(--cured-bright);
+    text-transform: uppercase;
+  }
+
+  .hero-sub {
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: center;
+    margin-top: -16px;
+  }
+
+  /* === SAMPLE CONTAINER === */
+  .sample-mount {
+    position: relative;
+    width: min(420px, 85vw);
+    height: min(280px, 56vw);
+    background: #1E1E1C;
+    border: 1px solid #3A3A37;
+    padding: 6px;
+  }
+
+  .sample-mount::before {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    z-index: 1;
+    pointer-events: none;
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.5),
+                inset 0 0 8px rgba(0,0,0,0.3);
+  }
+
+  .material-sample {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* Base color layer */
+  .mat-base {
+    position: absolute;
+    inset: 0;
+    transition: background 4s cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  /* Noise texture overlay */
+  .mat-noise {
+    position: absolute;
+    inset: 0;
+    opacity: 0.7;
+    mix-blend-mode: multiply;
+    transition: opacity 3s ease;
+  }
+
+  /* Specular/gloss layer */
+  .mat-gloss {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      135deg,
+      rgba(255,255,255,0.12) 0%,
+      rgba(255,255,255,0.03) 40%,
+      transparent 60%
+    );
+    transition: opacity 3s ease;
+  }
+
+  /* Crack lines SVG container */
+  .mat-cracks {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 2.5s ease;
+    mix-blend-mode: multiply;
+  }
+
+  /* Fine grain for cured state */
+  .mat-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 3s ease;
+    mix-blend-mode: overlay;
+  }
+
+  /* Cross-section tooltip */
+  .cross-section {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    height: 0;
+    overflow: hidden;
+    background: rgba(20,20,18,0.92);
+    backdrop-filter: blur(6px);
+    transition: height 0.4s cubic-bezier(0.25, 0.1, 0.25, 1),
+                padding 0.4s cubic-bezier(0.25, 0.1, 0.25, 1);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.6rem;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .material-sample:hover .cross-section {
+    height: 36px;
+    padding: 0 12px;
+  }
+
+  .cross-section .density-bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 1px;
+    background: linear-gradient(to right, 
+      var(--wet-dark) 0%, 
+      var(--wet-mid) 30%, 
+      var(--mid-light) 60%, 
+      var(--cured-bright) 100%
+    );
+    position: relative;
+  }
+
+  .cross-section .density-marker {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 12px;
+    background: var(--cured-bright);
+    transition: left 1s ease;
+  }
+
+  /* === TIMER DISPLAY === */
+  .timer-row {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    width: min(420px, 85vw);
+    justify-content: space-between;
+  }
+
+  .timer-value {
+    font-size: clamp(1.8rem, 6vw, 2.8rem);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--cured-bright);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .timer-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .phase-indicator {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  .phase-indicator .phase-name {
+    color: var(--text-bright);
+    font-weight: 700;
+    font-size: 0.7rem;
+  }
+
+  /* === PHASE DOTS === */
+  .phase-track {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: min(420px, 85vw);
+  }
+
+  .phase-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: background 1s ease, transform 0.3s ease;
+  }
+
+  .phase-dot.active {
+    background: var(--cured-bright);
+    transform: scale(1.4);
+  }
+
+  .phase-line {
+    flex: 1;
+    height: 1px;
+    background: #3A3A37;
+    position: relative;
+  }
+
+  .phase-line .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    background: var(--text-muted);
+    transition: width 2s ease;
+  }
+
+  /* === BREATHING ANIMATION === */
+  @keyframes breathe {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 0.8; }
+  }
+
+  @keyframes breathe-slow {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 0.7; }
+  }
+
+  .breathing .mat-noise {
+    animation: breathe 6s ease-in-out infinite;
+  }
+
+  /* === REDUCED MOTION === */
+  @media (prefers-reduced-motion: reduce) {
+    .mat-base, .mat-noise, .mat-gloss, .mat-cracks, .mat-grain {
+      transition-duration: 0.01ms !important;
+      animation: none !important;
+    }
+    .cross-section {
+      transition-duration: 0.01ms !important;
+    }
+    .phase-dot {
+      transition-duration: 0.01ms !important;
+    }
+    .breathing .mat-noise {
+      animation: none !important;
+      opacity: 0.7;
+    }
+  }
+
+  /* === RESPONSIVE === */
+  @media (max-width: 480px) {
+    .component-wrapper { padding: 24px 16px; gap: 20px; }
+    .sample-mount { padding: 4px; }
+    .timer-value { font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="component-wrapper">
+  <h1 class="hero-title">Slaked Lime<br>Cure Timer</h1>
+  <p class="hero-sub">Carbonation Monitor · Batch #0047</p>
+
+  <div class="sample-mount">
+    <div class="material-sample breathing" id="materialSample">
+      <div class="mat-base" id="matBase"></div>
+      <canvas class="mat-noise" id="noiseCanvas"></canvas>
+      <svg class="mat-cracks" id="crackSvg" viewBox="0 0 420 280" preserveAspectRatio="none"></svg>
+      <canvas class="mat-grain" id="grainCanvas"></canvas>
+      <div class="mat-gloss" id="matGloss"></div>
+
+      <div class="cross-section">
+        <span>DENSITY</span>
+        <div class="density-bar">
+          <div class="density-marker" id="densityMarker"></div>
+        </div>
+        <span id="densityLabel">WET</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="timer-row">
+    <div>
+      <div class="timer-value" id="timerValue">00h:00m</div>
+      <div class="timer-label">Elapsed Cure Time</div>
+    </div>
+    <div class="phase-indicator">
+      <div class="phase-name" id="phaseName">Wet Paste</div>
+      <div id="phaseDesc">Initial set phase</div>
+    </div>
+  </div>
+
+  <div class="phase-track">
+    <div class="phase-dot active" data-phase="0"></div>
+    <div class="phase-line"><div class="fill" style="width:0%"></div></div>
+    <div class="phase-dot" data-phase="1"></div>
+    <div class="phase-line"><div class="fill" style="width:0%"></div></div>
+    <div class="phase-dot" data-phase="2"></div>
+    <div class="phase-line"><div class="fill" style="width:0%"></div></div>
+    <div class="phase-dot" data-phase="3"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // --- Configuration ---
+  const TOTAL_CURE_HOURS = 72; // Simulated total cure time
+  const TIME_SCALE = 120; // 1 real second = 120 simulated seconds (for demo)
+  
+  let progress = 0; // 0 to 1
+  let elapsedSeconds = 0;
+  let lastTimestamp = null;
+  let isRunning = true;
+
+  // --- Elements ---
+  const matBase = document.getElementById('matBase');
+  const noiseCanvas = document.getElementById('noiseCanvas');
+  const crackSvg = document.getElementById('crackSvg');
+  const grainCanvas = document.getElementById('grainCanvas');
+  const matGloss = document.getElementById('matGloss');
+  const timerValue = document.getElementById('timerValue');
+  const phaseName = document.getElementById('phaseName');
+  const phaseDesc = document.getElementById('phaseDesc');
+  const densityMarker = document.getElementById('densityMarker');
+  const densityLabel = document.getElementById('densityLabel');
+  const phaseDots = document.querySelectorAll('.phase-dot');
+  const phaseLines = document.querySelectorAll('.phase-line .fill');
+
+  // --- Noise Generation ---
+  function generateNoise(canvas, intensity, scale) {
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.floor(rect.width) || 420;
+    canvas.height = Math.floor(rect.height) || 280;
+    const w = canvas.width, h = canvas.height;
+    const imageData = ctx.createImageData(w, h);
+    const data = imageData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const px = (i / 4) % w;
+      const py = Math.floor((i / 4) / w);
+      
+      // Multi-octave noise approximation
+      let val = 0;
+      val += (Math.sin(px * 0.05 + py * 0.03) * 0.5 + 0.5) * 0.3;
+      val += (Math.sin(px * 0.12 - py * 0.08) * 0.5 + 0.5) * 0.2;
+      val += Math.random() * 0.5;
+      
+      const g = Math.floor(val * 180 * intensity);
+      data[i] = g;
+      data[i + 1] = g;
+      data[i + 2] = g;
+      data[i + 3] = Math.floor(intensity * 255);
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  function generateGrain(canvas) {
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.floor(rect.width) || 420;
+    canvas.height = Math.floor(rect.height) || 280;
+    const w = canvas.width, h = canvas.height;
+    const imageData = ctx.createImageData(w, h);
+    const data = imageData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const val = Math.random() > 0.5 ? 240 : 200;
+      data[i] = val;
+      data[i + 1] = val;
+      data[i + 2] = val;
+      data[i + 3] = 30;
+    }
+    ctx.putImageData(imageData, 0, 0);
+  }
+
+  // --- Crack Generation ---
+  function generateCracks() {
+    crackSvg.innerHTML = '';
+    const ns = 'http://www.w3.org/2000/svg';
+    
+    function addCrack(startX, startY, segments, depth) {
+      let x = startX, y = startY;
+      let path = `M ${x} ${y}`;
+      
+      for (let i = 0; i < segments; i++) {
+        const angle = (Math.random() - 0.5) * Math.PI * 0.8;
+        const len = 5 + Math.random() * 20;
+        x += Math.cos(angle) * len;
+        y += Math.sin(angle) * len;
+        path += ` L ${x} ${y}`;
+        
+        if (depth > 0 && Math.random() > 0.6) {
+          setTimeout(() => {}, 0);
+          const branchX = x, branchY = y;
+          const bAngle = angle + (Math.random() - 0.5) * 1.2;
+          let bx = branchX, by = branchY;
+          let bp = `M ${bx} ${by}`;
+          for (let j = 0; j < Math.floor(segments / 2); j++) {
+            const ba = bAngle + (Math.random() - 0.5) * 0.8;
+            const bl = 3 + Math.random() * 10;
+            bx += Math.cos(ba) * bl;
+            by += Math.sin(ba) * bl;
+            bp += ` L ${bx} ${by}`;
+          }
+          const branch = document.createElementNS(ns, 'path');
+          branch.setAttribute('d', bp);
+          branch.setAttribute('stroke', '#5A5A55');
+          branch.setAttribute('stroke-width', String(0.5 + Math.random() * 0.5));
+          branch.setAttribute('fill', 'none');
+          crackSvg.appendChild(branch);
+        }
+      }
+      
+      const el = document.createElementNS(ns, 'path');
+      el.setAttribute('d', path);
+      el.setAttribute('stroke', '#5A5A55');
+      el.setAttribute('stroke-width', String(0.8 + Math.random() * 0.7));
+      el.setAttribute('fill', 'none');
+      crackSvg.appendChild(el);
+    }
+
+    // Generate main cracks
+    for (let i = 0; i < 8; i++) {
+      const sx = 40 + Math.random() * 340;
+      const sy = 30 + Math.random() * 220;
+      addCrack(sx, sy, 4 + Math.floor(Math.random() * 6), 2);
+    }
+  }
+
+  // --- Color Interpolation ---
+  function lerpColor(a, b, t) {
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ];
+  }
+
+  function getColor(p) {
+    const wetDark = [74, 74, 69];
+    const wetMid = [138, 138, 133];
+    const midLight = [181, 181, 176];
+    const curedBright = [245, 245, 240];
+
+    if (p < 0.3) {
+      const t = p / 0.3;
+      const c = lerpColor(wetDark, wetMid, t);
+      return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    } else if (p < 0.7) {
+      const t = (p - 0.3) / 0.4;
+      const c = lerpColor(wetMid, midLight, t);
+      return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    } else {
+      const t = (p - 0.7) / 0.3;
+      const c = lerpColor(midLight, curedBright, t);
+      return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    }
+  }
+
+  // --- Phase Info ---
+  function getPhaseInfo(p) {
+    if (p < 0.25) return { name: 'Wet Paste', desc: 'Initial set phase', dot: 0 };
+    if (p < 0.5) return { name: 'Surface Dry', desc: 'Moisture evaporation', dot: 1 };
+    if (p < 0.75) return { name: 'Carbonating', desc: 'CO₂ absorption active', dot: 2 };
+    return { name: 'Limestone', desc: 'Fully cured · Solid', dot: 3 };
+  }
+
+  // --- Update Visuals ---
+  function updateVisuals(p) {
+    // Base color
+    matBase.style.background = getColor(p);
+
+    // Gloss fade (rapid in first 30%)
+    const glossOpacity = Math.max(0, 1 - p / 0.3);
+    matGloss.style.opacity = glossOpacity;
+
+    // Noise texture fade
+    const noiseOpacity = Math.max(0, 0.8 - p * 0.7);
+    noiseCanvas.style.opacity = noiseOpacity;
+
+    // Cracks appear mid-state (30%-70%), peak at 50%, fade after
+    let crackOpacity = 0;
+    if (p > 0.25 && p < 0.75) {
+      if (p < 0.5) {
+        crackOpacity = (p - 0.25) / 0.25 * 0.6;
+      } else {
+        crackOpacity = (0.75 - p) / 0.25 * 0.6;
+      }
+    }
+    crackSvg.style.opacity = crackOpacity;
+
+    // Fine grain appears in cured state
+    const grainOpacity = p > 0.7 ? (p - 0.7) / 0.3 * 0.4 : 0;
+    grainCanvas.style.opacity = grainOpacity;
+
+    // Filter effects
+    const contrast = 1 + p * 0.3;
+    const saturate = Math.max(0, 1 - p * 1.2);
+    materialFilter = `contrast(${contrast}) saturate(${saturate})`;
+    matBase.style.filter = materialFilter;
+
+    // Timer
+    const totalMinutes = Math.floor(elapsedSeconds / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    timerValue.textContent = 
+      String(hours).padStart(2, '0') + 'h:' + 
+      String(minutes).padStart(2, '0') + 'm';
+
+    // Phase
+    const info = getPhaseInfo(p);
+    phaseName.textContent = info.name;
+    phaseDesc.textContent = info.desc;
+
+    // Phase dots
+    phaseDots.forEach((dot, i) => {
+      dot.classList.toggle('active', i <= info.dot);
+    });
+
+    // Phase lines
+    const lineProgress = Math.min(1, p);
+    phaseLines.forEach((line, i) => {
+      const segStart = i / 3;
+      const segEnd = (i + 1) / 3;
+      if (p >= segEnd) {
+        line.style.width = '100%';
+      } else if (p > segStart) {
+        line.style.width = ((p - segStart) / (segEnd - segStart) * 100) + '%';
+      } else {
+        line.style.width = '0%';
+      }
+    });
+
+    // Density marker
+    densityMarker.style.left = (p * 100) + '%';
+    densityLabel.textContent = p < 0.3 ? 'WET' : p < 0.7 ? 'DRYING' : 'CURED';
+  }
+
+  // --- Animation Loop ---
+  function animate(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const delta = (timestamp - lastTimestamp) / 1000; // seconds
+    lastTimestamp = timestamp;
+
+    if (isRunning) {
+      elapsedSeconds += delta * TIME_SCALE;
+      progress = Math.min(1, elapsedSeconds / (TOTAL_CURE_HOURS * 3600));
+      updateVisuals(progress);
+    }
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      // Cure complete — stop breathing
+      document.getElementById('materialSample').classList.remove('breathing');
+    }
+  }
+
+  // --- Init ---
+  function init() {
+    // Size canvases
+    const sample = document.getElementById('materialSample');
+    const rect = sample.getBoundingClientRect();
+    noiseCanvas.width = Math.floor(rect.width) || 420;
+    noiseCanvas.height = Math.floor(rect.height) || 280;
+    grainCanvas.width = noiseCanvas.width;
+    grainCanvas.height = noiseCanvas.height;
+
+    generateNoise(noiseCanvas, 0.8, 1);
+    generateGrain(grainCanvas);
+    generateCracks();
+
+    updateVisuals(0);
+    requestAnimationFrame(animate);
+  }
+
+  // Handle resize
+  let resizeTimeout;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimeout);
+    resizeTimeout = setTimeout(() => {
+      const sample = document.getElementById('materialSample');
+      const rect = sample.getBoundingClientRect();
+      noiseCanvas.width = Math.floor(rect.width);
+      noiseCanvas.height = Math.floor(rect.height);
+      grainCanvas.width = noiseCanvas.width;
+      grainCanvas.height = noiseCanvas.height;
+      generateNoise(noiseCanvas, 0.8, 1);
+      generateGrain(grainCanvas);
+    }, 200);
+  });
+
+  // Click to toggle pause/resume
+  document.getElementById('materialSample').addEventListener('click', () => {
+    isRunning = !isRunning;
+    if (isRunning && progress < 1) {
+      lastTimestamp = null;
+      requestAnimationFrame(animate);
+    }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

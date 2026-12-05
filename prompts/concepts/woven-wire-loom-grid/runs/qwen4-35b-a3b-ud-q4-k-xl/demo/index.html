@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Woven Wire Loom Grid</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #e8e5e0;
+    --wire-dark: #6b6b6b;
+    --wire-mid: #9a9a9a;
+    --wire-light: #c8c8c8;
+    --wire-bright: #e0e0e0;
+    --wire-glow: #ffffff;
+    --label-color: #555;
+    --tension-strength: 12;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Inter', sans-serif;
+    overflow: hidden;
+  }
+
+  .loom-container {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  svg.loom-svg {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .wire-group {
+    cursor: pointer;
+  }
+
+  .wire-path {
+    fill: none;
+    stroke-linecap: round;
+    transition: stroke 0.3s ease, stroke-width 0.3s ease, filter 0.3s ease;
+  }
+
+  .wire-shadow {
+    fill: none;
+    stroke: rgba(0,0,0,0.08);
+    stroke-linecap: round;
+    transition: opacity 0.3s ease;
+  }
+
+  .wire-highlight {
+    fill: none;
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .wire-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    fill: var(--label-color);
+    transition: fill 0.3s ease, font-weight 0.3s ease, letter-spacing 0.3s ease;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .wire-group:hover .wire-label,
+  .wire-group.active .wire-label {
+    fill: #222;
+    font-weight: 600;
+    letter-spacing: 3px;
+  }
+
+  .wire-group.active .wire-highlight {
+    opacity: 0.7;
+  }
+
+  .wire-group.active .wire-path {
+    stroke: url(#gradient-active) !important;
+    filter: drop-shadow(0 0 4px rgba(255,255,255,0.6));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wire-path, .wire-shadow, .wire-highlight, .wire-label {
+      transition: none !important;
+    }
+    .rest-animation {
+      animation: none !important;
+    }
+  }
+
+  @keyframes vibrate {
+    0%, 100% { transform: translate(0, 0); }
+    10% { transform: translate(-0.5px, 0.3px); }
+    20% { transform: translate(0.4px, -0.2px); }
+    30% { transform: translate(-0.3px, 0.4px); }
+    40% { transform: translate(0.5px, -0.3px); }
+    50% { transform: translate(-0.4px, 0.2px); }
+    60% { transform: translate(0.3px, -0.4px); }
+    70% { transform: translate(-0.5px, 0.3px); }
+    80% { transform: translate(0.4px, -0.2px); }
+    90% { transform: translate(-0.3px, 0.4px); }
+  }
+
+  .vibrating {
+    animation: vibrate 0.2s ease-in-out;
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 768px) {
+    .wire-label {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="loom-container">
+  <svg class="loom-svg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Wire gradients for cylindrical volume effect -->
+      <linearGradient id="gradient-wire-0" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#888"/>
+        <stop offset="30%" stop-color="#ccc"/>
+        <stop offset="50%" stop-color="#e0e0e0"/>
+        <stop offset="70%" stop-color="#ccc"/>
+        <stop offset="100%" stop-color="#777"/>
+      </linearGradient>
+      <linearGradient id="gradient-wire-1" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#777"/>
+        <stop offset="30%" stop-color="#bbb"/>
+        <stop offset="50%" stop-color="#ddd"/>
+        <stop offset="70%" stop-color="#bbb"/>
+        <stop offset="100%" stop-color="#777"/>
+      </linearGradient>
+      <linearGradient id="gradient-active" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#aaa"/>
+        <stop offset="30%" stop-color="#eee"/>
+        <stop offset="50%" stop-color="#fff"/>
+        <stop offset="70%" stop-color="#eee"/>
+        <stop offset="100%" stop-color="#aaa"/>
+      </linearGradient>
+      <linearGradient id="gradient-glow" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="transparent"/>
+        <stop offset="20%" stop-color="rgba(255,255,255,0.5)"/>
+        <stop offset="50%" stop-color="rgba(255,255,255,0.8)"/>
+        <stop offset="80%" stop-color="rgba(255,255,255,0.5)"/>
+        <stop offset="100%" stop-color="transparent"/>
+      </linearGradient>
+
+      <!-- Filters -->
+      <filter id="crossing-shadow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/>
+        <feOffset dx="0.5" dy="1"/>
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="0.15"/>
+        </feComponentTransfer>
+        <feMerge>
+          <feMergeNode/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+
+      <filter id="wire-glow-filter">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="3"/>
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="0.4"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+
+    <!-- Wires will be generated by JavaScript -->
+    <g id="wires-layer"></g>
+    <g id="labels-layer"></g>
+  </svg>
+</div>
+
+<script>
+(function() {
+  const svg = document.querySelector('.loom-svg');
+  const wiresLayer = document.getElementById('wires-layer');
+  const labelsLayer = document.getElementById('labels-layer');
+
+  // Navigation items
+  const navItems = [
+    { label: 'Home', angle: -3, colorIndex: 0 },
+    { label: 'About', angle: 2, colorIndex: 1 },
+    { label: 'Work', angle: -1, colorIndex: 0 },
+    { label: 'Studio', angle: 4, colorIndex: 1 },
+    { label: 'Process', angle: -2, colorIndex: 0 },
+    { label: 'Contact', angle: 1, colorIndex: 1 },
+    { label: 'Journal', angle: -4, colorIndex: 0 },
+    { label: 'Archive', angle: 3, colorIndex: 1 }
+  ];
+
+  const wires = [];
+  let activeWire = null;
+  let animationFrame = null;
+
+  // Configuration
+  const config = {
+    wireCount: navItems.length,
+    strokeWidth: 2.5,
+    hoverStrokeWidth: 3.2,
+    dipAmount: 8,
+    tensionScale: 1.12,
+    restAmplitude: 1.5,
+    restSpeed: 0.0008,
+    vibrationDuration: 200
+  };
+
+  // Calculate wire positions
+  function getWireGeometry(index, total) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw < 768;
+
+    const spacing = vh / (total + 1);
+    const baseY = spacing * (index + 1);
+    const angle = navItems[index].angle * (Math.PI / 180);
+
+    // Slight horizontal offset for depth illusion
+    const xOffset = (index % 2 === 0 ? -1 : 1) * (isMobile ? 10 : 20);
+
+    const startX = -50 + xOffset;
+    const endX = vw + 50 + xOffset;
+    const startY = baseY + Math.tan(angle) * (-vw / 2);
+    const endY = baseY + Math.tan(angle) * (vw / 2);
+
+    return {
+      startX, endX, startY, endY,
+      baseY, angle, index,
+      midX: vw / 2,
+      midY: baseY
+    };
+  }
+
+  // Generate SVG path with subtle curve
+  function generatePath(geo, timeOffset = 0, tensioned = false, dip = 0) {
+    const { startX, endX, startY, endY, midX, midY } = geo;
+    const segments = 20;
+    const points = [];
+
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const x = startX + (endX - startX) * t;
+      const baseLineY = startY + (endY - startY) * t;
+
+      // Subtle undulation at rest
+      const wavePhase = timeOffset + t * Math.PI * 2;
+      const amplitude = tensioned ? 0 : config.restAmplitude;
+      const undulation = Math.sin(wavePhase * 3 + geo.index) * amplitude;
+
+      // Tension effect - pull toward center when hovered
+      const tensionPull = tensioned ? (midY - baseLineY) * 0.1 : 0;
+
+      // Dip effect for crossing wires
+      const dipEffect = dip * Math.exp(-Math.pow((x - midX) / 150, 2));
+
+      const y = baseLineY + undulation + tensionPull + dipEffect;
+      points.push({ x, y });
+    }
+
+    // Build smooth path
+    let d = `M ${points[0].x} ${points[0].y}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const xc = (points[i].x + points[i + 1].x) / 2;
+      const yc = (points[i].y + points[i + 1].y) / 2;
+      d += ` Q ${points[i].x} ${points[i].y} ${xc} ${yc}`;
+    }
+    const last = points[points.length - 1];
+    d += ` L ${last.x} ${last.y}`;
+
+    return d;
+  }
+
+  // Find crossing points between two wires
+  function findCrossings(geo1, geo2) {
+    // Simple approximation - wires cross near the middle
+    const intersections = [];
+    const { midX: mx1, midY: my1, angle: a1 } = geo1;
+    const { midX: mx2, midY: my2, angle: a2 } = geo2;
+
+    if (Math.abs(a1 - a2) < 0.01) return intersections;
+
+    // Approximate intersection point
+    const slope1 = Math.tan(a1);
+    const slope2 = Math.tan(a2);
+    const intercept1 = my1 - slope1 * mx1;
+    const intercept2 = my2 - slope2 * mx2;
+
+    if (Math.abs(slope1 - slope2) > 0.001) {
+      const crossX = (intercept2 - intercept1) / (slope1 - slope2);
+      const crossY = slope1 * crossX + intercept1;
+      intersections.push({ x: crossX, y: crossY });
+    }
+
+    return intersections;
+  }
+
+  // Create wire elements
+  function createWires() {
+    wiresLayer.innerHTML = '';
+    labelsLayer.innerHTML = '';
+    wires.length = 0;
+
+    const total = config.wireCount;
+
+    for (let i = 0; i < total; i++) {
+      const geo = getWireGeometry(i, total);
+      const item = navItems[i];
+      const gradientId = `gradient-wire-${item.colorIndex}`;
+
+      // Group for wire
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.classList.add('wire-group');
+      group.dataset.index = i;
+
+      // Shadow path (behind)
+      const shadowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      shadowPath.classList.add('wire-shadow');
+      shadowPath.setAttribute('stroke-width', config.strokeWidth + 1);
+      shadowPath.setAttribute('d', generatePath(geo));
+
+      // Main wire path
+      const mainPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      mainPath.classList.add('wire-path');
+      mainPath.setAttribute('stroke', `url(#${gradientId})`);
+      mainPath.setAttribute('stroke-width', config.strokeWidth);
+      mainPath.setAttribute('d', generatePath(geo));
+
+      // Highlight/glow path (on top, initially invisible)
+      const highlightPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      highlightPath.classList.add('wire-highlight');
+      highlightPath.setAttribute('stroke', 'url(#gradient-glow)');
+      highlightPath.setAttribute('stroke-width', config.strokeWidth + 4);
+      highlightPath.setAttribute('filter', 'url(#wire-glow-filter)');
+      highlightPath.setAttribute('d', generatePath(geo));
+
+      group.appendChild(shadowPath);
+      group.appendChild(mainPath);
+      group.appendChild(highlightPath);
+      wiresLayer.appendChild(group);
+
+      // Label
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.classList.add('wire-label');
+      label.textContent = item.label;
+
+      // Position label at the right end of wire
+      const labelX = geo.endX - 80;
+      const labelY = geo.endY - 12;
+      const rotation = geo.angle * (180 / Math.PI) * 0.5;
+
+      label.setAttribute('x', labelX);
+      label.setAttribute('y', labelY);
+      label.setAttribute('transform', `rotate(${rotation}, ${labelX}, ${labelY})`);
+      labelsLayer.appendChild(label);
+
+      wires.push({
+        group,
+        shadowPath,
+        mainPath,
+        highlightPath,
+        label,
+        geo,
+        state: {
+          hovered: false,
+          active: false,
+          timeOffset: Math.random() * Math.PI * 2,
+          dip: 0,
+          targetDip: 0
+        }
+      });
+
+      // Event listeners
+      group.addEventListener('mouseenter', () => handleHover(i, true));
+      group.addEventListener('mouseleave', () => handleHover(i, false));
+      group.addEventListener('click', () => handleClick(i));
+      group.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        handleClick(i);
+      });
+    }
+
+    // Sort wires by draw order for over/under effect
+    updateDrawOrder();
+  }
+
+  // Update SVG draw order based on active/hover state
+  function updateDrawOrder() {
+    const sorted = [...wires].sort((a, b) => {
+      if (a.state.active) return 1;
+      if (b.state.active) return -1;
+      if (a.state.hovered) return 1;
+      if (b.state.hovered) return -1;
+      return a.geo.index - b.geo.index;
+    });
+
+    sorted.forEach(w => {
+      wiresLayer.appendChild(w.group);
+    });
+  }
+
+  // Handle hover interaction
+  function handleHover(index, isEntering) {
+    const wire = wires[index];
+    wire.state.hovered = isEntering;
+
+    if (isEntering) {
+      // Vibration effect
+      wire.group.classList.add('vibrating');
+      setTimeout(() => wire.group.classList.remove('vibrating'), config.vibrationDuration);
+
+      // Tension the wire
+      wire.mainPath.setAttribute('stroke-width', config.hoverStrokeWidth);
+
+      // Make crossing wires dip
+      wires.forEach((other, i) => {
+        if (i !== index) {
+          other.state.targetDip = config.dipAmount * (Math.random() > 0.5 ? 1 : -1);
+        }
+      });
+    } else {
+      wire.mainPath.setAttribute('stroke-width', config.strokeWidth);
+
+      // Release dip
+      wires.forEach((other, i) => {
+        if (i !== index) {
+          other.state.targetDip = 0;
+        }
+      });
+    }
+
+    updateDrawOrder();
+  }
+
+  // Handle click
+  function handleClick(index) {
+    // Clear previous active
+    if (activeWire !== null) {
+      wires[activeWire].state.active = false;
+      wires[activeWire].group.classList.remove('active');
+    }
+
+    // Set new active
+    wires[index].state.active = true;
+    wires[index].group.classList.add('active');
+    activeWire = index;
+
+    updateDrawOrder();
+
+    // Simulate navigation
+    console.log(`Navigating to: ${navItems[index].label}`);
+  }
+
+  // Animation loop
+  let startTime = performance.now();
+
+  function animate(currentTime) {
+    const elapsed = currentTime - startTime;
+
+    wires.forEach((wire, i) => {
+      const { state, geo, mainPath, shadowPath, highlightPath } = wire;
+
+      // Smooth dip interpolation
+      state.dip += (state.targetDip - state.dip) * 0.1;
+
+      // Generate paths
+      const timeOffset = elapsed * config.restSpeed + state.timeOffset;
+      const pathData = generatePath(geo, timeOffset, state.hovered || state.active, state.dip);
+
+      mainPath.setAttribute('d', pathData);
+      shadowPath.setAttribute('d', pathData);
+      highlightPath.setAttribute('d', pathData);
+
+      // Shadow offset based on dip
+      const shadowOffset = state.dip * 0.3;
+      shadowPath.setAttribute('transform', `translate(0.5, ${1 + shadowOffset})`);
+    });
+
+    animationFrame = requestAnimationFrame(animate);
+  }
+
+  // Handle resize
+  let resizeTimeout;
+  function handleResize() {
+    clearTimeout(resizeTimeout);
+    resizeTimeout = setTimeout(() => {
+      createWires();
+    }, 150);
+  }
+
+  // Initialize
+  function init() {
+    createWires();
+    animate(startTime);
+    window.addEventListener('resize', handleResize);
+  }
+
+  // Check for reduced motion preference
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (prefersReducedMotion.matches) {
+    config.restAmplitude = 0;
+    config.vibrationDuration = 0;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+</body>
+</html>

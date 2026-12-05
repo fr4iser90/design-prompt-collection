@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sushi Neta Freshness Grid</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --glacier:#F0F4F8;--ocean:#003366;--alert:#FF5E5E;--silver:#C0C0C0;
+  --card:#FFFFFF;--grid-line:#DCE4ED;--text-secondary:#7A8FA6;
+  --shadow:0 1px 3px rgba(0,51,102,.06),0 4px 12px rgba(0,51,102,.04);
+  --shadow-hover:0 4px 8px rgba(0,51,102,.1),0 12px 24px rgba(0,51,102,.08);
+  --mono:'Roboto Mono',monospace;--sans:'Inter','Helvetica Neue',Arial,sans-serif;
+}
+html{font-size:16px}
+body{
+  background:var(--glacier);color:var(--ocean);font-family:var(--sans);
+  min-height:100vh;overflow-x:hidden;
+  background-image:
+    linear-gradient(var(--grid-line) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);
+  background-size:40px 40px;background-position:-1px -1px;
+}
+.app{display:flex;min-height:100vh}
+
+/* Sidebar */
+.sidebar{
+  width:220px;flex-shrink:0;background:var(--ocean);color:#fff;
+  padding:32px 20px;display:flex;flex-direction:column;gap:28px;
+  position:sticky;top:0;height:100vh;z-index:10;
+}
+.sidebar .logo{
+  font-family:var(--sans);font-weight:700;font-size:.65rem;
+  letter-spacing:.25em;text-transform:uppercase;color:rgba(255,255,255,.5);
+  line-height:1.4;
+}
+.sidebar h1{
+  font-family:var(--sans);font-weight:700;font-size:1.1rem;
+  letter-spacing:.04em;line-height:1.3;color:#fff;
+}
+.sidebar h1 span{
+  display:block;font-size:2.4rem;font-weight:700;letter-spacing:-.02em;
+  line-height:1;margin-bottom:4px;
+}
+.stat-group{display:flex;flex-direction:column;gap:16px}
+.stat-item{
+  border-left:2px solid rgba(255,255,255,.15);padding-left:14px;
+}
+.stat-item.critical{border-left-color:var(--alert)}
+.stat-item.warning{border-left-color:#FFB347}
+.stat-item.ok{border-left-color:#4ECDC4}
+.stat-label{
+  font-family:var(--sans);font-size:.6rem;font-weight:600;
+  letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.45);
+  margin-bottom:4px;
+}
+.stat-value{
+  font-family:var(--mono);font-size:1.6rem;font-weight:600;
+  letter-spacing:-.02em;color:#fff;
+}
+.stat-sub{
+  font-family:var(--mono);font-size:.65rem;color:rgba(255,255,255,.4);
+  margin-top:2px;
+}
+.sidebar-footer{
+  margin-top:auto;font-family:var(--mono);font-size:.6rem;
+  color:rgba(255,255,255,.25);letter-spacing:.05em;line-height:1.6;
+}
+.clock{font-size:.85rem;color:rgba(255,255,255,.6);font-weight:500}
+
+/* Main */
+.main{flex:1;padding:32px;max-width:1200px}
+.main-header{
+  display:flex;align-items:baseline;justify-content:space-between;
+  margin-bottom:28px;flex-wrap:wrap;gap:8px;
+}
+.main-header h2{
+  font-family:var(--sans);font-size:.65rem;font-weight:600;
+  letter-spacing:.25em;text-transform:uppercase;color:var(--text-secondary);
+}
+.legend{
+  display:flex;align-items:center;gap:16px;
+  font-family:var(--mono);font-size:.6rem;color:var(--text-secondary);
+}
+.legend-dot{
+  width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px;
+}
+
+/* Grid */
+.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+  gap:20px;
+}
+
+/* Tile */
+.tile{
+  background:var(--card);border-radius:6px;box-shadow:var(--shadow);
+  padding:20px 20px 16px;position:relative;cursor:pointer;
+  transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s ease;
+  opacity:0;transform:translateY(16px);overflow:hidden;
+}
+.tile.visible{opacity:1;transform:translateY(0)}
+.tile:hover{transform:translateY(-3px);box-shadow:var(--shadow-hover)}
+.tile.pulse{animation:pulse-alert 2s ease-in-out infinite}
+@keyframes pulse-alert{
+  0%,100%{box-shadow:var(--shadow)}
+  50%{box-shadow:0 0 0 3px rgba(255,94,94,.15),var(--shadow)}
+}
+@media(prefers-reduced-motion:reduce){
+  .tile{transition:none;opacity:1;transform:none}
+  .tile.visible{opacity:1;transform:none}
+  .tile:hover{transform:none}
+  .tile.pulse{animation:none}
+  .freshness-bar-fill{transition:none!important}
+  .detail-panel{transition:none!important}
+}
+
+.tile-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.fish-icon{width:48px;height:48px;flex-shrink:0}
+.fish-icon svg{width:100%;height:100%}
+.score-block{text-align:right}
+.score-number{
+  font-family:var(--mono);font-size:2.2rem;font-weight:600;
+  letter-spacing:-.04em;line-height:1;
+}
+.score-unit{
+  font-family:var(--mono);font-size:.55rem;font-weight:400;
+  color:var(--text-secondary);letter-spacing:.1em;text-transform:uppercase;
+}
+.tile-name{
+  font-family:var(--sans);font-weight:700;font-size:.85rem;
+  letter-spacing:.06em;margin-bottom:2px;
+}
+.tile-jp{
+  font-family:var(--sans);font-size:.65rem;color:var(--text-secondary);
+  letter-spacing:.08em;margin-bottom:14px;
+}
+.meta-row{
+  display:flex;gap:16px;margin-bottom:14px;
+  font-family:var(--mono);font-size:.6rem;color:var(--text-secondary);
+}
+.meta-row span strong{color:var(--ocean);font-weight:500}
+
+/* Freshness bar */
+.freshness-track{
+  width:100%;height:4px;background:#E8EDF2;border-radius:2px;
+  overflow:hidden;margin-bottom:6px;position:relative;
+}
+.freshness-bar-fill{
+  height:100%;border-radius:2px;transition:width 1s linear,background-color 2s ease;
+  will-change:width;
+}
+.bar-label{
+  display:flex;justify-content:space-between;
+  font-family:var(--mono);font-size:.55rem;color:var(--text-secondary);
+  letter-spacing:.05em;
+}
+
+/* Detail panel */
+.detail-panel{
+  max-height:0;overflow:hidden;opacity:0;
+  transition:max-height .4s cubic-bezier(.22,1,.36,1),opacity .3s ease,margin .3s ease;
+  margin-top:0;
+}
+.tile:hover .detail-panel,.tile.active .detail-panel{
+  max-height:180px;opacity:1;margin-top:14px;
+}
+.detail-title{
+  font-family:var(--sans);font-size:.55rem;font-weight:600;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--text-secondary);
+  margin-bottom:8px;
+}
+.temp-chart{width:100%;height:80px;position:relative}
+.temp-chart canvas{width:100%!important;height:100%!important}
+
+/* Modal */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,51,102,.35);
+  backdrop-filter:blur(4px);z-index:100;display:flex;
+  align-items:center;justify-content:center;opacity:0;
+  pointer-events:none;transition:opacity .3s ease;
+}
+.modal-overlay.open{opacity:1;pointer-events:auto}
+.modal{
+  background:var(--card);border-radius:8px;box-shadow:0 24px 48px rgba(0,51,102,.15);
+  width:min(560px,90vw);padding:32px;transform:scale(.95);
+  transition:transform .3s cubic-bezier(.22,1,.36,1);max-height:85vh;overflow-y:auto;
+}
+.modal-overlay.open .modal{transform:scale(1)}
+.modal-close{
+  position:absolute;top:16px;right:16px;background:none;border:none;
+  cursor:pointer;width:32px;height:32px;display:flex;align-items:center;
+  justify-content:center;color:var(--text-secondary);font-size:1.2rem;
+  border-radius:4px;transition:background .2s;
+}
+.modal-close:hover{background:var(--glacier)}
+.modal-header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.modal-header .fish-icon{width:56px;height:56px}
+.modal-header h3{font-family:var(--sans);font-weight:700;font-size:1.1rem;letter-spacing:.04em}
+.modal-header .jp{font-family:var(--sans);font-size:.7rem;color:var(--text-secondary)}
+.modal-stats{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;
+}
+.modal-stat{
+  text-align:center;padding:12px;background:var(--glacier);border-radius:4px;
+}
+.modal-stat .val{
+  font-family:var(--mono);font-size:1.3rem;font-weight:600;color:var(--ocean);
+}
+.modal-stat .lbl{
+  font-family:var(--sans);font-size:.55rem;font-weight:600;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--text-secondary);
+  margin-top:4px;
+}
+.modal-chart{width:100%;height:160px;margin-top:8px}
+.modal-chart canvas{width:100%!important;height:100%!important}
+
+/* Mobile */
+@media(max-width:768px){
+  .app{flex-direction:column}
+  .sidebar{
+    width:100%;height:auto;position:relative;flex-direction:row;
+    flex-wrap:wrap;padding:20px;gap:16px;align-items:center;
+  }
+  .sidebar h1 span{font-size:1.6rem}
+  .stat-group{flex-direction:row;gap:12px;flex-wrap:wrap}
+  .stat-item{padding-left:10px}
+  .stat-value{font-size:1.1rem}
+  .sidebar-footer{display:none}
+  .main{padding:16px}
+  .grid{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+  .main-header{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo">Precision Sushi Counter</div>
+    <h1><span>Neta</span>Freshness Grid</h1>
+    <div class="stat-group">
+      <div class="stat-item ok">
+        <div class="stat-label">Optimal</div>
+        <div class="stat-value" id="stat-ok">—</div>
+        <div class="stat-sub">items fresh</div>
+      </div>
+      <div class="stat-item warning">
+        <div class="stat-label">Monitor</div>
+        <div class="stat-value" id="stat-warn">—</div>
+        <div class="stat-sub">approaching limit</div>
+      </div>
+      <div class="stat-item critical">
+        <div class="stat-label">Critical</div>
+        <div class="stat-value" id="stat-crit">—</div>
+        <div class="stat-sub">action required</div>
+      </div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="clock" id="clock">--:--:--</div>
+      LIVE DATA FEED<br>
+      ITAMAE CONSOLE v2.4
+    </div>
+  </aside>
+  <main class="main">
+    <div class="main-header">
+      <h2>Active Neta Inventory</h2>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#0066CC"></span>Fresh</span>
+        <span><span class="legend-dot" style="background:#FFB347"></span>Monitor</span>
+        <span><span class="legend-dot" style="background:#FF5E5E"></span>Critical</span>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal" style="position:relative"></div>
+</div>
+
+<script>
+const FISH_DATA = [
+  {id:'maguro',name:'MAGURO',jp:'鮪 — Bluefin Tuna',temp:2.1,freshMax:100,timeSinceCatch:1.2,color:'#003D7A',shape:'tuna'},
+  {id:'otoro',name:'OTORO',jp:'大トロ — Fatty Tuna',temp:1.8,freshMax:100,timeSinceCatch:0.8,color:'#004080',shape:'toro'},
+  {id:'hamachi',name:'HAMACHI',jp:'鰤 — Yellowtail',temp:2.4,freshMax:100,timeSinceCatch:2.5,color:'#005599',shape:'yellowtail'},
+  {id:'sake',name:'SAKE',jp:'鮭 — Salmon',temp:1.5,freshMax:100,timeSinceCatch:1.8,color:'#0066AA',shape:'salmon'},
+  {id:'uni',name:'UNI',jp:'雲丹 — Sea Urchin',temp:0.8,freshMax:100,timeSinceCatch:0.4,color:'#003366',shape:'uni'},
+  {id:'hotate',name:'HOTATE',jp:'帆立 — Scallop',temp:1.9,freshMax:100,timeSinceCatch:3.2,color:'#004D80',shape:'scallop'},
+  {id:'ebi',name:'EBI',jp:'海老 — Shrimp',temp:2.0,freshMax:100,timeSinceCatch:4.5,color:'#0066B2',shape:'shrimp'},
+  {id:'ika',name:'IKA',jp:' squid — Squid',temp:2.8,freshMax:100,timeSinceCatch:6.0,color:'#0077BB',shape:'squid'},
+  {id:'kohada',name:'KOHADA',jp:'小鰭 — Gizzard Shad',temp:3.1,freshMax:100,timeSinceCatch:8.5,color:'#0088CC',shape:'koahada'},
+];
+
+function fishSVG(shape, color) {
+  const c = color || '#003366';
+  const svgs = {
+    tuna:`<svg viewBox="0 0 48 48"><polygon points="8,24 20,16 40,20 44,24 40,28 20,32" fill="none" stroke="${c}" stroke-width="1.5"/><line x1="20" y1="16" x2="20" y2="32" stroke="${c}" stroke-width="0.5" opacity=".3"/></svg>`,
+    toro:`<svg viewBox="0 0 48 48"><polygon points="6,24 18,14 42,20 44,24 42,28 18,34" fill="none" stroke="${c}" stroke-width="1.5"/><line x1="14" y1="18" x2="14" y2="30" stroke="${c}" stroke-width=".5" opacity=".3"/><line x1="22" y1="16" x2="22" y2="32" stroke="${c}" stroke-width=".5" opacity=".3"/><line x1="30" y1="18" x2="30" y2="30" stroke="${c}" stroke-width=".5" opacity=".3"/></svg>`,
+    yellowtail:`<svg viewBox="0 0 48 48"><path d="M6,24 Q14,14 28,18 Q38,20 44,24 Q38,28 28,30 Q14,34 6,24Z" fill="none" stroke="${c}" stroke-width="1.5"/></svg>`,
+    salmon:`<svg viewBox="0 0 48 48"><path d="M8,24 L18,16 L36,18 L44,24 L36,30 L18,32Z" fill="none" stroke="${c}" stroke-width="1.5"/><line x1="24" y1="17" x2="24" y2="31" stroke="${c}" stroke-width=".4" opacity=".25"/><line x1="30" y1="18" x2="30" y2="30" stroke="${c}" stroke-width=".4" opacity=".25"/></svg>`,
+    uni:`<svg viewBox="0 0 48 48"><ellipse cx="24" cy="24" rx="16" ry="12" fill="none" stroke="${c}" stroke-width="1.5"/><circle cx="18" cy="22" r="3" fill="none" stroke="${c}" stroke-width=".8" opacity=".5"/><circle cx="26" cy="20" r="2.5" fill="none" stroke="${c}" stroke-width=".8" opacity=".5"/><circle cx="22" cy="27" r="2.8" fill="none" stroke="${c}" stroke-width=".8" opacity=".5"/><circle cx="30" cy="25" r="2" fill="none" stroke="${c}" stroke-width=".8" opacity=".5"/></svg>`,
+    scallop:`<svg viewBox="0 0 48 48"><path d="M12,30 Q24,8 36,30" fill="none" stroke="${c}" stroke-width="1.5"/><line x1="18" y1="26" x2="24" y2="10" stroke="${c}" stroke-width=".5" opacity=".3"/><line x1="24" y1="28" x2="24" y2="9" stroke="${c}" stroke-width=".5" opacity=".3"/><line x1="30" y1="26" x2="24" y2="10" stroke="${c}" stroke-width=".5" opacity=".3"/><line x1="12" y1="30" x2="36" y2="30" stroke="${c}" stroke-width="1"/></svg>`,
+    shrimp:`<svg viewBox="0 0 48 48"><path d="M14,32 Q10,24 14,18 Q20,10 30,14 Q36,18 34,24 Q32,28 28,30" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><line x1="28" y1="30" x2="34" y2="34" stroke="${c}" stroke-width="1" stroke-linecap="round"/><line x1="28" y1="30" x2="32" y2="36" stroke="${c}" stroke-width="1" stroke-linecap="round"/></svg>`,
+    squid:`<svg viewBox="0 0 48 48"><path d="M24,8 Q32,12 32,22 L30,30 L28,26 L26,32 L24,26 L22,32 L20,26 L18,30 L16,22 Q16,12 24,8Z" fill="none" stroke="${c}" stroke-width="1.5"/></svg>`,
+    koahada:`<svg viewBox="0 0 48 48"><path d="M8,24 Q16,18 24,18 Q34,18 40,22 L44,24 L40,26 Q34,30 24,30 Q16,30 8,24Z" fill="none" stroke="${c}" stroke-width="1.5"/></svg>`
+  };
+  return svgs[shape] || svgs.tuna;
+}
+
+function getFreshnessColor(score) {
+  if (score >= 70) {
+    const t = (100 - score) / 30;
+    const r = Math.round(0 + t * 180);
+    const g = Math.round(80 + t * 60);
+    const b = Math.round(200 - t * 80);
+    return `rgb(${r},${g},${b})`;
+  } else if (score >= 40) {
+    const t = (70 - score) / 30;
+    return `rgb(${Math.round(180 + t*75)},${Math.round(140 - t*40)},${Math.round(120 - t*60)})`;
+  } else {
+    return '#FF5E5E';
+  }
+}
+
+function getStatus(score) {
+  if (score >= 70) return 'optimal';
+  if (score >= 40) return 'monitor';
+  return 'critical';
+}
+
+function formatTime(hours) {
+  if (hours < 1) return `${Math.round(hours * 60)}m`;
+  const h = Math.floor(hours);
+  const m = Math.round((hours - h) * 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+// State
+const state = FISH_DATA.map(f => ({...f, freshness: f.freshMax - f.timeSinceCatch * 6, tempHistory: generateTempHistory()}));
+
+function generateTempHistory() {
+  const pts = [];
+  let base = 1 + Math.random() * 3;
+  for (let i = 0; i < 24; i++) {
+    base += (Math.random() - 0.48) * 0.3;
+    base = Math.max(0.5, Math.min(5, base));
+    pts.push(base);
+  }
+  return pts;
+}
+
+// Render grid
+const grid = document.getElementById('grid');
+
+state.forEach((item, idx) => {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  tile.dataset.idx = idx;
+  const score = Math.round(item.freshness);
+  const status = getStatus(score);
+  const barColor = getFreshnessColor(score);
+
+  tile.innerHTML = `
+    <div class="tile-top">
+      <div class="fish-icon">${fishSVG(item.shape, item.color)}</div>
+      <div class="score-block">
+        <div class="score-number" style="color:${barColor}">${score}</div>
+        <div class="score-unit">Fresh Index</div>
+      </div>
+    </div>
+    <div class="tile-name">${item.name}</div>
+    <div class="tile-jp">${item.jp.trim()}</div>
+    <div class="meta-row">
+      <span>Temp <strong>${item.temp.toFixed(1)}°C</strong></span>
+      <span>Catch <strong>${formatTime(item.timeSinceCatch)}</strong> ago</span>
+    </div>
+    <div class="freshness-track">
+      <div class="freshness-bar-fill" data-idx="${idx}" style="width:${score}%;background:${barColor}"></div>
+    </div>
+    <div class="bar-label">
+      <span>0</span>
+      <span>TIME SINCE CATCH</span>
+      <span>100</span>
+    </div>
+    <div class="detail-panel">
+      <div class="detail-title">Temperature History — 24H</div>
+      <div class="temp-chart"><canvas id="tc-${idx}"></canvas></div>
+    </div>
+  `;
+
+  tile.addEventListener('click', () => openModal(idx));
+  grid.appendChild(tile);
+});
+
+// Staggered entrance
+const tiles = document.querySelectorAll('.tile');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const idx = parseInt(e.target.dataset.idx);
+      setTimeout(() => e.target.classList.add('visible'), idx * 80);
+      observer.unobserve(e.target);
+    }
+  });
+}, {threshold: 0.1});
+tiles.forEach(t => observer.observe(t));
+
+// Draw mini temp charts on hover
+const chartDrawn = new Set();
+document.querySelectorAll('.tile').forEach(tile => {
+  tile.addEventListener('mouseenter', () => {
+    const idx = parseInt(tile.dataset.idx);
+    if (!chartDrawn.has(idx)) {
+      setTimeout(() => drawMiniChart(idx), 50);
+      chartDrawn.add(idx);
+    }
+  });
+});
+
+function drawMiniChart(idx) {
+  const canvas = document.getElementById(`tc-${idx}`);
+  if (!canvas) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = 80 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '80px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const w = rect.width, h = 80;
+  const data = state[idx].tempHistory;
+  const maxT = Math.max(...data) + 0.5;
+  const minT = Math.min(...data) - 0.5;
+
+  // Grid lines
+  ctx.strokeStyle = '#E8EDF2';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 4; i++) {
+    const y = (i / 4) * h;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // Area
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - minT) / (maxT - minT)) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0,51,102,.05)';
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - minT) / (maxT - minT)) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#003366';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Dots at start/end
+  [{i:0},{i:data.length-1}].forEach(({i}) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((data[i] - minT) / (maxT - minT)) * h;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#003366';
+    ctx.fill();
+  });
+
+  // Labels
+  ctx.font = '9px "Roboto Mono", monospace';
+  ctx.fillStyle = '#7A8FA6';
+  ctx.fillText(`${maxT.toFixed(1)}°`, 2, 10);
+  ctx.fillText(`${minT.toFixed(1)}°`, 2, h - 3);
+}
+
+// Ambient decay
+function updateFreshness() {
+  state.forEach((item, idx) => {
+    item.freshness = Math.max(0, item.freshness - 0.1);
+    const score = Math.round(item.freshness);
+    const barColor = getFreshnessColor(score);
+    const status = getStatus(score);
+
+    const fill = document.querySelector(`.freshness-bar-fill[data-idx="${idx}"]`);
+    if (fill) {
+      fill.style.width = score + '%';
+      fill.style.backgroundColor = barColor;
+    }
+
+    const tile = tiles[idx];
+    const scoreEl = tile.querySelector('.score-number');
+    if (scoreEl) {
+      scoreEl.textContent = score;
+      scoreEl.style.color = barColor;
+    }
+
+    if (status === 'critical') {
+      tile.classList.add('pulse');
+    } else {
+      tile.classList.remove('pulse');
+    }
+  });
+  updateStats();
+}
+
+function updateStats() {
+  let ok = 0, warn = 0, crit = 0;
+  state.forEach(s => {
+    const st = getStatus(Math.round(s.freshness));
+    if (st === 'optimal') ok++;
+    else if (st === 'monitor') warn++;
+    else crit++;
+  });
+  document.getElementById('stat-ok').textContent = ok;
+  document.getElementById('stat-warn').textContent = warn;
+  document.getElementById('stat-crit').textContent = crit;
+}
+
+updateStats();
+setInterval(updateFreshness, 2000);
+
+// Clock
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// Modal
+function openModal(idx) {
+  const item = state[idx];
+  const score = Math.round(item.freshness);
+  const overlay = document.getElementById('modal-overlay');
+  const modal = document.getElementById('modal');
+  const barColor = getFreshnessColor(score);
+
+  modal.innerHTML = `
+    <button class="modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    <div class="modal-header">
+      <div class="fish-icon">${fishSVG(item.shape, item.color)}</div>
+      <div>
+        <h3>${item.name}</h3>
+        <div class="jp">${item.jp.trim()}</div>
+      </div>
+    </div>
+    <div class="modal-stats">
+      <div class="modal-stat">
+        <div class="val" style="color:${barColor}">${score}</div>
+        <div class="lbl">Fresh Score</div>
+      </div>
+      <div class="modal-stat">
+        <div class="val">${item.temp.toFixed(1)}°C</div>
+        <div class="lbl">Core Temp</div>
+      </div>
+      <div class="modal-stat">
+        <div class="val">${formatTime(item.timeSinceCatch)}</div>
+        <div class="lbl">Since Catch</div>
+      </div>
+    </div>
+    <div class="detail-title">Full Temperature Lifecycle — 24H</div>
+    <div class="modal-chart"><canvas id="mc-full"></canvas></div>
+  `;
+
+  overlay.classList.add('open');
+  setTimeout(() => drawModalChart(idx), 100);
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+
+document.getElementById('modal-overlay').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function drawModalChart(idx) {
+  const canvas = document.getElementById('mc-full');
+  if (!canvas) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = 160 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '160px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const w = rect.width, h = 160;
+  const data = state[idx].tempHistory;
+  const maxT = Math.max(...data) + 1;
+  const minT = Math.min(...data) - 1;
+
+  // Danger zone
+  const dangerY = h - ((4 - minT) / (maxT - minT)) * h;
+  if (dangerY > 0 && dangerY < h) {
+    ctx.fillStyle = 'rgba(255,94,94,.06)';
+    ctx.fillRect(0, dangerY, w, h - dangerY);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255,94,94,.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, dangerY); ctx.lineTo(w, dangerY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '9px "Roboto Mono", monospace';
+    ctx.fillStyle = 'rgba(255,94,94,.6)';
+    ctx.fillText('DANGER ZONE >4°C', 4, dangerY - 4);
+  }
+
+  // Grid
+  ctx.strokeStyle = '#E8EDF2';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 8; i++) {
+    const y = (i / 8) * h;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  for (let i = 0; i <= 6; i++) {
+    const x = (i / 6) * w;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+
+  // Area gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(0,51,102,.1)');
+  grad.addColorStop(1, 'rgba(0,51,102,.01)');
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - minT) / (maxT - minT)) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - minT) / (maxT - minT)) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#003366';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Hour labels
+  ctx.font = '9px "Roboto Mono", monospace';
+  ctx.fillStyle = '#7A8FA6';
+  ['−24h','−20h','−16h','−12h','−8h','−4h','NOW'].forEach((label, i) => {
+    ctx.fillText(label, (i / 6) * w + 2, h - 4);
+  });
+}
+</script>
+</body>
+</html>

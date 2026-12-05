@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halyard Marine Forecast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#071118;--depth:#162a3a;--signal:#ff7a18;--text:#cdd9e3;--text-dim:#6b8299;--grid:rgba(107,130,153,.08);--mono:'Space Mono',monospace;--display:'Space Grotesk',sans-serif;--body:'Lora',Georgia,serif}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{font-family:var(--body);color:var(--text);background:var(--bg);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+/* NAV */
+nav{position:fixed;top:0;left:0;width:100%;z-index:100;padding:1rem 2rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(107,130,153,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(7,17,24,.85);transition:all .3s ease}
+.nav-brand{font-family:var(--display);font-weight:700;font-size:1.1rem;color:#fff;letter-spacing:.04em;text-transform:uppercase}
+.nav-links{display:flex;gap:2rem;list-style:none}
+.nav-links a{font-family:var(--mono);font-size:.7rem;color:var(--text-dim);text-decoration:none;text-transform:uppercase;letter-spacing:.1em;transition:color .3s}
+.nav-links a:hover{color:var(--signal)}
+
+/* HERO */
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;overflow:hidden;padding:6rem 2rem 4rem}
+.hero-grid{position:absolute;inset:0;pointer-events:none;z-index:1}
+.hero-grid svg{width:100%;height:100%}
+.grid-line{stroke:var(--grid);stroke-width:1;fill:none}
+.route-path{stroke:var(--signal);stroke-width:2.5;fill:none;stroke-dasharray:2000;stroke-dashoffset:2000;filter:drop-shadow(0 0 8px rgba(255,122,24,.4)) drop-shadow(0 0 20px rgba(255,122,24,.15));animation:drawRoute 3s ease-out 0.5s forwards}
+.route-glow{stroke:var(--signal);stroke-width:8;fill:none;opacity:0;stroke-dasharray:2000;stroke-dashoffset:2000;filter:blur(6px);animation:drawRoute 3s ease-out 0.5s forwards}
+@keyframes drawRoute{to{stroke-dashoffset:0}}
+.waypoint{fill:var(--signal);opacity:0;animation:wpFade .5s ease forwards}
+@keyframes wpFade{to{opacity:1}}
+.wp-pulse{fill:var(--signal);opacity:0}
+.wp-group{cursor:pointer}
+.wp-group:hover .wp-label{opacity:1;transform:translateY(-8px)}
+.wp-label{font-family:var(--mono);font-size:9px;fill:var(--signal);opacity:0;transition:all .3s ease;transform:translateY(0px);text-anchor:middle}
+.wp-ring{fill:none;stroke:var(--signal);stroke-width:1;opacity:0;r:6}
+.wp-group:hover .wp-ring{animation:pulseRing 1.5s ease infinite}
+@keyframes pulseRing{0%{r:6;opacity:.6}100%{r:18;opacity:0}}
+
+.hero-content{position:relative;z-index:2;max-width:1400px;margin:0 auto;width:100%;display:grid;grid-template-columns:1fr 320px;gap:4rem;align-items:end}
+.hero-title{font-family:var(--display);font-weight:700;font-size:clamp(3.5rem,10vw,9rem);line-height:.9;color:#fff;letter-spacing:-.03em;text-transform:uppercase}
+.hero-title span{display:inline-block;opacity:0;transform:translateY(40px);animation:titleRise .8s ease forwards}
+.hero-title .accent{color:var(--signal)}
+@keyframes titleRise{to{opacity:1;transform:translateY(0)}}
+.hero-sub{font-family:var(--body);font-size:1.15rem;line-height:1.7;color:var(--text-dim);max-width:520px;margin-top:2rem;opacity:0;animation:fadeUp .8s ease 1.5s forwards}
+.hero-cta{display:inline-flex;align-items:center;gap:.75rem;margin-top:2.5rem;padding:1rem 2.5rem;background:var(--signal);color:var(--bg);font-family:var(--display);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;text-decoration:none;border:none;opacity:0;animation:fadeUp .8s ease 1.8s forwards;transition:all .3s ease}
+.hero-cta:hover{background:#ff9a4d;transform:translateY(-2px);box-shadow:0 8px 30px rgba(255,122,24,.3)}
+.hero-cta svg{width:16px;height:16px;transition:transform .3s}
+.hero-cta:hover svg{transform:translateX(4px)}
+@keyframes fadeUp{to{opacity:1;transform:translateY(0)}}
+
+.telemetry{border-left:1px solid rgba(107,130,153,.15);padding-left:2rem;opacity:0;animation:fadeUp .8s ease 2s forwards}
+.telem-row{display:flex;justify-content:space-between;align-items:baseline;padding:.6rem 0;border-bottom:1px solid var(--grid)}
+.telem-label{font-family:var(--mono);font-size:.65rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em}
+.telem-value{font-family:var(--mono);font-size:.8rem;color:var(--signal);font-weight:700}
+.telem-coord{font-family:var(--mono);font-size:.6rem;color:var(--text-dim);margin-top:1.5rem;letter-spacing:.05em;opacity:.6}
+
+/* TICKER */
+.ticker-wrap{position:relative;overflow:hidden;border-top:1px solid rgba(107,130,153,.1);border-bottom:1px solid rgba(107,130,153,.1);padding:.75rem 0;background:rgba(22,42,58,.3)}
+.ticker{display:flex;gap:4rem;white-space:nowrap;animation:tickerScroll 40s linear infinite;width:max-content}
+.ticker-item{font-family:var(--mono);font-size:.7rem;color:var(--text-dim);letter-spacing:.05em;display:flex;align-items:center;gap:.75rem}
+.ticker-item .dot{width:4px;height:4px;border-radius:50%;background:var(--signal);flex-shrink:0}
+.ticker-item .val{color:var(--signal)}
+@keyframes tickerScroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+
+/* FORECAST SECTION */
+.forecast{padding:6rem 2rem;max-width:1400px;margin:0 auto}
+.section-header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:3rem;border-bottom:1px solid rgba(107,130,153,.15);padding-bottom:1.5rem}
+.section-tag{font-family:var(--mono);font-size:.65rem;color:var(--signal);text-transform:uppercase;letter-spacing:.15em}
+.section-title{font-family:var(--display);font-weight:700;font-size:clamp(1.8rem,4vw,3rem);color:#fff;letter-spacing:-.02em;margin-top:.5rem}
+.forecast-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1px;background:rgba(107,130,153,.08)}
+.fc-cell{background:var(--bg);padding:2rem;position:relative;transition:background .3s}
+.fc-cell:hover{background:rgba(22,42,58,.3)}
+.fc-cell::before{content:'';position:absolute;top:0;left:0;width:3px;height:0;background:var(--signal);transition:height .3s}
+.fc-cell:hover::before{height:100%}
+.fc-region{font-family:var(--mono);font-size:.6rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.12em;margin-bottom:1rem}
+.fc-condition{font-family:var(--display);font-weight:500;font-size:1.4rem;color:#fff;margin-bottom:.5rem}
+.fc-detail{font-family:var(--body);font-size:.9rem;color:var(--text-dim);line-height:1.6}
+.fc-stats{display:flex;gap:1.5rem;margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--grid)}
+.fc-stat-val{font-family:var(--mono);font-size:.85rem;color:var(--signal);font-weight:700}
+.fc-stat-label{font-family:var(--mono);font-size:.55rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;margin-top:.2rem}
+
+/* CASE STUDY */
+.case-study{padding:6rem 2rem;background:var(--depth);position:relative;overflow:hidden}
+.case-study::before{content:'';position:absolute;top:-50%;right:-20%;width:600px;height:600px;border-radius:50%;border:1px solid rgba(255,122,24,.05);pointer-events:none}
+.cs-inner{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:4rem;align-items:center}
+.cs-text h3{font-family:var(--display);font-weight:700;font-size:clamp(1.5rem,3vw,2.5rem);color:#fff;line-height:1.15;margin:1rem 0 1.5rem}
+.cs-text p{font-family:var(--body);font-size:1rem;line-height:1.8;color:var(--text-dim)}
+.cs-metrics{display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-top:2.5rem}
+.cs-metric{border-top:2px solid var(--signal);padding-top:1rem}
+.cs-metric-val{font-family:var(--display);font-weight:700;font-size:2rem;color:#fff}
+.cs-metric-label{font-family:var(--mono);font-size:.6rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;margin-top:.3rem}
+.cs-chart{position:relative;height:300px;display:flex;align-items:center;justify-content:center}
+.cs-chart svg{width:100%;height:100%}
+.chart-line{stroke:var(--signal);stroke-width:2;fill:none;stroke-dasharray:600;stroke-dashoffset:600;animation:drawChart 2s ease-out forwards;animation-play-state:paused}
+.cs-chart.in-view .chart-line{animation-play-state:running}
+@keyframes drawChart{to{stroke-dashoffset:0}}
+.chart-area{fill:url(#chartGrad);opacity:0;animation:areaFade 1s ease .5s forwards;animation-play-state:paused}
+.cs-chart.in-view .chart-area{animation-play-state:running}
+@keyframes areaFade{to{opacity:.3}}
+
+/* CTA BAND */
+.cta-band{padding:5rem 2rem;text-align:center;position:relative;border-top:1px solid rgba(107,130,153,.1)}
+.cta-band h2{font-family:var(--display);font-weight:700;font-size:clamp(1.5rem,4vw,2.8rem);color:#fff;margin-bottom:1rem;letter-spacing:-.02em}
+.cta-band p{font-family:var(--body);font-size:1rem;color:var(--text-dim);max-width:500px;margin:0 auto 2rem;line-height:1.7}
+.cta-btn{display:inline-flex;align-items:center;gap:.75rem;padding:1.1rem 3rem;background:transparent;border:2px solid var(--signal);color:var(--signal);font-family:var(--display);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;text-decoration:none;transition:all .3s}
+.cta-btn:hover{background:var(--signal);color:var(--bg)}
+
+/* FOOTER */
+footer{padding:4rem 2rem 2rem;border-top:1px solid rgba(107,130,153,.1)}
+.footer-inner{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:3rem}
+.footer-brand{font-family:var(--display);font-weight:700;font-size:1.2rem;color:#fff;letter-spacing:.04em;text-transform:uppercase;margin-bottom:1rem}
+.footer-desc{font-family:var(--body);font-size:.85rem;color:var(--text-dim);line-height:1.7}
+.footer-col h4{font-family:var(--mono);font-size:.6rem;color:var(--signal);text-transform:uppercase;letter-spacing:.15em;margin-bottom:1.25rem}
+.footer-col a{display:block;font-family:var(--body);font-size:.85rem;color:var(--text-dim);text-decoration:none;margin-bottom:.75rem;transition:color .3s}
+.footer-col a:hover{color:var(--signal)}
+.footer-bottom{max-width:1400px;margin:3rem auto 0;padding-top:2rem;border-top:1px solid var(--grid);display:flex;justify-content:space-between;align-items:center}
+.footer-copy{font-family:var(--mono);font-size:.6rem;color:var(--text-dim);letter-spacing:.05em}
+
+/* PARALLAX COORDS */
+.coord-layer{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.coord-mark{position:absolute;font-family:var(--mono);font-size:.55rem;color:rgba(107,130,153,.2);letter-spacing:.05em}
+
+/* RESPONSIVE */
+@media(max-width:900px){
+  nav{padding:.75rem 1rem}
+  .nav-links{display:none}
+  .hero{padding:5rem 1.25rem 3rem;min-height:auto}
+  .hero-content{grid-template-columns:1fr;gap:2.5rem}
+  .telemetry{border-left:none;border-top:1px solid rgba(107,130,153,.15);padding-left:0;padding-top:1.5rem}
+  .hero-title{font-size:clamp(2.5rem,12vw,4.5rem)}
+  .forecast{padding:3rem 1.25rem}
+  .forecast-grid{grid-template-columns:1fr}
+  .cs-inner{grid-template-columns:1fr;gap:2.5rem}
+  .cs-metrics{grid-template-columns:1fr 1fr}
+  .case-study{padding:3rem 1.25rem}
+  .footer-inner{grid-template-columns:1fr 1fr;gap:2rem}
+  .section-header{flex-direction:column;gap:.5rem}
+}
+@media(max-width:600px){
+  .footer-inner{grid-template-columns:1fr}
+  .cs-metrics{grid-template-columns:1fr}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .route-path,.route-glow{animation:none;stroke-dashoffset:0}
+  .hero-title span{animation:none;opacity:1;transform:none}
+  .hero-sub,.hero-cta,.telemetry{animation:none;opacity:1;transform:none}
+  .waypoint{animation:none;opacity:1}
+  .ticker{animation:none}
+  .chart-line{animation:none;stroke-dashoffset:0}
+  .chart-area{animation:none;opacity:.3}
+  .wp-group:hover .wp-ring{animation:none}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">Halyard</div>
+  <ul class="nav-links">
+    <li><a href="#forecast">Forecast</a></li>
+    <li><a href="#routing">Routing</a></li>
+    <li><a href="#fleet">Fleet</a></li>
+    <li><a href="#contact">Contact</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="hero">
+  <div class="coord-layer" id="coordLayer"></div>
+  <div class="hero-grid">
+    <svg viewBox="0 0 1400 800" preserveAspectRatio="xMidYMid slice">
+      <!-- Grid lines -->
+      <g opacity=".5">
+        <line x1="0" y1="100" x2="1400" y2="100" class="grid-line"/>
+        <line x1="0" y1="200" x2="1400" y2="200" class="grid-line"/>
+        <line x1="0" y1="300" x2="1400" y2="300" class="grid-line"/>
+        <line x1="0" y1="400" x2="1400" y2="400" class="grid-line"/>
+        <line x1="0" y1="500" x2="1400" y2="500" class="grid-line"/>
+        <line x1="0" y1="600" x2="1400" y2="600" class="grid-line"/>
+        <line x1="0" y1="700" x2="1400" y2="700" class="grid-line"/>
+        <line x1="140" y1="0" x2="140" y2="800" class="grid-line"/>
+        <line x1="280" y1="0" x2="280" y2="800" class="grid-line"/>
+        <line x1="420" y1="0" x2="420" y2="800" class="grid-line"/>
+        <line x1="560" y1="0" x2="560" y2="800" class="grid-line"/>
+        <line x1="700" y1="0" x2="700" y2="800" class="grid-line"/>
+        <line x1="840" y1="0" x2="840" y2="800" class="grid-line"/>
+        <line x1="980" y1="0" x2="980" y2="800" class="grid-line"/>
+        <line x1="1120" y1="0" x2="1120" y2="800" class="grid-line"/>
+        <line x1="1260" y1="0" x2="1260" y2="800" class="grid-line"/>
+      </g>
+      <!-- Route glow -->
+      <path d="M -50,620 C 200,580 350,350 550,380 S 750,500 900,320 S 1100,200 1300,250 L 1500,220" class="route-glow"/>
+      <!-- Route path -->
+      <path d="M -50,620 C 200,580 350,350 550,380 S 750,500 900,320 S 1100,200 1300,250 L 1500,220" class="route-path"/>
+      <!-- Waypoints -->
+      <g class="wp-group" style="animation-delay:1s">
+        <circle cx="200" cy="570" r="4" class="waypoint" style="animation-delay:1.2s"/>
+        <circle cx="200" cy="570" class="wp-ring"/>
+        <text x="200" y="555" class="wp-label">51°30'N 004°12'W</text>
+      </g>
+      <g class="wp-group" style="animation-delay:1.5s">
+        <circle cx="550" cy="380" r="4" class="waypoint" style="animation-delay:1.8s"/>
+        <circle cx="550" cy="380" class="wp-ring"/>
+        <text x="550" y="365" class="wp-label">48°52'N 006°18'W</text>
+      </g>
+      <g class="wp-group" style="animation-delay:2s">
+        <circle cx="900" cy="320" r="4" class="waypoint" style="animation-delay:2.3s"/>
+        <circle cx="900" cy="320" class="wp-ring"/>
+        <text x="900" y="305" class="wp-label">44°24'N 008°03'W</text>
+      </g>
+      <g class="wp-group" style="animation-delay:2.5s">
+        <circle cx="1200" cy="240" r="4" class="waypoint" style="animation-delay:2.8s"/>
+        <circle cx="1200" cy="240" class="wp-ring"/>
+        <text x="1200" y="225" class="wp-label">36°43'N 009°45'W</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="hero-content">
+    <div>
+      <h1 class="hero-title">
+        <span style="animation-delay:.3s">Halyard</span><br>
+        <span style="animation-delay:.5s" class="accent">Marine</span><br>
+        <span style="animation-delay:.7s">Forecast</span>
+      </h1>
+      <p class="hero-sub">Precision weather intelligence and route optimization for commercial shipping and offshore operations across the world's oceans.</p>
+      <a href="#contact" class="hero-cta">
+        Request Access
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+      </a>
+    </div>
+    <div class="telemetry">
+      <div class="telem-row"><span class="telem-label">Active Vessels</span><span class="telem-value" id="vesselCount">2,847</span></div>
+      <div class="telem-row"><span class="telem-label">Routes Optimized</span><span class="telem-value">14,203</span></div>
+      <div class="telem-row"><span class="telem-label">Forecast Accuracy</span><span class="telem-value">97.3%</span></div>
+      <div class="telem-row"><span class="telem-label">Ocean Basins</span><span class="telem-value">All</span></div>
+      <div class="telem-coord">51°28'40"N · 000°00'05"W<br>SYS STATUS: NOMINAL</div>
+    </div>
+  </div>
+</section>
+
+<!-- TICKER -->
+<div class="ticker-wrap">
+  <div class="ticker" id="ticker">
+    <span class="ticker-item"><span class="dot"></span>NORTH ATLANTIC — SWELL 3.2M <span class="val">▲</span></span>
+    <span class="ticker-item"><span class="dot"></span>GULF STREAM — 4.1 KTS <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>NORTH SEA — WIND 28KTS NW <span class="val">▼</span></span>
+    <span class="ticker-item"><span class="dot"></span>MALACCA STRAIT — TRAFFIC DENSE <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>PANAMA CANAL — QUEUE 18 VESSEL <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>TIMOR SEA — SWELL 2.8M <span class="val">▲</span></span>
+    <span class="ticker-item"><span class="dot"></span>BALTIC — ICE ADVISORY LEVEL 1 <span class="val">▼</span></span>
+    <span class="ticker-item"><span class="dot"></span>MEDITERRANEAN — VISIBILITY 8NM <span class="val">●</span></span>
+    <!-- Duplicate for seamless loop -->
+    <span class="ticker-item"><span class="dot"></span>NORTH ATLANTIC — SWELL 3.2M <span class="val">▲</span></span>
+    <span class="ticker-item"><span class="dot"></span>GULF STREAM — 4.1 KTS <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>NORTH SEA — WIND 28KTS NW <span class="val">▼</span></span>
+    <span class="ticker-item"><span class="dot"></span>MALACCA STRAIT — TRAFFIC DENSE <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>PANAMA CANAL — QUEUE 18 VESSEL <span class="val">●</span></span>
+    <span class="ticker-item"><span class="dot"></span>TIMOR SEA — SWELL 2.8M <span class="val">▲</span></span>
+    <span class="ticker-item"><span class="dot"></span>BALTIC — ICE ADVISORY LEVEL 1 <span class="val">▼</span></span>
+    <span class="ticker-item"><span class="dot"></span>MEDITERRANEAN — VISIBILITY 8NM <span class="val">●</span></span>
+  </div>
+</div>
+
+<!-- FORECAST -->
+<section class="forecast" id="forecast">
+  <div class="section-header">
+    <div>
+      <div class="section-tag">Live Conditions</div>
+      <h2 class="section-title">Global Forecast</h2>
+    </div>
+    <div class="section-tag">Updated 00:00 UTC</div>
+  </div>
+  <div class="forecast-grid">
+    <div class="fc-cell">
+      <div class="fc-region">North Atlantic · 54°N 30°W</div>
+      <div class="fc-condition">Moderate Gale</div>
+      <div class="fc-detail">Southwesterly swell building ahead of frontal system. Reduced visibility in heavy precipitation bands.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">32 kts</div><div class="fc-stat-label">Wind SSW</div></div>
+        <div><div class="fc-stat-val">4.2 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1008</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+    <div class="fc-cell">
+      <div class="fc-region">Gulf of Mexico · 26°N 90°W</div>
+      <div class="fc-condition">Tropical Watch</div>
+      <div class="fc-detail">Tropical depression TD-09 tracking west-northwest. Sea state elevated along projected path.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">18 kts</div><div class="fc-stat-label">Wind ESE</div></div>
+        <div><div class="fc-stat-val">2.8 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1002</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+    <div class="fc-cell">
+      <div class="fc-region">North Pacific · 35°N 160°W</div>
+      <div class="fc-condition">Clearing Conditions</div>
+      <div class="fc-detail">High pressure ridge establishing. Moderate seas subsiding through forecast period.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">12 kts</div><div class="fc-stat-label">Wind WNW</div></div>
+        <div><div class="fc-stat-val">1.9 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1024</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+    <div class="fc-cell">
+      <div class="fc-region">Indian Ocean · 20°S 65°E</div>
+      <div class="fc-condition">Monsoon Flow</div>
+      <div class="fc-detail">Intermittent squalls with embedded heavy rain. Cross-equatorial flow strengthening at altitude.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">24 kts</div><div class="fc-stat-label">Wind WSW</div></div>
+        <div><div class="fc-stat-val">3.4 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1010</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+    <div class="fc-cell">
+      <div class="fc-region">Baltic Sea · 58°N 20°E</div>
+      <div class="fc-condition">Cold Air Outbreak</div>
+      <div class="fc-detail">Arctic advection creating convective bands. Water temperatures limiting ice formation this cycle.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">20 kts</div><div class="fc-stat-label">Wind NNE</div></div>
+        <div><div class="fc-stat-val">1.4 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1018</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+    <div class="fc-cell">
+      <div class="fc-region">Strait of Malacca · 3°N 100°E</div>
+      <div class="fc-condition">Calm / SW Wind</div>
+      <div class="fc-detail">Typical inter-monsoon conditions. High traffic density in eastern approaches. Conviction evening thunderstorms.</div>
+      <div class="fc-stats">
+        <div><div class="fc-stat-val">8 kts</div><div class="fc-stat-label">Wind SW</div></div>
+        <div><div class="fc-stat-val">0.8 m</div><div class="fc-stat-label">Sig. Wave</div></div>
+        <div><div class="fc-stat-val">1012</div><div class="fc-stat-label">Pressure</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CASE STUDY -->
+<section class="case-study" id="routing">
+  <div class="cs-inner">
+    <div class="cs-text">
+      <div class="section-tag">Case Study</div>
+      <h3>Route Optimization Across the Cape of Good Hope</h3>
+      <p>Halyard's routing engine analyzed 72 hours of ensemble weather data to identify a weather-favorable corridor south of the Agulhas Bank, reducing exposure to rogue wave conditions by 34% while maintaining schedule integrity.</p>
+      <div class="cs-metrics">
+        <div class="cs-metric">
+          <div class="cs-metric-val">34%</div>
+          <div class="cs-metric-label">Wave Exposure Reduction</div>
+        </div>
+        <div class="cs-metric">
+          <div class="cs-metric-val">6.2 hrs</div>
+          <div class="cs-metric-label">Schedule Savings</div>
+        </div>
+        <div class="cs-metric">
+          <div class="cs-metric-val">12.4 t</div>
+          <div class="cs-metric-label">Fuel Efficiency Gain</div>
+        </div>
+        <div class="cs-metric">
+          <div class="cs-metric-val">98.1%</div>
+          <div class="cs-metric-label">Forecast Confidence</div>
+        </div>
+      </div>
+    </div>
+    <div class="cs-chart" id="csChart">
+      <svg viewBox="0 0 400 250">
+        <defs>
+          <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ff7a18" stop-opacity=".4"/>
+            <stop offset="100%" stop-color="#ff7a18" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <!-- Axis lines -->
+        <line x1="40" y1="220" x2="380" y2="220" stroke="rgba(107,130,153,.2)" stroke-width="1"/>
+        <line x1="40" y1="30" x2="40" y2="220" stroke="rgba(107,130,153,.2)" stroke-width="1"/>
+        <!-- Grid -->
+        <line x1="40" y1="170" x2="380" y2="170" stroke="rgba(107,130,153,.07)" stroke-width="1"/>
+        <line x1="40" y1="120" x2="380" y2="120" stroke="rgba(107,130,153,.07)" stroke-width="1"/>
+        <line x1="40" y1="70" x2="380" y2="70" stroke="rgba(107,130,153,.07)" stroke-width="1"/>
+        <!-- Area -->
+        <path d="M 40,200 C 80,190 120,160 160,140 S 240,80 280,90 S 340,60 380,50 L 380,220 L 40,220 Z" class="chart-area"/>
+        <!-- Line -->
+        <path d="M 40,200 C 80,190 120,160 160,140 S 240,80 280,90 S 340,60 380,50" class="chart-line"/>
+        <!-- Labels -->
+        <text x="40" y="240" font-family="'Space Mono',monospace" font-size="8" fill="#6b8299">D-3</text>
+        <text x="160" y="240" font-family="'Space Mono',monospace" font-size="8" fill="#6b8299">D-2</text>
+        <text x="280" y="240" font-family="'Space Mono',monospace" font-size="8" fill="#6b8299">D-1</text>
+        <text x="370" y="240" font-family="'Space Mono',monospace" font-size="8" fill="#6b8299">ETA</text>
+        <text x="10" y="70" font-family="'Space Mono',monospace" font-size="7" fill="#6b8299" transform="rotate(-90,10,70)">ROUTE EFFICIENCY</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- CTA BAND -->
+<section class="cta-band" id="contact">
+  <h2>Navigate with Confidence</h2>
+  <p>Join the fleet operators and offshore teams who rely on Halyard for precision marine weather intelligence.</p>
+  <a href="#" class="cta-btn">
+    Start Your Trial
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+  </a>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div>
+      <div class="footer-brand">Halyard</div>
+      <p class="footer-desc">Marine weather intelligence and route optimization for commercial shipping, offshore energy, and maritime research worldwide.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Platform</h4>
+      <a href="#">Global Forecast</a>
+      <a href="#">Route Planner</a>
+      <a href="#">Voyage Logging</a>
+      <a href="#">API Access</a>
+    </div>
+    <div class="footer-col">
+      <h4>Company</h4>
+      <a href="#">About</a>
+      <a href="#">Careers</a>
+      <a href="#">Press</a>
+      <a href="#">Contact</a>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="#">Documentation</a>
+      <a href="#">Weather Models</a>
+      <a href="#">Status Page</a>
+      <a href="#">Safety Bulletins</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span class="footer-copy">&copy; 2024 Halyard Marine Forecast Ltd. All rights reserved.</span>
+    <span class="footer-copy">51°28'40"N 000°00'05"W</span>
+  </div>
+</footer>
+
+<script>
+// Generate coordinate marks for parallax
+(function(){
+  const layer = document.getElementById('coordLayer');
+  const coords = [
+    {x:'5%',y:'15%',t:"52°14'N"},{x:'85%',y:'10%',t:"003°22'W"},
+    {x:'92%',y:'45%',t:"48°06'N"},{x:'8%',y:'70%',t:"007°55'W"},
+    {x:'75%',y:'80%',t:"44°18'N"},{x:'15%',y:'40%',t:"001°30'E"},
+    {x:'50%',y:'85%',t:"36°40'N"},{x:'65%',y:'20%',t:"009°12'W"}
+  ];
+  coords.forEach(c => {
+    const el = document.createElement('span');
+    el.className = 'coord-mark';
+    el.style.left = c.x;
+    el.style.top = c.y;
+    el.textContent = c.t;
+    layer.appendChild(el);
+  });
+})();
+
+// Parallax on coord layer
+(function(){
+  const layer = document.getElementById('coordLayer');
+  let ticking = false;
+  window.addEventListener('scroll', function(){
+    if(!ticking){
+      requestAnimationFrame(function(){
+        const scrolled = window.pageYOffset;
+        layer.style.transform = 'translateY(' + (scrolled * 0.15) + 'px)';
+        ticking = false;
+      });
+      ticking = true;
+    }
+  });
+})();
+
+// Intersection observer for chart animation
+(function(){
+  const chart = document.getElementById('csChart');
+  const observer = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if(entry.isIntersecting){
+        entry.target.classList.add('in-view');
+        observer.unobserve(entry.target);
+      }
+    });
+  },{threshold:0.3});
+  observer.observe(chart);
+})();
+</script>
+</body>
+</html>

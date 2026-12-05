@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dewey Decimal Orbit</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .container {
+    position: relative;
+    width: 630px;
+    height: 630px;
+    max-width: 100vmin;
+    max-height: 100vmin;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .ring-group {
+    will-change: transform;
+    cursor: pointer;
+  }
+
+  .ring-path {
+    fill: none;
+    stroke: #003366;
+    transition: stroke 0.4s ease, stroke-width 0.3s ease;
+  }
+
+  .ring-label {
+    fill: #003366;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.5px;
+    transition: fill 0.4s ease;
+  }
+
+  .ring-group:hover .ring-path,
+  .ring-group.active .ring-path {
+    stroke: #cc0000;
+    stroke-width: 1.8;
+  }
+
+  .ring-group:hover .ring-label,
+  .ring-group.active .ring-label {
+    fill: #cc0000;
+  }
+
+  .ring-group.paused {
+    animation-play-state: paused !important;
+  }
+
+  .ring-group.paused .ring-path {
+    stroke: #cc0000;
+    stroke-width: 1.8;
+  }
+
+  .ring-group.paused .ring-label {
+    fill: #cc0000;
+  }
+
+  @keyframes orbit-cw {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes orbit-ccw {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(-360deg); }
+  }
+
+  @keyframes entrance {
+    0% { opacity: 0; transform: scale(0) rotate(var(--start-rot, 0deg)); }
+    60% { opacity: 1; }
+    100% { opacity: 1; transform: scale(1) rotate(var(--start-rot, 0deg)); }
+  }
+
+  .ring-enter {
+    transform-origin: 315px 315px;
+    opacity: 0;
+  }
+
+  .ring-enter.animate-in {
+    animation: entrance 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .ring-rotate {
+    transform-origin: 315px 315px;
+  }
+
+  .ring-rotate.spin-cw {
+    animation: orbit-cw linear infinite;
+  }
+
+  .ring-rotate.spin-ccw {
+    animation: orbit-ccw linear infinite;
+  }
+
+  .center-tooltip {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    z-index: 10;
+  }
+
+  .center-tooltip.visible {
+    opacity: 1;
+  }
+
+  .center-tooltip .code {
+    font-family: 'Space Mono', monospace;
+    font-size: 28px;
+    font-weight: 700;
+    color: #cc0000;
+    line-height: 1;
+    display: block;
+  }
+
+  .center-tooltip .name {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: #003366;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-top: 6px;
+    display: block;
+  }
+
+  .center-tooltip .sublabel {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    color: #999;
+    letter-spacing: 1px;
+    margin-top: 4px;
+    display: block;
+  }
+
+  .title-mark {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: #003366;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ring-rotate { animation: none !important; }
+    .ring-enter { opacity: 1; }
+    .ring-enter.animate-in { animation: none; opacity: 1; }
+  }
+
+  @media (max-width: 500px) {
+    .center-tooltip .code { font-size: 22px; }
+    .center-tooltip .name { font-size: 9px; }
+    .ring-label { font-size: 7px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <svg viewBox="0 0 630 630" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Ring 1: Hundreds (outermost) r=260 -->
+      <path id="ring1-path" d="M 315,55 A 260,260 0 1,1 314.99,55" fill="none"/>
+      <!-- Ring 2: Tens (middle) r=190 -->
+      <path id="ring2-path" d="M 315,125 A 190,190 0 1,1 314.99,125" fill="none"/>
+      <!-- Ring 3: Units (innermost) r=120 -->
+      <path id="ring3-path" d="M 315,195 A 120,120 0 1,1 314.99,195" fill="none"/>
+    </defs>
+
+    <!-- Outer decorative circles (thin guides) -->
+    <circle cx="315" cy="315" r="260" fill="none" stroke="#e8edf2" stroke-width="0.5" class="guide-circle ring-enter" data-ring="0"/>
+    <circle cx="315" cy="315" r="190" fill="none" stroke="#e8edf2" stroke-width="0.5" class="guide-circle ring-enter" data-ring="0"/>
+    <circle cx="315" cy="315" r="120" fill="none" stroke="#e8edf2" stroke-width="0.5" class="guide-circle ring-enter" data-ring="0"/>
+    <circle cx="315" cy="315" r="30" fill="none" stroke="#e8edf2" stroke-width="0.3" class="guide-circle ring-enter" data-ring="0" stroke-dasharray="2 4"/>
+
+    <!-- Ring groups will be generated by JS -->
+    <g id="rings-container"></g>
+  </svg>
+
+  <div class="center-tooltip" id="tooltip">
+    <span class="code" id="tooltip-code"></span>
+    <span class="name" id="tooltip-name"></span>
+    <span class="sublabel" id="tooltip-sub"></span>
+  </div>
+
+  <div class="title-mark">Dewey Decimal Orbit</div>
+</div>
+
+<script>
+(function() {
+  const CX = 315, CY = 315;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const rings = [
+    {
+      radius: 260,
+      duration: 80,
+      direction: 'cw',
+      delay: 0,
+      label: 'Major Classes',
+      entries: [
+        { code: '000', name: 'General Works' },
+        { code: '100', name: 'Philosophy & Psychology' },
+        { code: '200', name: 'Religion' },
+        { code: '300', name: 'Social Sciences' },
+        { code: '400', name: 'Language' },
+        { code: '500', name: 'Natural Sciences' },
+        { code: '600', name: 'Technology' },
+        { code: '700', name: 'Arts & Recreation' },
+        { code: '800', name: 'Literature' },
+        { code: '900', name: 'History & Geography' }
+      ]
+    },
+    {
+      radius: 190,
+      duration: 55,
+      direction: 'ccw',
+      delay: 0.2,
+      entries: []
+    },
+    {
+      radius: 120,
+      duration: 35,
+      direction: 'cw',
+      delay: 0.4,
+      entries: []
+    }
+  ];
+
+  // Generate sub-entries for ring 2 and 3
+  const subNames = [
+    ['Mathematics', 'Logic', 'Statistics', 'Computing', 'Cybernetics', 'Systems', 'Knowledge'],
+    ['Metaphysics', 'Epistemology', 'Ethics', 'Aesthetics', 'Mind & Body', 'Consciousness', 'Reason'],
+    ['Ancient', 'Medieval', 'Modern', 'Ancient East', 'Americas', 'Pacific', 'Europe'],
+    ['Biochemistry', 'Physics', 'Geology', 'Paleontology', 'Biology', 'Chemistry', 'Ecology'],
+    ['Public Admin', 'Sociology', 'Education', 'Folklore', 'Economics', 'Law', 'Anthropology'],
+    ['Medicine', 'Engineering', 'Farm Life', 'Home Ecology', 'Communications', 'Labor', 'Operations'],
+    ['Drawing', 'Architecture', 'Sculpture', 'Painting', 'Photography', 'Music', 'Drama'],
+    ['English', 'Old Languages', 'French', 'Italian', 'Spanish', 'German', 'Other Germanic']
+  ];
+
+  // Ring 2: 10 entries spread around
+  const ring2Codes = ['010','150','220','390','420','530','640','720','810','910'];
+  const ring2Names = ['Bibliography','Psychology','Bible','Customs','English','Physics','Cooking','Buildings','American Lit','Travel'];
+  for (let i = 0; i < 10; i++) {
+    rings[1].entries.push({ code: ring2Codes[i], name: ring2Names[i] });
+  }
+
+  // Ring 3: 12 entries
+  const ring3Codes = ['000','100','300','410','510','550','610','700','780','820','920','970'];
+  const ring3Names = ['Encyclopedias','Parapsychology','Social Work','Linguistics','Algebra','Earth Sci','Clinical Med','Performing Arts','Church Music','English Drama','Biography','Northeast US'];
+  for (let i = 0; i < 12; i++) {
+    rings[2].entries.push({ code: ring3Codes[i], name: ring3Names[i] });
+  }
+
+  const container = document.getElementById('rings-container');
+  const tooltip = document.getElementById('tooltip');
+  const tooltipCode = document.getElementById('tooltip-code');
+  const tooltipName = document.getElementById('tooltip-name');
+  const tooltipSub = document.getElementById('tooltip-sub');
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function createRing(ringData, index) {
+    const gOuter = document.createElementNS(SVG_NS, 'g');
+    gOuter.classList.add('ring-enter');
+    gOuter.setAttribute('data-index', index);
+    gOuter.style.animationDelay = (index * 0.2) + 's';
+
+    const gRotate = document.createElementNS(SVG_NS, 'g');
+    gRotate.classList.add('ring-rotate');
+    gRotate.style.transformOrigin = CX + 'px ' + CY + 'px';
+
+    if (!prefersReducedMotion) {
+      const spinClass = ringData.direction === 'cw' ? 'spin-cw' : 'spin-ccw';
+      gRotate.classList.add(spinClass);
+      gRotate.style.animationDuration = ringData.duration + 's';
+    }
+
+    // Path definition for textPath
+    const pathId = 'textpath-ring-' + index;
+    const defs = document.querySelector('defs');
+    const pathEl = document.createElementNS(SVG_NS, 'path');
+    const r = ringData.radius;
+    // Circle as two arcs for proper textPath
+    const d = `M ${CX},${CY - r} A ${r},${r} 0 1,1 ${CX - 0.001},${CY - r}`;
+    pathEl.setAttribute('id', pathId);
+    pathEl.setAttribute('d', d);
+    defs.appendChild(pathEl);
+
+    // Visible circle (the orbit line)
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', CX);
+    circle.setAttribute('cy', CY);
+    circle.setAttribute('r', r);
+    circle.setAttribute('fill', 'none');
+    circle.setAttribute('stroke', '#003366');
+    circle.setAttribute('stroke-width', '0.6');
+    circle.setAttribute('opacity', '0.15');
+    gRotate.appendChild(circle);
+
+    // Invisible hover target (thicker stroke)
+    const hitArea = document.createElementNS(SVG_NS, 'circle');
+    hitArea.setAttribute('cx', CX);
+    hitArea.setAttribute('cy', CY);
+    hitArea.setAttribute('r', r);
+    hitArea.setAttribute('fill', 'none');
+    hitArea.setAttribute('stroke', 'transparent');
+    hitArea.setAttribute('stroke-width', '40');
+    hitArea.style.cursor = 'pointer';
+    gRotate.appendChild(hitArea);
+
+    // Place numbers along the path
+    const entries = ringData.entries;
+    const totalEntries = entries.length;
+
+    entries.forEach((entry, i) => {
+      const text = document.createElementNS(SVG_NS, 'text');
+      text.classList.add('ring-label');
+      text.setAttribute('font-size', index === 0 ? '10' : (index === 1 ? '9' : '8'));
+
+      const textPath = document.createElementNS(SVG_NS, 'textPath');
+      const offsetPercent = (i / totalEntries) * 100;
+      textPath.setAttribute('href', '#' + pathId);
+      textPath.setAttribute('startOffset', offsetPercent + '%');
+      textPath.textContent = entry.code;
+
+      text.appendChild(textPath);
+      gRotate.appendChild(text);
+
+      // Small tick mark at each number position
+      const angle = (i / totalEntries) * Math.PI * 2 - Math.PI / 2;
+      const innerR = r - 5;
+      const outerR = r + 5;
+      const tick = document.createElementNS(SVG_NS, 'line');
+      tick.setAttribute('x1', CX + Math.cos(angle) * innerR);
+      tick.setAttribute('y1', CY + Math.sin(angle) * innerR);
+      tick.setAttribute('x2', CX + Math.cos(angle) * outerR);
+      tick.setAttribute('y2', CY + Math.sin(angle) * outerR);
+      tick.setAttribute('stroke', '#003366');
+      tick.setAttribute('stroke-width', '0.5');
+      tick.setAttribute('opacity', '0.3');
+      tick.classList.add('tick-mark');
+      gRotate.appendChild(tick);
+    });
+
+    // Dot at the start position of each ring
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', CX);
+    dot.setAttribute('cy', CY - r);
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', '#003366');
+    dot.classList.add('ring-dot');
+    gRotate.appendChild(dot);
+
+    gOuter.appendChild(gRotate);
+    container.appendChild(gOuter);
+
+    // Interaction
+    let isHovered = false;
+
+    function onEnter(e) {
+      if (isHovered) return;
+      isHovered = true;
+
+      // Pause rotation
+      if (!prefersReducedMotion) {
+        gRotate.style.animationPlayState = 'paused';
+      }
+
+      // Scale up slightly
+      gOuter.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+      gOuter.style.transformOrigin = CX + 'px ' + CY + 'px';
+      gOuter.style.transform = 'scale(1.05)';
+
+      // Color change
+      circle.setAttribute('stroke', '#cc0000');
+      circle.setAttribute('opacity', '0.4');
+      dot.setAttribute('fill', '#cc0000');
+      dot.setAttribute('r', '3.5');
+
+      gRotate.querySelectorAll('.ring-label').forEach(l => l.setAttribute('fill', '#cc0000'));
+      gRotate.querySelectorAll('.tick-mark').forEach(t => {
+        t.setAttribute('stroke', '#cc0000');
+        t.setAttribute('opacity', '0.5');
+      });
+
+      // Show tooltip
+      const ringLabel = ringData.label || ('Division ' + (index + 1));
+      tooltipCode.textContent = entries[Math.floor(entries.length / 2)].code;
+      tooltipName.textContent = ringLabel;
+      tooltipSub.textContent = entries.length + ' categories · ' + (index === 0 ? 'hundreds' : index === 1 ? 'tens' : 'units');
+      tooltip.classList.add('visible');
+    }
+
+    function onLeave() {
+      if (!isHovered) return;
+      isHovered = false;
+
+      // Resume rotation
+      if (!prefersReducedMotion) {
+        gRotate.style.animationPlayState = 'running';
+      }
+
+      gOuter.style.transform = 'scale(1)';
+
+      circle.setAttribute('stroke', '#003366');
+      circle.setAttribute('opacity', '0.15');
+      dot.setAttribute('fill', '#003366');
+      dot.setAttribute('r', '2.5');
+
+      gRotate.querySelectorAll('.ring-label').forEach(l => l.setAttribute('fill', '#003366'));
+      gRotate.querySelectorAll('.tick-mark').forEach(t => {
+        t.setAttribute('stroke', '#003366');
+        t.setAttribute('opacity', '0.3');
+      });
+
+      tooltip.classList.remove('visible');
+    }
+
+    hitArea.addEventListener('mouseenter', onEnter);
+    hitArea.addEventListener('mouseleave', onLeave);
+    hitArea.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (isHovered) {
+        onLeave();
+      } else {
+        onEnter(e);
+      }
+    }, { passive: false });
+
+    return gOuter;
+  }
+
+  // Build rings
+  rings.forEach((ringData, i) => createRing(ringData, i));
+
+  // Entrance animation
+  if (!prefersReducedMotion) {
+    const enterElements = document.querySelectorAll('.ring-enter');
+    enterElements.forEach((el, i) => {
+      setTimeout(() => {
+        el.classList.add('animate-in');
+      }, 200 + i * 250);
+    });
+
+    // Also animate guide circles
+    document.querySelectorAll('.guide-circle').forEach((el, i) => {
+      el.style.opacity = '0';
+      el.style.transformOrigin = CX + 'px ' + CY + 'px';
+      el.style.transform = 'scale(0)';
+      setTimeout(() => {
+        el.style.transition = 'opacity 1s ease, transform 1.2s cubic-bezier(0.16, 1, 0.3, 1)';
+        el.style.opacity = '1';
+        el.style.transform = 'scale(1)';
+      }, 100 + i * 150);
+    });
+  }
+
+  // Close any open tooltip when clicking outside (mobile)
+  document.addEventListener('touchstart', (e) => {
+    if (!e.target.closest('.ring-rotate')) {
+      tooltip.classList.remove('visible');
+      document.querySelectorAll('.ring-rotate').forEach(gr => {
+        gr.style.animationPlayState = prefersReducedMotion ? 'paused' : 'running';
+      });
+    }
+  }, { passive: true });
+
+})();
+</script>
+
+</body>
+</html>

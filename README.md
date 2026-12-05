@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 307 | 307 | 266 | 41 |
+| 307 | 517 | 266 | 41 |
 
 ## Quick start
 
@@ -35,7 +35,8 @@ A landing page for 'Thermal Flow', a high-end audio amplifier brand, where the h
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/anodized-aluminum-heatsink-fins/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 372ms | 248s | 6 | [open](prompts/landing-pages/anodized-aluminum-heatsink-fins/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/anodized-aluminum-heatsink-fins/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 372ms | 248s | 6 | [open](prompts/landing-pages/anodized-aluminum-heatsink-fins/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.6s | 143s | — | [open](prompts/landing-pages/anodized-aluminum-heatsink-fins/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -51,7 +52,8 @@ A landing page for 'Cabinet & Code', a digital knowledge management tool. The in
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/apothecary-cabinet-organization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 166ms | 390s | 6 | [open](prompts/landing-pages/apothecary-cabinet-organization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/apothecary-cabinet-organization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 166ms | 390s | 6 | [open](prompts/landing-pages/apothecary-cabinet-organization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.9s | 196s | — | [open](prompts/landing-pages/apothecary-cabinet-organization/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -67,7 +69,8 @@ A precision archery gear site where the hero is a scope view. Content is blurred
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/archer-scope-stabilization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 409s | 9 | [open](prompts/landing-pages/archer-scope-stabilization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/archer-scope-stabilization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 409s | 9 | [open](prompts/landing-pages/archer-scope-stabilization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 735ms | 167s | — | [open](prompts/landing-pages/archer-scope-stabilization/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -83,7 +86,8 @@ A high-end coffee equipment landing page focused on the physics of pour-over bre
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/barista-pour-over-precision/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 198s | 6 | [open](prompts/landing-pages/barista-pour-over-precision/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/barista-pour-over-precision/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 198s | 6 | [open](prompts/landing-pages/barista-pour-over-precision/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 628ms | 253s | — | [open](prompts/landing-pages/barista-pour-over-precision/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -99,7 +103,8 @@ A dark-mode navigation landing page using rotating light beams, radar-like inter
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/beacon-signal-nav/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/landing-pages/beacon-signal-nav/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/beacon-signal-nav/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/landing-pages/beacon-signal-nav/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 211s | — | [open](prompts/landing-pages/beacon-signal-nav/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -115,7 +120,8 @@ A landing page for 'Draft & Scale', a structural engineering firm, using the str
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/blueprint-titling-block/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 387s | 8 | [open](prompts/landing-pages/blueprint-titling-block/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/blueprint-titling-block/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 387s | 8 | [open](prompts/landing-pages/blueprint-titling-block/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 750ms | 264s | — | [open](prompts/landing-pages/blueprint-titling-block/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -131,7 +137,8 @@ A bakery landing page visualizing bread crumb structure as architecture, using w
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/boulangerie-crumb-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 226s | 6 | [open](prompts/landing-pages/boulangerie-crumb-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/boulangerie-crumb-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 226s | 6 | [open](prompts/landing-pages/boulangerie-crumb-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 805ms | 265s | — | [open](prompts/landing-pages/boulangerie-crumb-structure/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -147,7 +154,8 @@ A landing page for 'The Daily Wire' news aggregator. Multi-column newspaper layo
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/broadsheet-column-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.1s | 677s | 9 | [open](prompts/landing-pages/broadsheet-column-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/broadsheet-column-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.1s | 677s | 9 | [open](prompts/landing-pages/broadsheet-column-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 642ms | 227s | — | [open](prompts/landing-pages/broadsheet-column-cascade/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -163,7 +171,8 @@ A landing page for 'Rail & Knob', a premium cabinet hardware brand. The hero fea
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/brushed-steel-knob-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 601s | 9 | [open](prompts/landing-pages/brushed-steel-knob-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/brushed-steel-knob-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 601s | 9 | [open](prompts/landing-pages/brushed-steel-knob-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 131s | — | [open](prompts/landing-pages/brushed-steel-knob-rail/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -179,7 +188,8 @@ A landing page for 'Cleaver & Co.', a professional knife brand, using wood grain
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/butcher-block-grain-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 611s | 6 | [open](prompts/landing-pages/butcher-block-grain-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/butcher-block-grain-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 611s | 6 | [open](prompts/landing-pages/butcher-block-grain-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 231s | — | [open](prompts/landing-pages/butcher-block-grain-map/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -195,7 +205,8 @@ A landing page for 'Cactus Core', an eco-conscious product brand using cactus-ba
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cactus-core-eco/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.9s | 6 | [open](prompts/landing-pages/cactus-core-eco/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cactus-core-eco/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.9s | 6 | [open](prompts/landing-pages/cactus-core-eco/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 255s | — | [open](prompts/landing-pages/cactus-core-eco/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -211,7 +222,8 @@ Landing page for 'Iron & Fire' cookware. Deep black backgrounds with subtle, oil
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cast-iron-seasoning-gloss/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 628s | 6 | [open](prompts/landing-pages/cast-iron-seasoning-gloss/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cast-iron-seasoning-gloss/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 628s | 6 | [open](prompts/landing-pages/cast-iron-seasoning-gloss/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 161s | — | [open](prompts/landing-pages/cast-iron-seasoning-gloss/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -227,7 +239,8 @@ An ultra-luxury caviar brand landing page using pearl-like textures, deep blacks
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/caviar-shell-luxe-plate/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 235ms | 338s | 6 | [open](prompts/landing-pages/caviar-shell-luxe-plate/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/caviar-shell-luxe-plate/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 235ms | 338s | 6 | [open](prompts/landing-pages/caviar-shell-luxe-plate/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 641ms | 260s | — | [open](prompts/landing-pages/caviar-shell-luxe-plate/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -243,7 +256,8 @@ A landing page for 'Porcelain & Flux', a supplier of high-voltage ceramic insula
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ceramic-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 542s | 8 | [open](prompts/landing-pages/ceramic-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ceramic-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.3s | 542s | 8 | [open](prompts/landing-pages/ceramic-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 953ms | 182s | — | [open](prompts/landing-pages/ceramic-insulator-hysteresis/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -259,7 +273,8 @@ A high-end BBQ equipment landing page where the hero is a dark steel grate. Hove
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/charcoal-grill-ember-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.3s | 458s | 9 | [open](prompts/landing-pages/charcoal-grill-ember-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/charcoal-grill-ember-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.3s | 458s | 9 | [open](prompts/landing-pages/charcoal-grill-ember-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 125s | — | [open](prompts/landing-pages/charcoal-grill-ember-grid/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -275,7 +290,8 @@ A sonic branding landing page for Chime, where typography vibrates with audio fr
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/chime-resonance-brand/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.0s | 9 | [open](prompts/landing-pages/chime-resonance-brand/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/chime-resonance-brand/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.0s | 9 | [open](prompts/landing-pages/chime-resonance-brand/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 642ms | 147s | — | [open](prompts/landing-pages/chime-resonance-brand/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -291,7 +307,8 @@ A landing page for 'Code Canvas', a new developer tool. The hero is a live code 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/code-canvas-dev-tool/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.0s | 6 | [open](prompts/landing-pages/code-canvas-dev-tool/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/code-canvas-dev-tool/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.0s | 6 | [open](prompts/landing-pages/code-canvas-dev-tool/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 561ms | 188s | — | [open](prompts/landing-pages/code-canvas-dev-tool/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -307,7 +324,8 @@ A landing page for a digital manuscript archive, featuring gold-leaf drop caps, 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/codex-leaf-gold-illumination/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/codex-leaf-gold-illumination/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/codex-leaf-gold-illumination/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/codex-leaf-gold-illumination/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 668ms | 162s | — | [open](prompts/landing-pages/codex-leaf-gold-illumination/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -323,7 +341,8 @@ A coffee roaster landing page visualizing the thermodynamics of the roast profil
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/coffee-roast-airflow-turbulence/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 248ms | 629s | 8 | [open](prompts/landing-pages/coffee-roast-airflow-turbulence/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/coffee-roast-airflow-turbulence/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 248ms | 629s | 8 | [open](prompts/landing-pages/coffee-roast-airflow-turbulence/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 163s | — | [open](prompts/landing-pages/coffee-roast-airflow-turbulence/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -339,7 +358,8 @@ A minimalist landing page for 'Slow Drip Coffee'. The hero visualizes the slow d
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cold-brew-drip-rhythm/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.9s | 292s | 8 | [open](prompts/landing-pages/cold-brew-drip-rhythm/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cold-brew-drip-rhythm/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.9s | 292s | 8 | [open](prompts/landing-pages/cold-brew-drip-rhythm/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 657ms | 112s | — | [open](prompts/landing-pages/cold-brew-drip-rhythm/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -355,7 +375,8 @@ A utility landing page for 'FrostLine', a temperature-sensitive logistics provid
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cold-chain-logistics/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.7s | 9 | [open](prompts/landing-pages/cold-chain-logistics/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cold-chain-logistics/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.7s | 9 | [open](prompts/landing-pages/cold-chain-logistics/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 650ms | 135s | — | [open](prompts/landing-pages/cold-chain-logistics/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -371,7 +392,8 @@ A data indexing interface styled as a large-format cyanotype print, where user i
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cyanotype-indexing-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 345ms | 321s | 8 | [open](prompts/landing-pages/cyanotype-indexing-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/cyanotype-indexing-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 345ms | 321s | 8 | [open](prompts/landing-pages/cyanotype-indexing-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 779ms | 84s | — | [open](prompts/landing-pages/cyanotype-indexing-system/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -388,6 +410,7 @@ A landing page for 'Yeast & Time', a home fermentation kit brand, using a real-t
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 321ms | 510s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 680ms | 159s | — | [open](prompts/landing-pages/fermentation-clock-timer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -403,7 +426,8 @@ Landing page for 'Microbe & Time', a fermentation supply brand. Dark, mysterious
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/fermentation-vault/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.5s | 9 | [open](prompts/landing-pages/fermentation-vault/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/fermentation-vault/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.5s | 9 | [open](prompts/landing-pages/fermentation-vault/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 808ms | 293s | — | [open](prompts/landing-pages/fermentation-vault/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -419,7 +443,8 @@ A landing page for 'Lumina Nights', a luxury outdoor event planning service. Fea
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/firefly-swarm-choreography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.2s | 302s | 8 | [open](prompts/landing-pages/firefly-swarm-choreography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/firefly-swarm-choreography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.2s | 302s | 8 | [open](prompts/landing-pages/firefly-swarm-choreography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 654ms | 211s | — | [open](prompts/landing-pages/firefly-swarm-choreography/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -435,7 +460,8 @@ A dark, industrial coffee-roaster landing page with ember-red accents, hard grid
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/forge-and-roast-coffee-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/landing-pages/forge-and-roast-coffee-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/forge-and-roast-coffee-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/landing-pages/forge-and-roast-coffee-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 751ms | 124s | — | [open](prompts/landing-pages/forge-and-roast-coffee-lab/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -451,7 +477,8 @@ A typeface foundry landing page for 'Glyph', where the hero is a live, editable 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/glyph-foundry-typespecimen/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.1s | 9 | [open](prompts/landing-pages/glyph-foundry-typespecimen/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/glyph-foundry-typespecimen/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.1s | 9 | [open](prompts/landing-pages/glyph-foundry-typespecimen/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 633ms | 120s | — | [open](prompts/landing-pages/glyph-foundry-typespecimen/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -467,7 +494,8 @@ A high-contrast transit disruption landing page using hazard stripes, monospaced
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/gridlock-transit-alert/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.2s | 9 | [open](prompts/landing-pages/gridlock-transit-alert/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/gridlock-transit-alert/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.2s | 9 | [open](prompts/landing-pages/gridlock-transit-alert/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 708ms | 98s | — | [open](prompts/landing-pages/gridlock-transit-alert/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -483,7 +511,8 @@ A strength training equipment site built around a visible steel rack grid. Conte
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/gym-rack-iron-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 435s | 8 | [open](prompts/landing-pages/gym-rack-iron-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/gym-rack-iron-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 435s | 8 | [open](prompts/landing-pages/gym-rack-iron-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 124s | — | [open](prompts/landing-pages/gym-rack-iron-structure/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -499,7 +528,8 @@ A weather-intelligence landing page for Halyard, a marine routing startup, built
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/halyard-marine-forecast/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.5s | 8 | [open](prompts/landing-pages/halyard-marine-forecast/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/halyard-marine-forecast/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.5s | 8 | [open](prompts/landing-pages/halyard-marine-forecast/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 923ms | 259s | — | [open](prompts/landing-pages/halyard-marine-forecast/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -515,7 +545,8 @@ Interactive landing page for 'Clay & Core' pottery studio. A central spinning wh
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/hand-thrown-pottery-wheel/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 541s | 7 | [open](prompts/landing-pages/hand-thrown-pottery-wheel/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/hand-thrown-pottery-wheel/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 541s | 7 | [open](prompts/landing-pages/hand-thrown-pottery-wheel/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 744ms | 266s | — | [open](prompts/landing-pages/hand-thrown-pottery-wheel/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -531,13 +562,14 @@ A landing page for 'VoltEdge', an energy grid management software, featuring haz
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/high-voltage-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/landing-pages/high-voltage-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/high-voltage-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/landing-pages/high-voltage-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 189s | — | [open](prompts/landing-pages/high-voltage-grid/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
 ### Index Card Sort System
 
-A landing page for \\\"SortWell,\\\" a research organization tool, using a stacked index card aesthetic, hand-drawn underlines, and a clean, paper-like background to evoke organized thinking.
+A landing page for \\\\"SortWell,\\\\" a research organization tool, using a stacked index card aesthetic, hand-drawn underlines, and a clean, paper-like background to evoke organized thinking.
 
 **Status:** polished · `index-card` `research` `physical` `stack` `handwritten` `organization` `minimal` `trust` · brief by `qwen3.8-flash-next`
 
@@ -547,7 +579,8 @@ A landing page for \\\"SortWell,\\\" a research organization tool, using a stack
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/index-card-sort-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 9 | [open](prompts/landing-pages/index-card-sort-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/index-card-sort-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 9 | [open](prompts/landing-pages/index-card-sort-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 661ms | 215s | — | [open](prompts/landing-pages/index-card-sort-system/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -563,7 +596,8 @@ Product-drop landing for Kiln ceramics: object as full-bleed hero, restrained ty
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/kiln-commerce-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.2s | 9 | [open](prompts/landing-pages/kiln-commerce-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/kiln-commerce-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.2s | 9 | [open](prompts/landing-pages/kiln-commerce-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 632ms | 63s | — | [open](prompts/landing-pages/kiln-commerce-drop/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -579,7 +613,8 @@ A premium kitchen knife landing page where the hero is a razor-thin blade edge c
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/knife-edge-facet-refraction/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 629s | 6 | [open](prompts/landing-pages/knife-edge-facet-refraction/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/knife-edge-facet-refraction/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 629s | 6 | [open](prompts/landing-pages/knife-edge-facet-refraction/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 691ms | 186s | — | [open](prompts/landing-pages/knife-edge-facet-refraction/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -595,13 +630,14 @@ Landing page for 'Edge & Stone', a knife sharpening and blade care brand. Focuse
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/knife-grit-surface/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.2s | 8 | [open](prompts/landing-pages/knife-grit-surface/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/knife-grit-surface/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.2s | 8 | [open](prompts/landing-pages/knife-grit-surface/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 263s | — | [open](prompts/landing-pages/knife-grit-surface/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
 ### Ledger Blueprint Reconciliation
 
-A landing page for \\\"VeriLedger,\\\" an audit software platform, using blueprint grid lines, checkmark animations, and a clean, white-paper aesthetic to convey financial transparency.
+A landing page for \\\\"VeriLedger,\\\\" an audit software platform, using blueprint grid lines, checkmark animations, and a clean, white-paper aesthetic to convey financial transparency.
 
 **Status:** polished · `ledger` `blueprint` `accounting` `trust` `grid` `technical` `audit` `clarity` · brief by `qwen3.8-flash-next`
 
@@ -611,7 +647,8 @@ A landing page for \\\"VeriLedger,\\\" an audit software platform, using bluepri
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-blueprint-reconciliation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.8s | 6 | [open](prompts/landing-pages/ledger-blueprint-reconciliation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-blueprint-reconciliation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.8s | 6 | [open](prompts/landing-pages/ledger-blueprint-reconciliation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 652ms | 176s | — | [open](prompts/landing-pages/ledger-blueprint-reconciliation/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -627,7 +664,8 @@ A landing page for 'Punch Logic', a data processing service, using the visual me
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-punch-card-holes/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.0s | 591s | 9 | [open](prompts/landing-pages/ledger-punch-card-holes/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-punch-card-holes/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.0s | 591s | 9 | [open](prompts/landing-pages/ledger-punch-card-holes/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 715ms | 161s | — | [open](prompts/landing-pages/ledger-punch-card-holes/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -643,7 +681,8 @@ A financial transparency landing page where content elements snap into a visible
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-rule-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 448s | 8 | [open](prompts/landing-pages/ledger-rule-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ledger-rule-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 448s | 8 | [open](prompts/landing-pages/ledger-rule-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 714ms | 131s | — | [open](prompts/landing-pages/ledger-rule-alignment/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -659,7 +698,8 @@ A landing page for 'Press & Bite' print studio. Simulates the physical depth of 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/letterpress-ink-bite-tactility/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 187ms | 462s | 6 | [open](prompts/landing-pages/letterpress-ink-bite-tactility/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/letterpress-ink-bite-tactility/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 187ms | 462s | 6 | [open](prompts/landing-pages/letterpress-ink-bite-tactility/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 596ms | 240s | — | [open](prompts/landing-pages/letterpress-ink-bite-tactility/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -675,7 +715,8 @@ An engineering firm landing page using blueprint aesthetics, visible grid system
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/load-bearing-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/load-bearing-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/load-bearing-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/load-bearing-structure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 666ms | 317s | — | [open](prompts/landing-pages/load-bearing-structure/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -691,13 +732,14 @@ A landing page for 'Selene & Stem', a rare seed bank, using an interactive lunar
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/lunar-cycle-bloom-calendar/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 544s | 6 | [open](prompts/landing-pages/lunar-cycle-bloom-calendar/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/lunar-cycle-bloom-calendar/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 544s | 6 | [open](prompts/landing-pages/lunar-cycle-bloom-calendar/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 717ms | 228s | — | [open](prompts/landing-pages/lunar-cycle-bloom-calendar/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
 ### Microfiche Scan Archive
 
-A landing page for \\\"MicroSearch,\\\" a digital archive service, using a high-contrast black-and-white aesthetic with scanline effects, search bars that mimic microfiche readers, and a sense of discovery.
+A landing page for \\\\"MicroSearch,\\\\" a digital archive service, using a high-contrast black-and-white aesthetic with scanline effects, search bars that mimic microfiche readers, and a sense of discovery.
 
 **Status:** polished · `microfiche` `retro-tech` `library` `scanline` `high-contrast` `search` `noir` `access` · brief by `qwen3.8-flash-next`
 
@@ -707,7 +749,8 @@ A landing page for \\\"MicroSearch,\\\" a digital archive service, using a high-
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfiche-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.0s | 9 | [open](prompts/landing-pages/microfiche-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfiche-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.0s | 9 | [open](prompts/landing-pages/microfiche-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 634ms | 216s | — | [open](prompts/landing-pages/microfiche-scan-archive/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -723,7 +766,8 @@ An archival document viewer where text and images are initially blurred, requiri
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfilm-focus-reader/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.6s | 328s | 8 | [open](prompts/landing-pages/microfilm-focus-reader/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfilm-focus-reader/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.6s | 328s | 8 | [open](prompts/landing-pages/microfilm-focus-reader/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 711ms | 150s | — | [open](prompts/landing-pages/microfilm-focus-reader/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -739,7 +783,8 @@ A landing page for 'Splice Studio', a data migration service, visualizing old re
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfilm-splice-reel/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.0s | 587s | 8 | [open](prompts/landing-pages/microfilm-splice-reel/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/microfilm-splice-reel/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.0s | 587s | 8 | [open](prompts/landing-pages/microfilm-splice-reel/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 734ms | 100s | — | [open](prompts/landing-pages/microfilm-splice-reel/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -755,7 +800,8 @@ A landing page for 'Mirage Fabric Studio', a luxury textile designer. Uses heat-
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mirage-fabric-studio/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.7s | 8 | [open](prompts/landing-pages/mirage-fabric-studio/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mirage-fabric-studio/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.7s | 8 | [open](prompts/landing-pages/mirage-fabric-studio/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 606ms | 249s | — | [open](prompts/landing-pages/mirage-fabric-studio/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -771,7 +817,8 @@ A cocktail bar landing page focused on the precision of ice. Features clear, geo
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mixology-ice-sphere-geometry/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 481s | 8 | [open](prompts/landing-pages/mixology-ice-sphere-geometry/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mixology-ice-sphere-geometry/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 481s | 8 | [open](prompts/landing-pages/mixology-ice-sphere-geometry/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 636ms | 230s | — | [open](prompts/landing-pages/mixology-ice-sphere-geometry/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -787,7 +834,8 @@ A landing page for 'RhizoNet', a bio-computing infrastructure startup. Features 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mycelium-network-glow-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 433s | 8 | [open](prompts/landing-pages/mycelium-network-glow-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/mycelium-network-glow-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 433s | 8 | [open](prompts/landing-pages/mycelium-network-glow-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 157s | — | [open](prompts/landing-pages/mycelium-network-glow-map/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -803,7 +851,8 @@ A premium pasta kitchen landing page where the hero visualizes dough hydration t
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/noodle-hydrocolloid-shear/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.3s | 818s | 8 | [open](prompts/landing-pages/noodle-hydrocolloid-shear/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/noodle-hydrocolloid-shear/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.3s | 818s | 8 | [open](prompts/landing-pages/noodle-hydrocolloid-shear/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 752ms | 117s | — | [open](prompts/landing-pages/noodle-hydrocolloid-shear/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -819,7 +868,8 @@ Trust-forward fintech landing: crisp north-light atmosphere, brand-led hero, one
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/northline-fintech-clarity/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.3s | 9 | [open](prompts/landing-pages/northline-fintech-clarity/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/northline-fintech-clarity/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 4.3s | 9 | [open](prompts/landing-pages/northline-fintech-clarity/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 610ms | 147s | — | [open](prompts/landing-pages/northline-fintech-clarity/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -835,7 +885,8 @@ A landing page for 'Polymer & Pitch', a supplier of precision nylon gears. The h
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/nylon-gear-tolerance-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 496s | 8 | [open](prompts/landing-pages/nylon-gear-tolerance-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/nylon-gear-tolerance-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 496s | 8 | [open](prompts/landing-pages/nylon-gear-tolerance-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 688ms | 137s | — | [open](prompts/landing-pages/nylon-gear-tolerance-map/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -851,7 +902,8 @@ Landing page for Verdigris Architects, featuring matte oxidized copper textures,
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/oxidized-copper-roofing-matte/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 594s | 9 | [open](prompts/landing-pages/oxidized-copper-roofing-matte/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/oxidized-copper-roofing-matte/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 594s | 9 | [open](prompts/landing-pages/oxidized-copper-roofing-matte/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 153ms | 250s | — | [open](prompts/landing-pages/oxidized-copper-roofing-matte/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -867,7 +919,8 @@ A landing page for 'Kettle & Kiln', a luxury porcelain tea set, featuring a cent
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/porcelain-siphon-tea-set/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.0s | 302s | 8 | [open](prompts/landing-pages/porcelain-siphon-tea-set/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/porcelain-siphon-tea-set/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.0s | 302s | 8 | [open](prompts/landing-pages/porcelain-siphon-tea-set/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 186s | — | [open](prompts/landing-pages/porcelain-siphon-tea-set/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -883,7 +936,8 @@ A city mobility landing page for PulseLane, featuring animated route paths, kine
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/pulselane-urban-mobility/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/landing-pages/pulselane-urban-mobility/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/pulselane-urban-mobility/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/landing-pages/pulselane-urban-mobility/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 482ms | 223s | — | [open](prompts/landing-pages/pulselane-urban-mobility/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -899,7 +953,8 @@ A landing page for 'ScanArchive', a digital radio signal archive, using CRT scan
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/radio-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 8 | [open](prompts/landing-pages/radio-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/radio-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 8 | [open](prompts/landing-pages/radio-scan-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 648ms | 198s | — | [open](prompts/landing-pages/radio-scan-archive/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -915,7 +970,8 @@ Full-bleed macro of a steel rail switch. Drag a heavy lever to physically shift 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/rail-switch-mechanical-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 160ms | 172s | 4 | [open](prompts/landing-pages/rail-switch-mechanical-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/rail-switch-mechanical-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 160ms | 172s | 4 | [open](prompts/landing-pages/rail-switch-mechanical-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.5s | 195s | — | [open](prompts/landing-pages/rail-switch-mechanical-lock/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -931,7 +987,8 @@ A landing page for 'Tonkotsu & Time', a premium instant ramen brand, visualizing
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ramen-broth-turbidity-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 518s | 6 | [open](prompts/landing-pages/ramen-broth-turbidity-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/ramen-broth-turbidity-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 518s | 6 | [open](prompts/landing-pages/ramen-broth-turbidity-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 729ms | 254s | — | [open](prompts/landing-pages/ramen-broth-turbidity-scale/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -947,7 +1004,8 @@ A landing page for 'Fluoro Press' zine archive. Features authentic Riso overprin
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/risograph-overprint-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 458s | 6 | [open](prompts/landing-pages/risograph-overprint-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/risograph-overprint-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 458s | 6 | [open](prompts/landing-pages/risograph-overprint-archive/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 659ms | 325s | — | [open](prompts/landing-pages/risograph-overprint-archive/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -963,7 +1021,8 @@ A landing page for 'Seal & Set', a high-performance industrial adhesive brand. T
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/silicone-sealant-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 473s | 6 | [open](prompts/landing-pages/silicone-sealant-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/silicone-sealant-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 473s | 6 | [open](prompts/landing-pages/silicone-sealant-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 703ms | 218s | — | [open](prompts/landing-pages/silicone-sealant-cure-timer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -980,6 +1039,7 @@ A landing page for Solaris Energy, a desert-focused solar power startup, using d
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 329s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 670ms | 247s | — | [open](prompts/landing-pages/solaris-energy-dune/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -995,7 +1055,8 @@ Landing page for 'Vapor & Steel', a sous-vide equipment brand. Features vacuum-s
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/sous-vide-precision-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.7s | 8 | [open](prompts/landing-pages/sous-vide-precision-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/sous-vide-precision-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.7s | 8 | [open](prompts/landing-pages/sous-vide-precision-lab/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 722ms | 247s | — | [open](prompts/landing-pages/sous-vide-precision-lab/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1011,7 +1072,8 @@ A landing page for 'Torque & Spice', a high-end electric spice grinder. The hero
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/spice-mill-grind-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 584s | 8 | [open](prompts/landing-pages/spice-mill-grind-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/spice-mill-grind-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 584s | 8 | [open](prompts/landing-pages/spice-mill-grind-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 660ms | 170s | — | [open](prompts/landing-pages/spice-mill-grind-torque/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1027,7 +1089,8 @@ Landing page for 'Circuit & Steam', a modern steamboat restaurant. Merges tradit
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/steam-circuit-kitchen/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.5s | 9 | [open](prompts/landing-pages/steam-circuit-kitchen/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/steam-circuit-kitchen/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.5s | 9 | [open](prompts/landing-pages/steam-circuit-kitchen/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 640ms | 252s | — | [open](prompts/landing-pages/steam-circuit-kitchen/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1043,7 +1106,8 @@ A landing page for 'LoadSafe', a structural monitoring service, using blueprint 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/structural-load-report/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/structural-load-report/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/structural-load-report/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 9 | [open](prompts/landing-pages/structural-load-report/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 604ms | 262s | — | [open](prompts/landing-pages/structural-load-report/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1059,7 +1123,8 @@ A premium fish supplier landing page where products are encased in a digital ice
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/sushi-neta-ice-crystal-matrix/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 552s | 8 | [open](prompts/landing-pages/sushi-neta-ice-crystal-matrix/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/sushi-neta-ice-crystal-matrix/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 552s | 8 | [open](prompts/landing-pages/sushi-neta-ice-crystal-matrix/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 743ms | 145s | — | [open](prompts/landing-pages/sushi-neta-ice-crystal-matrix/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1075,7 +1140,8 @@ An aquatic sports landing page featuring animated caustic light patterns on the 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/swim-lane-caustics-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 371ms | 275s | 6 | [open](prompts/landing-pages/swim-lane-caustics-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/swim-lane-caustics-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 371ms | 275s | 6 | [open](prompts/landing-pages/swim-lane-caustics-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 668ms | 239s | — | [open](prompts/landing-pages/swim-lane-caustics-flow/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1092,6 +1158,7 @@ A landing page for 'Grid Theory' design studio. Strict adherence to Internationa
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | — | — | — | — | — | — | — | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | — | — | — | — | — | — | — | — | — |
 
 ---
 
@@ -1107,7 +1174,8 @@ A landing page for Terra Forma, an adobe-brick architectural studio, using raw m
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/terra-forma-adobe/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.1s | 9 | [open](prompts/landing-pages/terra-forma-adobe/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/terra-forma-adobe/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.1s | 9 | [open](prompts/landing-pages/terra-forma-adobe/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 647ms | 335s | — | [open](prompts/landing-pages/terra-forma-adobe/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1123,7 +1191,8 @@ Full-bleed coastal agency hero: brand-first, tide-line motion, no cards — only
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/tidal-studio-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/landing-pages/tidal-studio-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/tidal-studio-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/landing-pages/tidal-studio-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 622ms | 77s | — | [open](prompts/landing-pages/tidal-studio-hero/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1139,7 +1208,8 @@ A sprint analytics landing page where scrolling triggers a photo-finish line swe
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/track-lane-split-timing/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 315ms | 255s | 8 | [open](prompts/landing-pages/track-lane-split-timing/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/track-lane-split-timing/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 315ms | 255s | 8 | [open](prompts/landing-pages/track-lane-split-timing/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 723ms | 274s | — | [open](prompts/landing-pages/track-lane-split-timing/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1155,7 +1225,8 @@ A landing page for 'Form & Void', a custom vacuum-forming manufacturer. The hero
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/vacuum-form-plastic-blister/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 539s | 8 | [open](prompts/landing-pages/vacuum-form-plastic-blister/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/vacuum-form-plastic-blister/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 539s | 8 | [open](prompts/landing-pages/vacuum-form-plastic-blister/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 765ms | 244s | — | [open](prompts/landing-pages/vacuum-form-plastic-blister/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1171,7 +1242,8 @@ A digital archive landing page featuring rubber-stamp aesthetics, paper-textured
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/vault-archive-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.1s | 9 | [open](prompts/landing-pages/vault-archive-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/vault-archive-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.1s | 9 | [open](prompts/landing-pages/vault-archive-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 795ms | 172s | — | [open](prompts/landing-pages/vault-archive-stamp/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1188,6 +1260,7 @@ A landing page for 'Ink & Vellum', a high-end calligraphy service, featuring han
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 172ms | 136s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 734ms | 146s | — | [open](prompts/landing-pages/vellum-scribe-marginalia/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1203,7 +1276,8 @@ A movie release landing page for 'Velour', a noir film. The hero is a dynamic po
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/velour-cinema-poster/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.6s | 9 | [open](prompts/landing-pages/velour-cinema-poster/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/velour-cinema-poster/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.6s | 9 | [open](prompts/landing-pages/velour-cinema-poster/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 894ms | 130s | — | [open](prompts/landing-pages/velour-cinema-poster/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1220,6 +1294,7 @@ A landing page for 'WeaveWorks', a heat exchanger manufacturer. The hero is a co
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 284ms | 295s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 247s | — | [open](prompts/landing-pages/woven-copper-heat-exchanger/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1235,7 +1310,8 @@ Landing page for 'Loom & Light', a furniture brand. Uses complex SVG weaving pat
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/woven-rattan-lattice/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 371ms | 470s | 6 | [open](prompts/landing-pages/woven-rattan-lattice/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/landing-pages/woven-rattan-lattice/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 371ms | 470s | 6 | [open](prompts/landing-pages/woven-rattan-lattice/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 787ms | 214s | — | [open](prompts/landing-pages/woven-rattan-lattice/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1253,7 +1329,8 @@ A brushed anodized aluminum knob rotates with weighted inertia and magnetic dete
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/aluminum-knob-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 234s | 9 | [open](prompts/animations/aluminum-knob-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/aluminum-knob-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 234s | 9 | [open](prompts/animations/aluminum-knob-torque/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 146s | — | [open](prompts/animations/aluminum-knob-torque/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1269,7 +1346,8 @@ Weighted aquamarine silk ripples like gentle water, catching refracted light to 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/aquamarine-silk-drape-tide/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 186ms | 207s | 2 | [open](prompts/animations/aquamarine-silk-drape-tide/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/aquamarine-silk-drape-tide/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 186ms | 207s | 2 | [open](prompts/animations/aquamarine-silk-drape-tide/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 228s | — | [open](prompts/animations/aquamarine-silk-drape-tide/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1285,7 +1363,8 @@ A top-down view of a gray asphalt texture where a bright yellow lane marking spr
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/asphalt-lane-marking-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 336ms | 89s | 6 | [open](prompts/animations/asphalt-lane-marking-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/asphalt-lane-marking-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 336ms | 89s | 6 | [open](prompts/animations/asphalt-lane-marking-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 96s | — | [open](prompts/animations/asphalt-lane-marking-reveal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1301,7 +1380,8 @@ Brand motion for Axiom Foundry morphing a circular monogram into a wordmark with
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/axiom-foundry-logo-morph/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.6s | 8 | [open](prompts/animations/axiom-foundry-logo-morph/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/axiom-foundry-logo-morph/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.6s | 8 | [open](prompts/animations/axiom-foundry-logo-morph/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 462ms | 119s | — | [open](prompts/animations/axiom-foundry-logo-morph/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1317,7 +1397,8 @@ A top-down view of molten basalt cooling into hexagonal columns, with thermal cr
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/basalt-column-cooling/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 412s | 6 | [open](prompts/animations/basalt-column-cooling/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/basalt-column-cooling/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 412s | 6 | [open](prompts/animations/basalt-column-cooling/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 972ms | 167s | — | [open](prompts/animations/basalt-column-cooling/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1333,7 +1414,8 @@ Microscopic bone-white dust particles caught in a thermal updraft, spiraling upw
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/bone-dust-spiral/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 149s | 6 | [open](prompts/animations/bone-dust-spiral/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/bone-dust-spiral/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 149s | 6 | [open](prompts/animations/bone-dust-spiral/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 121s | — | [open](prompts/animations/bone-dust-spiral/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1349,7 +1431,8 @@ Macro view of saline solution evaporating. Water recedes, revealing sharp salt c
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/brine-evaporation-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 407s | 6 | [open](prompts/animations/brine-evaporation-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/brine-evaporation-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 407s | 6 | [open](prompts/animations/brine-evaporation-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 943ms | 188s | — | [open](prompts/animations/brine-evaporation-surface-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1365,7 +1448,8 @@ A wooden library card catalog drawer slides out smoothly. Inside, hundreds of in
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/card-catalog-drawer-slide/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 295s | 6 | [open](prompts/animations/card-catalog-drawer-slide/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/card-catalog-drawer-slide/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 295s | 6 | [open](prompts/animations/card-catalog-drawer-slide/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 638ms | 144s | — | [open](prompts/animations/card-catalog-drawer-slide/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1382,6 +1466,7 @@ Sunlight filtering through rippling water casts dancing caustic patterns on a ti
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 332ms | 262s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 523ms | 102s | — | [open](prompts/animations/caustic-light-refraction-tile/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1397,7 +1482,8 @@ Grey wet concrete slurry settles into a wooden form, with vibrating rebar rods e
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/concrete-pour-vibration-settle/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 429s | 9 | [open](prompts/animations/concrete-pour-vibration-settle/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/concrete-pour-vibration-settle/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 429s | 9 | [open](prompts/animations/concrete-pour-vibration-settle/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 669ms | 140s | — | [open](prompts/animations/concrete-pour-vibration-settle/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1413,7 +1499,8 @@ A rhythmic, seamless loop of black rubber conveyor belt moving diagonally, inter
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/conveyor-belt-hazard-stripe/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.1s | 304s | 8 | [open](prompts/animations/conveyor-belt-hazard-stripe/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/conveyor-belt-hazard-stripe/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.1s | 304s | 8 | [open](prompts/animations/conveyor-belt-hazard-stripe/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 676ms | 135s | — | [open](prompts/animations/conveyor-belt-hazard-stripe/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1429,7 +1516,8 @@ A rhythmic animation of a green laser scan line moving over a package barcode, t
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/conveyor-gate-scan-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.0s | 320s | 8 | [open](prompts/animations/conveyor-gate-scan-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/conveyor-gate-scan-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.0s | 320s | 8 | [open](prompts/animations/conveyor-gate-scan-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 129s | — | [open](prompts/animations/conveyor-gate-scan-sync/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1445,7 +1533,8 @@ A dynamic composition of torn and cut paper layers sliding past each other in a 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/cutout-collage-layer-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 273s | 6 | [open](prompts/animations/cutout-collage-layer-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/cutout-collage-layer-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 273s | 6 | [open](prompts/animations/cutout-collage-layer-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 685ms | 137s | — | [open](prompts/animations/cutout-collage-layer-shift/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1461,7 +1550,8 @@ A translucent siphonophore bell expands and contracts in the crushing dark, emit
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/deep-sea-siphonophore-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 204s | 8 | [open](prompts/animations/deep-sea-siphonophore-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/deep-sea-siphonophore-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 204s | 8 | [open](prompts/animations/deep-sea-siphonophore-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 582ms | 143s | — | [open](prompts/animations/deep-sea-siphonophore-pulse/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1478,6 +1568,7 @@ Numerical classification codes orbit a central void in concentric rings, represe
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 374ms | 93s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 650ms | 125s | — | [open](prompts/animations/dewey-decimal-orbit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1494,6 +1585,7 @@ A minimalist composition where the shadow of a passing dust devil stretches and 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 377ms | 292s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 659ms | 125s | — | [open](prompts/animations/dust-devil-shadow-play/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1509,7 +1601,8 @@ A heavy-duty red mushroom-head emergency stop button depresses with weighted res
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/emergency-stop-circuit-break/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.2s | 246s | 8 | [open](prompts/animations/emergency-stop-circuit-break/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/emergency-stop-circuit-break/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.2s | 246s | 8 | [open](prompts/animations/emergency-stop-circuit-break/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 847ms | 192s | — | [open](prompts/animations/emergency-stop-circuit-break/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1525,7 +1618,8 @@ A heavy, textured paper layer tears open to reveal a hidden layer, emphasizing t
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/fibrous-paper-tear/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.0s | 9 | [open](prompts/animations/fibrous-paper-tear/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/fibrous-paper-tear/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.0s | 9 | [open](prompts/animations/fibrous-paper-tear/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 686ms | 168s | — | [open](prompts/animations/fibrous-paper-tear/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1541,7 +1635,8 @@ A macro view of a ceramic fuse wire heating, glowing white-hot, then snapping wi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/fuse-blowout-arc-break/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 427s | 8 | [open](prompts/animations/fuse-blowout-arc-break/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/fuse-blowout-arc-break/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 427s | 8 | [open](prompts/animations/fuse-blowout-arc-break/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 717ms | 172s | — | [open](prompts/animations/fuse-blowout-arc-break/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1557,7 +1652,8 @@ A top-down macro view of a heavy-duty gas mask filter cartridge, where the fabri
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/gas-mask-filter-canvas/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 391s | 9 | [open](prompts/animations/gas-mask-filter-canvas/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/gas-mask-filter-canvas/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 391s | 9 | [open](prompts/animations/gas-mask-filter-canvas/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 553ms | 139s | — | [open](prompts/animations/gas-mask-filter-canvas/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1573,7 +1669,8 @@ A macro view of a red rubber gasket being compressed between two aluminum plates
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/gasket-compression-seal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 436ms | 212s | 6 | [open](prompts/animations/gasket-compression-seal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/gasket-compression-seal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 436ms | 212s | 6 | [open](prompts/animations/gasket-compression-seal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 874ms | 184s | — | [open](prompts/animations/gasket-compression-seal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1589,7 +1686,8 @@ A rotating glass Fresnel lens buoy distorts the background water texture, focusi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/glass-buoy-fresnel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 232ms | 274s | 8 | [open](prompts/animations/glass-buoy-fresnel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/glass-buoy-fresnel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 232ms | 274s | 8 | [open](prompts/animations/glass-buoy-fresnel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 670ms | 128s | — | [open](prompts/animations/glass-buoy-fresnel-focus/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1606,6 +1704,7 @@ Macro animation of white porcelain cooling, revealing intricate crackle glaze pa
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 96s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 670ms | 91s | — | [open](prompts/animations/glazed-porcelain-crackle/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1621,7 +1720,8 @@ Overlapping CMYK halftone dot grids rotate slowly, creating hypnotic moiré inte
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/halftone-moir-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.8s | 8 | [open](prompts/animations/halftone-moir-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/halftone-moir-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.8s | 8 | [open](prompts/animations/halftone-moir-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 57s | — | [open](prompts/animations/halftone-moir-scan/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1637,7 +1737,8 @@ Abstract visualization of ocean haloclines where fresh and salt water mix, visua
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/halocline-density-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 309s | 8 | [open](prompts/animations/halocline-density-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/halocline-density-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 309s | 8 | [open](prompts/animations/halocline-density-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 658ms | 176s | — | [open](prompts/animations/halocline-density-layer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1653,7 +1754,8 @@ A sheet of hammered copper reacts to invisible forces, rippling with liquid-meta
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hammered-copper-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.0s | 8 | [open](prompts/animations/hammered-copper-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hammered-copper-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.0s | 8 | [open](prompts/animations/hammered-copper-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 738ms | 151s | — | [open](prompts/animations/hammered-copper-pulse/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1669,7 +1771,8 @@ Close-up of soft tin sheet being hammered into a curved hull, showing progressiv
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hammered-tin-hull/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 9 | [open](prompts/animations/hammered-tin-hull/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hammered-tin-hull/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 9 | [open](prompts/animations/hammered-tin-hull/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 545ms | 120s | — | [open](prompts/animations/hammered-tin-hull/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1685,7 +1788,8 @@ A macro animation of a red hydraulic safety latch engaging a silver relay, featu
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hydraulic-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 368s | 9 | [open](prompts/animations/hydraulic-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/hydraulic-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 368s | 9 | [open](prompts/animations/hydraulic-relay-lockout/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 117s | — | [open](prompts/animations/hydraulic-relay-lockout/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1701,7 +1805,8 @@ The precise moment an ink brush lifts from paper, showing the ink's viscosity, t
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ink-brush-lifting/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.8s | 6 | [open](prompts/animations/ink-brush-lifting/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ink-brush-lifting/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.8s | 6 | [open](prompts/animations/ink-brush-lifting/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 470ms | 158s | — | [open](prompts/animations/ink-brush-lifting/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1717,7 +1822,8 @@ A single drop of black ink forms on the tip of a glass dip pen. It hangs, trembl
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ink-well-precision-drip/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 304s | 8 | [open](prompts/animations/ink-well-precision-drip/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ink-well-precision-drip/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 304s | 8 | [open](prompts/animations/ink-well-precision-drip/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 639ms | 162s | — | [open](prompts/animations/ink-well-precision-drip/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1733,7 +1839,8 @@ A typographic animation where loose ledger entries snap into perfect justificati
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ledger-line-justification/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 234ms | 176s | 6 | [open](prompts/animations/ledger-line-justification/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/ledger-line-justification/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 234ms | 176s | 6 | [open](prompts/animations/ledger-line-justification/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 593ms | 66s | — | [open](prompts/animations/ledger-line-justification/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1749,7 +1856,8 @@ Simulating the physical compression of paper under a heavy letterpress block. Te
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/letterpress-emboss-deform/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.0s | 9 | [open](prompts/animations/letterpress-emboss-deform/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/letterpress-emboss-deform/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.0s | 9 | [open](prompts/animations/letterpress-emboss-deform/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 701ms | 134s | — | [open](prompts/animations/letterpress-emboss-deform/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1765,7 +1873,8 @@ A macro animation of high-thread-count linen being pressed by a clean, white cer
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/linen-press-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.1s | 8 | [open](prompts/animations/linen-press-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/linen-press-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.1s | 8 | [open](prompts/animations/linen-press-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 671ms | 179s | — | [open](prompts/animations/linen-press-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1781,7 +1890,8 @@ Nav labels gently orbit/attract toward the cursor with spring damping — tactil
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-cursor-orbit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 6 | [open](prompts/animations/magnetic-cursor-orbit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-cursor-orbit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.5s | 6 | [open](prompts/animations/magnetic-cursor-orbit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 458ms | 132s | — | [open](prompts/animations/magnetic-cursor-orbit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1797,7 +1907,8 @@ Black liquid metal letters deform and spike under simulated magnetic attraction,
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-ferrofluid-kerning/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 282s | 8 | [open](prompts/animations/magnetic-ferrofluid-kerning/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-ferrofluid-kerning/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 282s | 8 | [open](prompts/animations/magnetic-ferrofluid-kerning/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 798ms | 139s | — | [open](prompts/animations/magnetic-ferrofluid-kerning/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1813,7 +1924,8 @@ Cursor-bound navigation rail for Vector Harbor where items lean, scale, and magn
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-nav-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 9.1s | 6 | [open](prompts/animations/magnetic-nav-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/magnetic-nav-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 9.1s | 6 | [open](prompts/animations/magnetic-nav-rail/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 455ms | 175s | — | [open](prompts/animations/magnetic-nav-rail/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1829,7 +1941,8 @@ A UI component that mimics the physical act of focusing a microfilm reader. Text
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/microfilm-reel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 323s | 9 | [open](prompts/animations/microfilm-reel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/microfilm-reel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 323s | 9 | [open](prompts/animations/microfilm-reel-focus/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 753ms | 95s | — | [open](prompts/animations/microfilm-reel-focus/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1845,7 +1958,8 @@ High-speed slow-motion visualization of molten glass pouring, emphasizing extrem
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/molten-glass-pour/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 9 | [open](prompts/animations/molten-glass-pour/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/molten-glass-pour/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 9 | [open](prompts/animations/molten-glass-pour/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 660ms | 112s | — | [open](prompts/animations/molten-glass-pour/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1861,7 +1975,8 @@ Words ignite one by one inside bent glass tubes, flickering with electrical hesi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/neon-tube-ignition-logic/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 349ms | 163s | 8 | [open](prompts/animations/neon-tube-ignition-logic/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/neon-tube-ignition-logic/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 349ms | 163s | 8 | [open](prompts/animations/neon-tube-ignition-logic/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 927ms | 140s | — | [open](prompts/animations/neon-tube-ignition-logic/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1878,6 +1993,7 @@ Scroll-driven mask reveal for Obsidian Loom where woven headline strips unfold f
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | — | — | — | — | — | — | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 440ms | 237s | — | [open](prompts/animations/obsidian-loom-mask-reveal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1893,7 +2009,8 @@ A block of obsidian fractures along conchoidal lines, revealing razor-sharp edge
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/obsidian-sheer-slice/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 6 | [open](prompts/animations/obsidian-sheer-slice/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/obsidian-sheer-slice/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 6 | [open](prompts/animations/obsidian-sheer-slice/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 132s | — | [open](prompts/animations/obsidian-sheer-slice/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1909,7 +2026,8 @@ A time-lapse animation of polished brass tarnishing, where dark verdigris blooms
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/oxidized-brass-tarnish/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/animations/oxidized-brass-tarnish/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/oxidized-brass-tarnish/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/animations/oxidized-brass-tarnish/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 677ms | 91s | — | [open](prompts/animations/oxidized-brass-tarnish/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1925,7 +2043,8 @@ Three-plane scroll parallax with depth fog — landscape storytelling that stays
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/parallax-depth-layers/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.3s | 8 | [open](prompts/animations/parallax-depth-layers/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/parallax-depth-layers/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.3s | 8 | [open](prompts/animations/parallax-depth-layers/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 637ms | 214s | — | [open](prompts/animations/parallax-depth-layers/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1941,7 +2060,8 @@ A high-contrast black and white editorial image 'develops' from negative to posi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/photo-grain-developing-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 290s | 6 | [open](prompts/animations/photo-grain-developing-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/photo-grain-developing-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 290s | 6 | [open](prompts/animations/photo-grain-developing-scan/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 696ms | 154s | — | [open](prompts/animations/photo-grain-developing-scan/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1957,7 +2077,8 @@ Two pristine white porcelain lugs rotate and engage with a satisfying, audible '
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/porcelain-clasp-click/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 276s | 8 | [open](prompts/animations/porcelain-clasp-click/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/porcelain-clasp-click/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 276s | 8 | [open](prompts/animations/porcelain-clasp-click/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 642ms | 112s | — | [open](prompts/animations/porcelain-clasp-click/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1974,6 +2095,7 @@ A brass analog pressure gauge needle trembles and snaps against the redline zone
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 201ms | 195s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 684ms | 157s | — | [open](prompts/animations/pressure-gauge-redline-fluctuation/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -1989,7 +2111,8 @@ A brass industrial pressure relief valve hisses, releasing a jet of white steam 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/pressure-relief-valve-vent/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 350s | 6 | [open](prompts/animations/pressure-relief-valve-vent/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/pressure-relief-valve-vent/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 350s | 6 | [open](prompts/animations/pressure-relief-valve-vent/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 777ms | 184s | — | [open](prompts/animations/pressure-relief-valve-vent/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2005,7 +2128,8 @@ A close-up of a heavy iron rail switch lock engaging, showcasing the brutal prec
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/rail-switch-lock-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.2s | 513s | 8 | [open](prompts/animations/rail-switch-lock-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/rail-switch-lock-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.2s | 513s | 8 | [open](prompts/animations/rail-switch-lock-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 592ms | 232s | — | [open](prompts/animations/rail-switch-lock-mechanism/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2021,7 +2145,8 @@ A continuous loop of two-color screen print shifting in and out of perfect regis
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/riso-registration-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.1s | 9 | [open](prompts/animations/riso-registration-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/riso-registration-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.1s | 9 | [open](prompts/animations/riso-registration-shift/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 83s | — | [open](prompts/animations/riso-registration-shift/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2037,7 +2162,8 @@ A macro animation of saffron threads dissolving in clear water, creating intrica
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/saffron-watercolor-bloom/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.6s | 8 | [open](prompts/animations/saffron-watercolor-bloom/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/saffron-watercolor-bloom/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.6s | 8 | [open](prompts/animations/saffron-watercolor-bloom/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 203s | — | [open](prompts/animations/saffron-watercolor-bloom/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2053,7 +2179,8 @@ A macro view of salt crystals rapidly forming from evaporating brine in a desert
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/salt-pan-crystallization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 312ms | 107s | 6 | [open](prompts/animations/salt-pan-crystallization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/salt-pan-crystallization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 312ms | 107s | 6 | [open](prompts/animations/salt-pan-crystallization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 123s | — | [open](prompts/animations/salt-pan-crystallization/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2069,7 +2196,8 @@ Heavy serif type printed in thick black ink on rough cotton paper, where the ink
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/screen-print-ink-bleed-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 354ms | 166s | 9 | [open](prompts/animations/screen-print-ink-bleed-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/screen-print-ink-bleed-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 354ms | 166s | 9 | [open](prompts/animations/screen-print-ink-bleed-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 693ms | 98s | — | [open](prompts/animations/screen-print-ink-bleed-typography/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2085,7 +2213,8 @@ Text decodes from static noise into sharp clarity via a rolling green scanline, 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/shutter-scanline-decode/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 334ms | 289s | 9 | [open](prompts/animations/shutter-scanline-decode/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/shutter-scanline-decode/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 334ms | 289s | 9 | [open](prompts/animations/shutter-scanline-decode/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 739ms | 127s | — | [open](prompts/animations/shutter-scanline-decode/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2101,7 +2230,8 @@ Editorial headline reveal via line masks and stagger — cinematic entrance with
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/staggered-mask-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.4s | 8 | [open](prompts/animations/staggered-mask-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/staggered-mask-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.4s | 8 | [open](prompts/animations/staggered-mask-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 994ms | 76s | — | [open](prompts/animations/staggered-mask-reveal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2117,7 +2247,8 @@ A macro shot of a brushed stainless steel surface where a moving light source re
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/stainless-brushed-light-sweep/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 6 | [open](prompts/animations/stainless-brushed-light-sweep/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/stainless-brushed-light-sweep/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.3s | 6 | [open](prompts/animations/stainless-brushed-light-sweep/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.5s | 148s | — | [open](prompts/animations/stainless-brushed-light-sweep/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2133,7 +2264,8 @@ A bright orange safety warning flag attached to a utility pole flutters violentl
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/substation-warning-flag-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 453s | 8 | [open](prompts/animations/substation-warning-flag-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/substation-warning-flag-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.4s | 453s | 8 | [open](prompts/animations/substation-warning-flag-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 123s | — | [open](prompts/animations/substation-warning-flag-drop/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2149,7 +2281,8 @@ A close-up of weathered, sun-bleached hemp rope under static load, highlighting 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/sun-bleached-rope-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 247ms | 333s | 6 | [open](prompts/animations/sun-bleached-rope-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/sun-bleached-rope-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 247ms | 333s | 6 | [open](prompts/animations/sun-bleached-rope-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 927ms | 120s | — | [open](prompts/animations/sun-bleached-rope-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2165,7 +2298,8 @@ A reverse-animation of sun-baked mud cracking, where the fissures knit themselve
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/sun-cracked-mud-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 320ms | 138s | 6 | [open](prompts/animations/sun-cracked-mud-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/sun-cracked-mud-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 320ms | 138s | 6 | [open](prompts/animations/sun-cracked-mud-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 174s | — | [open](prompts/animations/sun-cracked-mud-heal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2181,7 +2315,8 @@ A macro animation of archival vellum folding along pre-scored lines. The paper c
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/vellum-fold-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 334ms | 205s | 7 | [open](prompts/animations/vellum-fold-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/vellum-fold-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 334ms | 205s | 7 | [open](prompts/animations/vellum-fold-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 964ms | 152s | — | [open](prompts/animations/vellum-fold-mechanism/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2197,7 +2332,8 @@ A macro animation of woven reed strips bending under tension, showcasing the ela
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/woven-reed-flex/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.1s | 6 | [open](prompts/animations/woven-reed-flex/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/animations/woven-reed-flex/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.1s | 6 | [open](prompts/animations/woven-reed-flex/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 59s | — | [open](prompts/animations/woven-reed-flex/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2215,7 +2351,8 @@ A 6-second technical loop visualizing thermal expansion locking in aerospace joi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/aerospace-thermo-structural-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.5s | 156s | 8 | [open](prompts/motion-graphics/aerospace-thermo-structural-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/aerospace-thermo-structural-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.5s | 156s | 8 | [open](prompts/motion-graphics/aerospace-thermo-structural-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 103s | — | [open](prompts/motion-graphics/aerospace-thermo-structural-lock/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2231,7 +2368,8 @@ A 6-second technical loop visualizing thermal expansion locking in aerospace joi
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/carbon-capture-scrubber-efficiency/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 7.8s | 291s | 2 | [open](prompts/motion-graphics/carbon-capture-scrubber-efficiency/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/carbon-capture-scrubber-efficiency/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 7.8s | 291s | 2 | [open](prompts/motion-graphics/carbon-capture-scrubber-efficiency/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.5s | 148s | — | [open](prompts/motion-graphics/carbon-capture-scrubber-efficiency/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2247,7 +2385,8 @@ A 3D honeycomb lattice where precious-metal catalysts strip oxygen atoms from NO
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/catalytic-converter-reduction/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.5s | 154s | 4 | [open](prompts/motion-graphics/catalytic-converter-reduction/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/catalytic-converter-reduction/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.5s | 154s | 4 | [open](prompts/motion-graphics/catalytic-converter-reduction/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.3s | 127s | — | [open](prompts/motion-graphics/catalytic-converter-reduction/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2263,7 +2402,8 @@ Scroll-story for Northmark Studio: six phases from point to brand system — con
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/concept-kong-scroll/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 2.5s | 243s | 6 | [open](prompts/motion-graphics/concept-kong-scroll/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/concept-kong-scroll/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 2.5s | 243s | 6 | [open](prompts/motion-graphics/concept-kong-scroll/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 158s | — | [open](prompts/motion-graphics/concept-kong-scroll/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2279,7 +2419,8 @@ Scroll-story for Northmark Studio: six phases from point to brand system — con
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/fiber-optic-total-internal-reflection/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 5.6s | 232s | 4 | [open](prompts/motion-graphics/fiber-optic-total-internal-reflection/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/fiber-optic-total-internal-reflection/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 5.6s | 232s | 4 | [open](prompts/motion-graphics/fiber-optic-total-internal-reflection/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 96s | — | [open](prompts/motion-graphics/fiber-optic-total-internal-reflection/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2295,7 +2436,8 @@ An 8s kinetic identity loop for 'Dot & Grain' studio. CMYK halftone dots drift, 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/halftone-rasterize/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.3s | 172s | 8 | [open](prompts/motion-graphics/halftone-rasterize/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/halftone-rasterize/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.3s | 172s | 8 | [open](prompts/motion-graphics/halftone-rasterize/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.6s | 154s | — | [open](prompts/motion-graphics/halftone-rasterize/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2311,7 +2453,8 @@ An 8s kinetic identity loop for 'Dot & Grain' studio. CMYK halftone dots drift, 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/harbor-night-lower-thirds/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.3s | 378s | 6 | [open](prompts/motion-graphics/harbor-night-lower-thirds/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/harbor-night-lower-thirds/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.3s | 378s | 6 | [open](prompts/motion-graphics/harbor-night-lower-thirds/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 76s | — | [open](prompts/motion-graphics/harbor-night-lower-thirds/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2327,7 +2470,8 @@ A single vertical bar grows physically from dark soil into a wheat stalk, hittin
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/harvest-yield-metric-arc/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.5s | 100s | 6 | [open](prompts/motion-graphics/harvest-yield-metric-arc/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/harvest-yield-metric-arc/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.5s | 100s | 6 | [open](prompts/motion-graphics/harvest-yield-metric-arc/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 174s | — | [open](prompts/motion-graphics/harvest-yield-metric-arc/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2343,7 +2487,8 @@ A single vertical bar grows physically from dark soil into a wheat stalk, hittin
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/hydraulic-press-reservoir/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 370ms | 161s | 6 | [open](prompts/motion-graphics/hydraulic-press-reservoir/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/hydraulic-press-reservoir/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 370ms | 161s | 6 | [open](prompts/motion-graphics/hydraulic-press-reservoir/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 217s | — | [open](prompts/motion-graphics/hydraulic-press-reservoir/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2359,7 +2504,8 @@ Create a single-file HTML5/CSS/JS motion graphics piece titled 'Wet Ink Spread' 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/ink-spread-capillary/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 6.5s | 93s | 6 | [open](prompts/motion-graphics/ink-spread-capillary/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/ink-spread-capillary/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 6.5s | 93s | 6 | [open](prompts/motion-graphics/ink-spread-capillary/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.5s | 75s | — | [open](prompts/motion-graphics/ink-spread-capillary/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2375,7 +2521,8 @@ Heavy serif glyphs crash onto a paper plate, shaking the canvas and bleeding red
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/letterpress-mono-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 27s | 88s | 1 | [open](prompts/motion-graphics/letterpress-mono-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/letterpress-mono-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 27s | 88s | 1 | [open](prompts/motion-graphics/letterpress-mono-drop/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.8s | 91s | — | [open](prompts/motion-graphics/letterpress-mono-drop/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2391,7 +2538,8 @@ Heavy serif glyphs crash onto a paper plate, shaking the canvas and bleeding red
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/meridian-audit-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 9.4s | 291s | 2 | [open](prompts/motion-graphics/meridian-audit-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/meridian-audit-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 9.4s | 291s | 2 | [open](prompts/motion-graphics/meridian-audit-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 821ms | 144s | — | [open](prompts/motion-graphics/meridian-audit-lockup/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2407,7 +2555,8 @@ Heavy serif glyphs crash onto a paper plate, shaking the canvas and bleeding red
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/osmotic-desalination-pressure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 5.4s | 330s | 1 | [open](prompts/motion-graphics/osmotic-desalination-pressure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/osmotic-desalination-pressure/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 5.4s | 330s | 1 | [open](prompts/motion-graphics/osmotic-desalination-pressure/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.2s | 189s | — | [open](prompts/motion-graphics/osmotic-desalination-pressure/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2423,7 +2572,8 @@ Create a 6-second looping motion graphic titled 'The Tear Line' for 'Rip & Read'
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/paper-tear-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.7s | 97s | 2 | [open](prompts/motion-graphics/paper-tear-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/paper-tear-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 2.7s | 97s | 2 | [open](prompts/motion-graphics/paper-tear-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 102s | — | [open](prompts/motion-graphics/paper-tear-reveal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2439,7 +2589,8 @@ An 8s broadcast loop visualizing Phase Change Material (PCM) buffering heat. A s
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/phase-change-latent-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 4.7s | 197s | 6 | [open](prompts/motion-graphics/phase-change-latent-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/phase-change-latent-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 4.7s | 197s | 6 | [open](prompts/motion-graphics/phase-change-latent-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.9s | 161s | — | [open](prompts/motion-graphics/phase-change-latent-heat/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2455,7 +2606,8 @@ A visceral 4s loop simulating a printing press platen striking paper. A massive 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/platen-impact-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.4s | 111s | 4 | [open](prompts/motion-graphics/platen-impact-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/platen-impact-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.4s | 111s | 4 | [open](prompts/motion-graphics/platen-impact-lockup/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 119s | — | [open](prompts/motion-graphics/platen-impact-lockup/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2471,7 +2623,8 @@ Scroll-driven optical simulation for Vitreous Labs. Light refraction, caustic pa
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/saline-glass-caustics/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.1s | 158s | 8 | [open](prompts/motion-graphics/saline-glass-caustics/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/saline-glass-caustics/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 3.1s | 158s | 8 | [open](prompts/motion-graphics/saline-glass-caustics/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 186s | — | [open](prompts/motion-graphics/saline-glass-caustics/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2487,7 +2640,8 @@ An 8s broadcast loop visualizing earthquake early warning: flat monitoring line,
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/seismic-event-marker/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.5s | 213s | 7 | [open](prompts/motion-graphics/seismic-event-marker/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/seismic-event-marker/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.5s | 213s | 7 | [open](prompts/motion-graphics/seismic-event-marker/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 2.0s | 116s | — | [open](prompts/motion-graphics/seismic-event-marker/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2503,7 +2657,8 @@ Full-bleed kinetic typography hero for Signal Atelier: Communication Design ener
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.8s | 134s | 1 | [open](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.8s | 134s | 1 | [open](prompts/motion-graphics/signal-type-hero/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 711ms | 94s | — | [open](prompts/motion-graphics/signal-type-hero/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2519,7 +2674,8 @@ Signature path for Warmmark Studio: one line → abstract mark → smile curve +
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.0s | 165s | 4 | [open](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.0s | 165s | 4 | [open](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 921ms | 93s | — | [open](prompts/motion-graphics/smile-line-signature/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2535,7 +2691,8 @@ Signature path for Warmmark Studio: one line → abstract mark → smile curve +
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/volt-route-explainer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.7s | 411s | 4 | [open](prompts/motion-graphics/volt-route-explainer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/volt-route-explainer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.7s | 411s | 4 | [open](prompts/motion-graphics/volt-route-explainer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 759ms | 118s | — | [open](prompts/motion-graphics/volt-route-explainer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2553,7 +2710,8 @@ A vertical data visualization simulating ocean depth, where UI elements compress
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/abyssal-pressure-depth-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.7s | 398s | 8 | [open](prompts/concepts/abyssal-pressure-depth-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/abyssal-pressure-depth-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.7s | 398s | 8 | [open](prompts/concepts/abyssal-pressure-depth-scale/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 679ms | 172s | — | [open](prompts/concepts/abyssal-pressure-depth-scale/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2569,7 +2727,8 @@ A color selection interface where users 'anodize' a titanium plate by adjusting 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/anodized-titanium-blotter/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 326s | 6 | [open](prompts/concepts/anodized-titanium-blotter/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/anodized-titanium-blotter/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 326s | 6 | [open](prompts/concepts/anodized-titanium-blotter/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 149s | — | [open](prompts/concepts/anodized-titanium-blotter/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2585,7 +2744,8 @@ A generative textile pattern generator simulating the Batik process: hot wax app
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/batik-wax-resist-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 368s | 8 | [open](prompts/concepts/batik-wax-resist-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/batik-wax-resist-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 368s | 8 | [open](prompts/concepts/batik-wax-resist-flow/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 163s | — | [open](prompts/concepts/batik-wax-resist-flow/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2601,7 +2761,8 @@ A visual layering system where semi-translucent beeswax coats a dark substrate, 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/beeswax-coating-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 275s | 7 | [open](prompts/concepts/beeswax-coating-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/beeswax-coating-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 275s | 7 | [open](prompts/concepts/beeswax-coating-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 618ms | 156s | — | [open](prompts/concepts/beeswax-coating-layer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2617,7 +2778,8 @@ A generative visual where bioluminescent spores drift upward in a dark void, rea
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/bioluminescent-spore-dispersion/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/concepts/bioluminescent-spore-dispersion/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/bioluminescent-spore-dispersion/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.8s | 8 | [open](prompts/concepts/bioluminescent-spore-dispersion/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 596ms | 62s | — | [open](prompts/concepts/bioluminescent-spore-dispersion/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2633,7 +2795,8 @@ A product configurator where users change the layup of carbon fiber, with real-t
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/carbon-fiber-weave-configurator/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.2s | 9 | [open](prompts/concepts/carbon-fiber-weave-configurator/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/carbon-fiber-weave-configurator/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.2s | 9 | [open](prompts/concepts/carbon-fiber-weave-configurator/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 632ms | 139s | — | [open](prompts/concepts/carbon-fiber-weave-configurator/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2649,7 +2812,8 @@ A digital document interface where 'approval' is a physical rubber stamp action.
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/cargo-manifest-ink-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 396ms | 314s | 8 | [open](prompts/concepts/cargo-manifest-ink-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/cargo-manifest-ink-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 396ms | 314s | 8 | [open](prompts/concepts/cargo-manifest-ink-stamp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 737ms | 215s | — | [open](prompts/concepts/cargo-manifest-ink-stamp/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2665,7 +2829,8 @@ An interactive visualization of cast iron pan seasoning buildup, showing how hea
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/cast-iron-seasoning-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 550s | 6 | [open](prompts/concepts/cast-iron-seasoning-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/cast-iron-seasoning-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 550s | 6 | [open](prompts/concepts/cast-iron-seasoning-layer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 982ms | 228s | — | [open](prompts/concepts/cast-iron-seasoning-layer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2681,7 +2846,8 @@ A data visualization where information is revealed by simulating the slow accumu
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/desert-varnish-patina-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 411s | 8 | [open](prompts/concepts/desert-varnish-patina-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/desert-varnish-patina-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 411s | 8 | [open](prompts/concepts/desert-varnish-patina-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 640ms | 274s | — | [open](prompts/concepts/desert-varnish-patina-map/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2697,7 +2863,8 @@ An interactive topographical visualization of desert strata, featuring long, sha
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/dune-strata-geology-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.8s | 9 | [open](prompts/concepts/dune-strata-geology-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/dune-strata-geology-map/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.8s | 9 | [open](prompts/concepts/dune-strata-geology-map/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 608ms | 160s | — | [open](prompts/concepts/dune-strata-geology-map/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2713,7 +2880,8 @@ Art-direction system: modular editorial brutalism — concrete grid, ink type, r
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/editorial-brutalist-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 12s | 8 | [open](prompts/concepts/editorial-brutalist-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/editorial-brutalist-system/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 12s | 8 | [open](prompts/concepts/editorial-brutalist-system/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 984ms | 147s | — | [open](prompts/concepts/editorial-brutalist-system/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2729,7 +2897,8 @@ A generative visualization of sauce emulsion stability. Users adjust fat/oil rat
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/emulsion-breakpoint-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 374s | 8 | [open](prompts/concepts/emulsion-breakpoint-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/emulsion-breakpoint-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 374s | 8 | [open](prompts/concepts/emulsion-breakpoint-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 177s | — | [open](prompts/concepts/emulsion-breakpoint-visualizer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2745,7 +2914,8 @@ A viscous black ferrofluid pool that reacts to cursor movement, forming sharp sp
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/ferrofluid-magnetic-response/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 319ms | 247s | 7 | [open](prompts/concepts/ferrofluid-magnetic-response/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/ferrofluid-magnetic-response/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 319ms | 247s | 7 | [open](prompts/concepts/ferrofluid-magnetic-response/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 638ms | 175s | — | [open](prompts/concepts/ferrofluid-magnetic-response/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2761,7 +2931,8 @@ A cross-section visualization of a rubber gasket being compressed between two fl
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/gasket-compression-diagram/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 245s | 8 | [open](prompts/concepts/gasket-compression-diagram/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/gasket-compression-diagram/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 245s | 8 | [open](prompts/concepts/gasket-compression-diagram/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 880ms | 174s | — | [open](prompts/concepts/gasket-compression-diagram/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2777,7 +2948,8 @@ Typography behaves like molten glass, expanding and cooling under simulated heat
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/glass-blown-syllable-expansion/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 197s | 8 | [open](prompts/concepts/glass-blown-syllable-expansion/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/glass-blown-syllable-expansion/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.8s | 197s | 8 | [open](prompts/concepts/glass-blown-syllable-expansion/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 712ms | 87s | — | [open](prompts/concepts/glass-blown-syllable-expansion/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2793,7 +2965,8 @@ Interactive print simulation where images are formed by mechanical CMYK dot clus
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/halftone-dot-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 223s | 9 | [open](prompts/concepts/halftone-dot-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/halftone-dot-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 223s | 9 | [open](prompts/concepts/halftone-dot-mechanism/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 185ms | 170s | — | [open](prompts/concepts/halftone-dot-mechanism/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2809,7 +2982,8 @@ A UI layer covered in diagonal hazard tape that peels away to reveal safe, clean
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/hazard-tape-peel-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 171s | 6 | [open](prompts/concepts/hazard-tape-peel-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/hazard-tape-peel-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 171s | 6 | [open](prompts/concepts/hazard-tape-peel-reveal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 671ms | 145s | — | [open](prompts/concepts/hazard-tape-peel-reveal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2825,7 +2999,8 @@ Typography that vibrates and distorts via simulated heat haze, using SVG filters
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/heat-haze-text-warp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 159s | 9 | [open](prompts/concepts/heat-haze-text-warp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/heat-haze-text-warp/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 159s | 9 | [open](prompts/concepts/heat-haze-text-warp/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 904ms | 66s | — | [open](prompts/concepts/heat-haze-text-warp/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2841,7 +3016,8 @@ A color selection interface where hues are represented by physical ceramic glaze
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/kiln-fired-glaze-sample/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.9s | 8 | [open](prompts/concepts/kiln-fired-glaze-sample/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/kiln-fired-glaze-sample/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.9s | 8 | [open](prompts/concepts/kiln-fired-glaze-sample/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 153s | — | [open](prompts/concepts/kiln-fired-glaze-sample/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2857,7 +3033,8 @@ An interactive visualization of broken ceramic shards rejoined with lacquer and 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/kintsugi-gold-seam-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 337ms | 263s | 6 | [open](prompts/concepts/kintsugi-gold-seam-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/kintsugi-gold-seam-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 337ms | 263s | 6 | [open](prompts/concepts/kintsugi-gold-seam-heal/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.3s | 259s | — | [open](prompts/concepts/kintsugi-gold-seam-heal/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2873,7 +3050,8 @@ Typography that behaves like folded linen. Text is printed on fabric that crease
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/linen-fold-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.9s | 6 | [open](prompts/concepts/linen-fold-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/linen-fold-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.9s | 6 | [open](prompts/concepts/linen-fold-typography/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 618ms | 80s | — | [open](prompts/concepts/linen-fold-typography/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2889,7 +3067,8 @@ A brand wordmark where letters act like magnetic poles. On hover, adjacent lette
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/magnetic-morph-wordmark/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/concepts/magnetic-morph-wordmark/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/magnetic-morph-wordmark/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.7s | 9 | [open](prompts/concepts/magnetic-morph-wordmark/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 613ms | 83s | — | [open](prompts/concepts/magnetic-morph-wordmark/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2905,7 +3084,8 @@ A UI component library where elements appear to dissolve or warp due to simulate
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/mirage-optical-illusion-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.4s | 6 | [open](prompts/concepts/mirage-optical-illusion-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/mirage-optical-illusion-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.4s | 6 | [open](prompts/concepts/mirage-optical-illusion-kit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 988ms | 96s | — | [open](prompts/concepts/mirage-optical-illusion-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2922,6 +3102,7 @@ An interactive material study of Tadelakt, Moroccan lime plaster. Users 'polish'
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 368ms | 237s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 670ms | 158s | — | [open](prompts/concepts/moroccan-tadelakt-polish/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2937,7 +3118,8 @@ Typography as vintage neon tubes. Letters are outlined strokes that fill with li
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/neon-tube-flicker-wiring/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 313s | 6 | [open](prompts/concepts/neon-tube-flicker-wiring/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/neon-tube-flicker-wiring/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 313s | 6 | [open](prompts/concepts/neon-tube-flicker-wiring/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 678ms | 146s | — | [open](prompts/concepts/neon-tube-flicker-wiring/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2953,7 +3135,8 @@ A seamless loop animation of a night-blooming flower (like a Moonflower) unfurli
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/night-blooming-time-lapse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.7s | 6 | [open](prompts/concepts/night-blooming-time-lapse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/night-blooming-time-lapse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.7s | 6 | [open](prompts/concepts/night-blooming-time-lapse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 589ms | 187s | — | [open](prompts/concepts/night-blooming-time-lapse/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2969,7 +3152,8 @@ Night-garden brand moodboard for Lumenflora: bioluminescent botanicals, velvet d
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/nocturnal-garden-moodboard/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/concepts/nocturnal-garden-moodboard/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/nocturnal-garden-moodboard/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.9s | 8 | [open](prompts/concepts/nocturnal-garden-moodboard/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 576ms | 293s | — | [open](prompts/concepts/nocturnal-garden-moodboard/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -2985,7 +3169,8 @@ A kinetic type system where text layers (C, M, Y, K) slide into perfect alignmen
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/offset-plate-registration-error/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 317s | 8 | [open](prompts/concepts/offset-plate-registration-error/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/offset-plate-registration-error/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.1s | 317s | 8 | [open](prompts/concepts/offset-plate-registration-error/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 740ms | 145s | — | [open](prompts/concepts/offset-plate-registration-error/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3001,7 +3186,8 @@ A data card where the 'value' is revealed by cleaning a tarnished coin. Scrubbin
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/oxidized-coin-valuation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.3s | 8 | [open](prompts/concepts/oxidized-coin-valuation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/oxidized-coin-valuation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 8.3s | 8 | [open](prompts/concepts/oxidized-coin-valuation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 751ms | 160s | — | [open](prompts/concepts/oxidized-coin-valuation/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3017,7 +3203,8 @@ A high-contrast black-and-white interface where elements degrade into noisy, hig
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/photocopy-contrast-degradation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 352s | 8 | [open](prompts/concepts/photocopy-contrast-degradation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/photocopy-contrast-degradation/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 352s | 8 | [open](prompts/concepts/photocopy-contrast-degradation/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 771ms | 203s | — | [open](prompts/concepts/photocopy-contrast-degradation/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3033,7 +3220,8 @@ Typography mimics piano keys. Letters are rectangular blocks that 'strike' down 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/piano-key-strike-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.8s | 308s | 6 | [open](prompts/concepts/piano-key-strike-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/piano-key-strike-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 2.8s | 308s | 6 | [open](prompts/concepts/piano-key-strike-cascade/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 626ms | 54s | — | [open](prompts/concepts/piano-key-strike-cascade/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3049,7 +3237,8 @@ A visualization of electrical hysteresis in porcelain insulators, where the loop
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/porcelain-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 292ms | 232s | 6 | [open](prompts/concepts/porcelain-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/porcelain-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 292ms | 232s | 6 | [open](prompts/concepts/porcelain-insulator-hysteresis/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 619ms | 185s | — | [open](prompts/concepts/porcelain-insulator-hysteresis/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3065,7 +3254,8 @@ A multi-gauge dashboard where mechanical needles vibrate and sync based on simul
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/pressure-gauge-needle-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 211s | 8 | [open](prompts/concepts/pressure-gauge-needle-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/pressure-gauge-needle-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 211s | 8 | [open](prompts/concepts/pressure-gauge-needle-sync/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 158s | — | [open](prompts/concepts/pressure-gauge-needle-sync/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3081,7 +3271,8 @@ Typography that reacts to vocal frequency. Letters expand, contract, and distort
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/resonant-vowel-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.4s | 9 | [open](prompts/concepts/resonant-vowel-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/resonant-vowel-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.4s | 9 | [open](prompts/concepts/resonant-vowel-visualizer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 833ms | 132s | — | [open](prompts/concepts/resonant-vowel-visualizer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3097,7 +3288,8 @@ A countdown UI where time is measured by the geometric growth of salt crystals i
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/saline-crystal-growth-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 349ms | 457s | 6 | [open](prompts/concepts/saline-crystal-growth-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/saline-crystal-growth-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 349ms | 457s | 6 | [open](prompts/concepts/saline-crystal-growth-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 716ms | 176s | — | [open](prompts/concepts/saline-crystal-growth-timer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3113,7 +3305,8 @@ An interface where text and UI elements align to a distant, flat salt horizon, u
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/salt-flat-horizon-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 145s | 2 | [open](prompts/concepts/salt-flat-horizon-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/salt-flat-horizon-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.6s | 145s | 2 | [open](prompts/concepts/salt-flat-horizon-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 150s | — | [open](prompts/concepts/salt-flat-horizon-alignment/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3129,7 +3322,8 @@ A status indicator that visualizes the slow carbonation of slaked lime, where a 
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/slaked-lime-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.6s | 8 | [open](prompts/concepts/slaked-lime-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/slaked-lime-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.6s | 8 | [open](prompts/concepts/slaked-lime-cure-timer/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 772ms | 152s | — | [open](prompts/concepts/slaked-lime-cure-timer/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3145,7 +3339,8 @@ Design toolkit blending soft UI radii with industrial material cues — aluminum
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/soft-industrial-toolkit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.8s | 9 | [open](prompts/concepts/soft-industrial-toolkit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/soft-industrial-toolkit/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 5.8s | 9 | [open](prompts/concepts/soft-industrial-toolkit/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 863ms | 225s | — | [open](prompts/concepts/soft-industrial-toolkit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3161,7 +3356,8 @@ Interactive solar corona visualization where magnetic field lines warp and plasm
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/solar-flare-corona-visualization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 327s | 9 | [open](prompts/concepts/solar-flare-corona-visualization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/solar-flare-corona-visualization/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.5s | 327s | 9 | [open](prompts/concepts/solar-flare-corona-visualization/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 186s | — | [open](prompts/concepts/solar-flare-corona-visualization/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3177,7 +3373,8 @@ A digital document verification interface where users must manually align and 's
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/stamped-manifest-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.2s | 184s | 8 | [open](prompts/concepts/stamped-manifest-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/stamped-manifest-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.2s | 184s | 8 | [open](prompts/concepts/stamped-manifest-alignment/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 692ms | 193s | — | [open](prompts/concepts/stamped-manifest-alignment/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3193,7 +3390,8 @@ A utility dashboard mimicking physical relay panels. Status changes trigger mech
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/substation-relay-status-board/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.8s | 337s | 8 | [open](prompts/concepts/substation-relay-status-board/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/substation-relay-status-board/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 3.8s | 337s | 8 | [open](prompts/concepts/substation-relay-status-board/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 739ms | 138s | — | [open](prompts/concepts/substation-relay-status-board/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3209,7 +3407,8 @@ A digital fabric swatch selector featuring high-res textures of desert-worn text
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/sun-bleached-textile-swatches/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 8 | [open](prompts/concepts/sun-bleached-textile-swatches/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/sun-bleached-textile-swatches/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.3s | 8 | [open](prompts/concepts/sun-bleached-textile-swatches/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 993ms | 172s | — | [open](prompts/concepts/sun-bleached-textile-swatches/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3225,7 +3424,8 @@ A data visualization dashboard for sushi chefs, tracking fish freshness via temp
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/sushi-neta-freshness-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 347s | 6 | [open](prompts/concepts/sushi-neta-freshness-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/sushi-neta-freshness-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 347s | 6 | [open](prompts/concepts/sushi-neta-freshness-grid/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.2s | 229s | — | [open](prompts/concepts/sushi-neta-freshness-grid/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3241,7 +3441,8 @@ A serene, abstract interface where a horizon line shifts like a tide, refracting
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/tidal-glass-horizon/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 378s | 8 | [open](prompts/concepts/tidal-glass-horizon/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/tidal-glass-horizon/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.7s | 378s | 8 | [open](prompts/concepts/tidal-glass-horizon/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 136s | — | [open](prompts/concepts/tidal-glass-horizon/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3257,7 +3458,8 @@ An interactive visualization of a tunnel ventilation system. Airflow vectors pus
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/tunnel-ventilation-baffle/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.1s | 326s | 9 | [open](prompts/concepts/tunnel-ventilation-baffle/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/tunnel-ventilation-baffle/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 1.1s | 326s | 9 | [open](prompts/concepts/tunnel-ventilation-baffle/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.1s | 134s | — | [open](prompts/concepts/tunnel-ventilation-baffle/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3273,7 +3475,8 @@ Celestial mechanics meets typography. Text orbits a central point, with speed an
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/typographic-tidal-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.7s | 8 | [open](prompts/concepts/typographic-tidal-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/typographic-tidal-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 7.7s | 8 | [open](prompts/concepts/typographic-tidal-lock/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 943ms | 87s | — | [open](prompts/concepts/typographic-tidal-lock/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3290,6 +3493,7 @@ A slow-motion visualization of volcanic ash falling and settling in distinct str
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 411ms | 281s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 678ms | 131s | — | [open](prompts/concepts/volcanic-ash-layer-accumulator/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3305,7 +3509,8 @@ Macro-view of dark, glossy leaves where water droplets form, merge, and roll off
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/wet-leaf-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.6s | 9 | [open](prompts/concepts/wet-leaf-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/wet-leaf-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 6.6s | 9 | [open](prompts/concepts/wet-leaf-surface-tension/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.0s | 162s | — | [open](prompts/concepts/wet-leaf-surface-tension/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3321,7 +3526,8 @@ Heavy wooden letterpress blocks warp and expand under simulated cursor heat, rev
 
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
-| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/wood-type-incremental-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 352ms | 299s | 8 | [open](prompts/concepts/wood-type-incremental-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/concepts/wood-type-incremental-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | 352ms | 299s | 8 | [open](prompts/concepts/wood-type-incremental-heat/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 700ms | 123s | — | [open](prompts/concepts/wood-type-incremental-heat/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3338,6 +3544,7 @@ A navigation grid where links are represented by taut steel wires that vibrate a
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | — | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo](https://github.com/gufo-org/gufo) | off | — | — | — | — | 190s | — | — |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 617ms | 114s | — | [open](prompts/concepts/woven-wire-loom-grid/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -3356,6 +3563,7 @@ Build 'Balance Scale Gold', a physics-based browser game where players stack gol
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/balance-scale-gold/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 4.1s | 356s | 8 | [open](prompts/games/balance-scale-gold/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | — | — | — | — | — | — | — | — | — |
 
 ---
 
@@ -3372,6 +3580,7 @@ A rhythm game where players sync clicks with an emergent swarm pulse. Join the b
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/bioluminescent-firefly-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 3.5s | 356s | 6 | [open](prompts/games/bioluminescent-firefly-pulse/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | — | — | — | — | — | — | — | — | — |
 
 ---
 
@@ -3388,6 +3597,7 @@ Tactile medieval siege: drag to tension a sling, release to launch stone. Over-t
 | Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/games/catapult-kinetic-launch/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 262k | — | — | 20s | 206s | 2 | [open](prompts/games/catapult-kinetic-launch/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) · default |
+| — | `Qwen4-35B-A3B-UD-Q4_K_XL` | — | — | — | — | — | — | — | — | — |
 
 ---
 

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sun-Cracked Mud Heal</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #2a2520;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Quicksand', sans-serif;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  .overlay-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #f4f1ea;
+    font-size: clamp(1.2rem, 4vw, 2.8rem);
+    font-weight: 300;
+    letter-spacing: 0.15em;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 2s ease;
+    text-shadow: 0 0 30px rgba(163, 157, 145, 0.4), 0 2px 10px rgba(0,0,0,0.5);
+  }
+
+  .overlay-text.visible {
+    opacity: 1;
+  }
+
+  .instruction {
+    position: absolute;
+    bottom: 5vh;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(244, 241, 234, 0.5);
+    font-size: clamp(0.7rem, 1.5vw, 0.9rem);
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    pointer-events: none;
+    animation: fadeInOut 4s ease-in-out infinite;
+  }
+
+  @keyframes fadeInOut {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.7; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .instruction { animation: none; opacity: 0.5; }
+  }
+
+  @media (max-width: 768px) {
+    .overlay-text {
+      top: auto;
+      bottom: 15vh;
+      transform: translateX(-50%);
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="mudCanvas"></canvas>
+<div class="overlay-text" id="overlayText">Sun-Cracked Mud Heal</div>
+<div class="instruction">Click to begin healing · Hover cracks to seal locally</div>
+
+<script>
+// ─── Configuration ───
+const CONFIG = {
+  CRACK_COLOR: { r: 74, g: 68, b: 61 },       // #4a443d
+  DRY_MUD: { r: 163, g: 157, b: 145 },         // #a39d91
+  WARM_TAUPE: { r: 140, g: 133, b: 119 },      // #8c8577
+  WET_EARTH: { r: 110, g: 102, b: 91 },        // #6e665b
+  CELL_COUNT_X: 12,
+  CELL_COUNT_Y: 8,
+  JITTER: 0.35,
+  HEAL_DURATION: 8000,
+  DRY_DURATION: 10000,
+  INITIAL_WIDEN_DURATION: 2000,
+};
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ─── Canvas Setup ───
+const canvas = document.getElementById('mudCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width = window.innerWidth * window.devicePixelRatio;
+  H = canvas.height = window.innerHeight * window.devicePixelRatio;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  generateVoronoiCells();
+}
+
+// ─── Voronoi Cell Generation ───
+let cells = [];
+let crackSegments = [];
+
+function seededRandom(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 16807 + 0) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+function generateVoronoiCells() {
+  const rng = seededRandom(42);
+  cells = [];
+
+  const cols = CONFIG.CELL_COUNT_X;
+  const rows = CONFIG.CELL_COUNT_Y;
+  const cellW = W / cols;
+  const cellH = H / rows;
+
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const jitterX = (rng() - 0.5) * cellW * CONFIG.JITTER;
+      const jitterY = (rng() - 0.5) * cellH * CONFIG.JITTER;
+      cells.push({
+        x: (i + 0.5) * cellW + jitterX,
+        y: (j + 0.5) * cellH + jitterY,
+        col: i,
+        row: j,
+      });
+    }
+  }
+
+  buildCrackSegments();
+}
+
+// ─── Compute Voronoi edges as crack segments ───
+function buildCrackSegments() {
+  crackSegments = [];
+  const n = cells.length;
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const a = cells[i];
+      const b = cells[j];
+      const dx = Math.abs(a.col - b.col);
+      const dy = Math.abs(a.row - b.row);
+      if (dx > 2 || dy > 2) continue;
+      if (dx === 0 && dy === 0) continue;
+
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+
+      // Perpendicular bisector
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const len = Math.sqrt(ex * ex + ey * ey);
+      if (len < 1) continue;
+
+      const nx = -ey / len;
+      const ny = ex / len;
+
+      const segLen = Math.max(W, H) * 0.7;
+      const sx = mx - nx * segLen;
+      const sy = my - ny * segLen;
+      const ex2 = mx + nx * segLen;
+      const ey2 = my + ny * segLen;
+
+      // Clip to canvas bounds approximately
+      const clipped = clipSegment(sx, sy, ex2, ey2);
+      if (clipped) {
+        crackSegments.push({
+          x1: clipped.x1, y1: clipped.y1,
+          x2: clipped.x2, y2: clipped.y2,
+          healProgress: 0,
+          localHeal: 0,
+          cx: mx, cy: my,
+        });
+      }
+    }
+  }
+}
+
+function clipSegment(x1, y1, x2, y2) {
+  let tMin = 0, tMax = 1;
+  const dx = x2 - x1, dy = y2 - y1;
+
+  const edges = [
+    [-x1, dx], [x1 - W, -dx], [-y1, dy], [y1 - H, -dy]
+  ];
+
+  for (const [p, q] of edges) {
+    if (Math.abs(q) < 1e-10) {
+      if (p < 0) return null;
+    } else {
+      const t = p / q;
+      if (q < 0) {
+        if (t > tMax) return null;
+        if (t > tMin) tMin = t;
+      } else {
+        if (t < tMin) return null;
+        if (t < tMax) tMax = t;
+      }
+    }
+  }
+
+  return {
+    x1: x1 + tMin * dx, y1: y1 + tMin * dy,
+    x2: x1 + tMax * dx, y2: y1 + tMax * dy,
+  };
+}
+
+// ─── State Machine ───
+const STATE = { IDLE_DRY: 0, WIDENING: 1, HEALING: 2, HEALED: 3, REDRYING: 4 };
+let state = STATE.IDLE_DRY;
+let stateTime = 0;
+let globalHeal = 0; // 0 = fully cracked, 1 = fully healed
+let heatHazePhase = 0;
+
+// ─── Mouse interaction ───
+let mouseX = -1000, mouseY = -1000;
+let mouseDown = false;
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX * window.devicePixelRatio;
+  mouseY = e.clientY * window.devicePixelRatio;
+});
+
+canvas.addEventListener('click', () => {
+  if (state === STATE.IDLE_DRY) {
+    state = STATE.WIDENING;
+    stateTime = performance.now();
+    document.getElementById('overlayText').classList.add('visible');
+  } else if (state === STATE.HEALED) {
+    state = STATE.REDRYING;
+    stateTime = performance.now();
+  }
+});
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  mouseX = touch.clientX * window.devicePixelRatio;
+  mouseY = touch.clientY * window.devicePixelRatio;
+  if (state === STATE.IDLE_DRY) {
+    state = STATE.WIDENING;
+    stateTime = performance.now();
+    document.getElementById('overlayText').classList.add('visible');
+  }
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  const touch = e.touches[0];
+  mouseX = touch.clientX * window.devicePixelRatio;
+  mouseY = touch.clientY * window.devicePixelRatio;
+});
+
+// ─── Noise functions ───
+function hash(x, y) {
+  let h = x * 374761393 + y * 668265263;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return (h ^ (h >> 16)) & 0x7fffffff;
+}
+
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+
+  const n00 = hash(ix, iy) / 0x7fffffff;
+  const n10 = hash(ix + 1, iy) / 0x7fffffff;
+  const n01 = hash(ix, iy + 1) / 0x7fffffff;
+  const n11 = hash(ix + 1, iy + 1) / 0x7fffffff;
+
+  const nx0 = n00 * (1 - sx) + n10 * sx;
+  const nx1 = n01 * (1 - sx) + n11 * sx;
+  return nx0 * (1 - sy) + nx1 * sy;
+}
+
+function fbm(x, y, octaves = 4) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * smoothNoise(x * freq, y * freq);
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return val;
+}
+
+// ─── Texture generation ───
+let mudTextureData = null;
+let textureW, textureH;
+
+function generateMudTexture() {
+  textureW = Math.min(W, 1024);
+  textureH = Math.min(H, 1024);
+  const imgData = ctx.createImageData(textureW, textureH);
+  const data = imgData.data;
+
+  for (let y = 0; y < textureH; y++) {
+    for (let x = 0; x < textureW; x++) {
+      const idx = (y * textureW + x) * 4;
+      const nx = x / textureW * 8;
+      const ny = y / textureH * 8;
+
+      const n1 = fbm(nx, ny, 5);
+      const n2 = fbm(nx * 3 + 100, ny * 3 + 100, 3);
+      const grain = smoothNoise(x * 0.5, y * 0.5) * 0.1;
+
+      const base = n1 * 0.6 + n2 * 0.3 + grain;
+      const variation = (base - 0.5) * 30;
+
+      const r = CONFIG.DRY_MUD.r + variation + (CONFIG.WARM_TAUPE.r - CONFIG.DRY_MUD.r) * n2 * 0.3;
+      const g = CONFIG.DRY_MUD.g + variation + (CONFIG.WARM_TAUPE.g - CONFIG.DRY_MUD.g) * n2 * 0.3;
+      const b = CONFIG.DRY_MUD.b + variation + (CONFIG.WARM_TAUPE.b - CONFIG.DRY_MUD.b) * n2 * 0.3;
+
+      data[idx] = Math.max(0, Math.min(255, r));
+      data[idx + 1] = Math.max(0, Math.min(255, g));
+      data[idx + 2] = Math.max(0, Math.min(255, b));
+      data[idx + 3] = 255;
+    }
+  }
+
+  mudTextureData = imgData;
+}
+
+// ─── Off-screen canvases ───
+let texCanvas, texCtx;
+let crackCanvas, crackCtx;
+let compCanvas, compCtx;
+
+function initCanvases() {
+  texCanvas = document.createElement('canvas');
+  texCtx = texCanvas.getContext('2d');
+  texCanvas.width = W;
+  texCanvas.height = H;
+
+  crackCanvas = document.createElement('canvas');
+  crackCtx = crackCanvas.getContext('2d');
+  crackCanvas.width = W;
+  crackCanvas.height = H;
+
+  compCanvas = document.createElement('canvas');
+  compCtx = compCanvas.getContext('2d');
+  compCanvas.width = W;
+  compCanvas.height = H;
+}
+
+// ─── Draw mud surface with Voronoi plates ───
+function drawMudSurface(healAmount, time) {
+  // Background fill
+  const wetMix = healAmount;
+  const bgR = CONFIG.DRY_MUD.r + (CONFIG.WET_EARTH.r - CONFIG.DRY_MUD.r) * wetMix;
+  const bgG = CONFIG.DRY_MUD.g + (CONFIG.WET_EARTH.g - CONFIG.DRY_MUD.g) * wetMix;
+  const bgB = CONFIG.DRY_MUD.b + (CONFIG.WET_EARTH.b - CONFIG.DRY_MUD.b) * wetMix;
+
+  ctx.fillStyle = `rgb(${bgR|0},${bgG|0},${bgB|0})`;
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw texture overlay
+  if (mudTextureData) {
+    ctx.save();
+    ctx.globalAlpha = 0.4 - healAmount * 0.15;
+    ctx.putImageData(mudTextureData, 0, 0, 0, 0, textureW, textureH);
+
+    // Scale texture to full canvas
+    ctx.drawImage(texCanvas, 0, 0, textureW, textureH, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Draw Voronoi plate edges (subtle beveling on each plate)
+  drawPlates(healAmount, time);
+}
+
+function drawPlates(healAmount, time) {
+  const crackWidth = (1 - healAmount) * 6 * (W / 1200) + 1;
+  const softenAmount = healAmount * 15;
+
+  // Draw crack network
+  ctx.save();
+
+  // Shadow from low-angle sun (from top-left)
+  if (healAmount < 0.9) {
+    const shadowStrength = (1 - healAmount) * 0.6;
+    const shadowOffset = (1 - healAmount) * 4 * (W / 1200);
+
+    for (const seg of crackSegments) {
+      if (seg.healProgress >= 1) continue;
+
+      const segHeal = Math.min(seg.healProgress + seg.localHeal, 1);
+      if (segHeal >= 1) continue;
+
+      const alpha = shadowStrength * (1 - segHeal);
+      const w = crackWidth * (1 + segHeal * 2);
+
+      ctx.beginPath();
+      ctx.moveTo(seg.x1 + shadowOffset, seg.y1 + shadowOffset);
+      ctx.lineTo(seg.x2 + shadowOffset, seg.y2 + shadowOffset);
+      ctx.strokeStyle = `rgba(30, 25, 20, ${alpha})`;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+  }
+
+  // Main cracks
+  for (const seg of crackSegments) {
+    const segHeal = Math.min(seg.healProgress + seg.localHeal, 1);
+    if (segHeal >= 1) continue;
+
+    const alpha = (1 - segHeal) * 0.9;
+    const w = crackWidth * (1 - segHeal * 0.7);
+
+    if (w < 0.3) continue;
+
+    // As cracks heal, they blur and soften
+    if (segHeal > 0.3) {
+      const blur = (segHeal - 0.3) * 8 * (W / 1200);
+      ctx.filter = `blur(${blur}px)`;
+    } else {
+      ctx.filter = 'none';
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(seg.x1, seg.y1);
+    ctx.lineTo(seg.x2, seg.y2);
+
+    const crackDarkness = 1 - segHeal * 0.5;
+    const cr = CONFIG.CRACK_COLOR.r * crackDarkness + bgR * (1 - crackDarkness) * 0.3;
+    const cg = CONFIG.CRACK_COLOR.g * crackDarkness + bgG * (1 - crackDarkness) * 0.3;
+    const cb = CONFIG.CRACK_COLOR.b * crackDarkness + bgB * (1 - crackDarkness) * 0.3;
+
+    ctx.strokeStyle = `rgba(${cr|0}, ${cg|0}, ${cb|0}, ${alpha})`;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  ctx.filter = 'none';
+  ctx.restore();
+
+  // Wet sheen effect
+  if (healAmount > 0.2) {
+    drawWetSheen(healAmount, time);
+  }
+
+  // Heat haze in dry state
+  if (healAmount < 0.5 && !reducedMotion) {
+    drawHeatHaze(time, healAmount);
+  }
+}
+
+function drawWetSheen(healAmount, time) {
+  const sheenIntensity = (healAmount - 0.2) / 0.8;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+
+  // Specular highlights from low sun angle
+  const gradient = ctx.createLinearGradient(0, 0, W * 0.7, H * 0.7);
+  gradient.addColorStop(0, `rgba(255, 245, 230, ${sheenIntensity * 0.08})`);
+  gradient.addColorStop(0.3, `rgba(255, 240, 220, ${sheenIntensity * 0.12})`);
+  gradient.addColorStop(0.6, `rgba(255, 235, 210, ${sheenIntensity * 0.05})`);
+  gradient.addColorStop(1, `rgba(255, 230, 200, ${sheenIntensity * 0.02})`);
+
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle moving specular spots
+  if (!reducedMotion) {
+    const spotCount = 5;
+    for (let i = 0; i < spotCount; i++) {
+      const phase = time * 0.0003 + i * 1.3;
+      const sx = W * (0.2 + 0.6 * Math.sin(phase * 0.7 + i));
+      const sy = H * (0.2 + 0.6 * Math.cos(phase * 0.5 + i * 2));
+      const sr = W * 0.08 * sheenIntensity;
+
+      const spotGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+      spotGrad.addColorStop(0, `rgba(255, 250, 240, ${sheenIntensity * 0.06})`);
+      spotGrad.addColorStop(1, 'rgba(255, 250, 240, 0)');
+
+      ctx.fillStyle = spotGrad;
+      ctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawHeatHaze(time, healAmount) {
+  const intensity = (1 - healAmount * 2) * 0.3;
+  if (intensity <= 0) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = intensity * 0.15;
+
+  const hazeScale = 40;
+  for (let y = 0; y < H; y += hazeScale) {
+    const offset = Math.sin(y * 0.02 + time * 0.002) * 3 * intensity;
+    ctx.drawImage(canvas, 0, y, W, hazeScale, offset, y, W, hazeScale);
+  }
+
+  ctx.restore();
+}
+
+// ─── Crack healing logic ───
+function updateCracks(dt, targetHeal) {
+  const healSpeed = 1 / (CONFIG.HEAL_DURATION / 1000);
+
+  for (const seg of crackSegments) {
+    if (targetHeal > seg.healProgress) {
+      // Stagger healing based on distance from center
+      const distFromCenter = Math.sqrt(
+        Math.pow((seg.cx - W / 2) / (W / 2), 2) +
+        Math.pow((seg.cy - H / 2) / (H / 2), 2)
+      );
+      const delay = distFromCenter * 0.3;
+      const adjustedTarget = Math.max(0, (targetHeal - delay) / (1 - delay));
+
+      if (adjustedTarget > seg.healProgress) {
+        seg.healProgress = Math.min(adjustedTarget, seg.healProgress + healSpeed * dt);
+      }
+    } else if (targetHeal < seg.healProgress) {
+      seg.healProgress = Math.max(targetHeal, seg.healProgress - healSpeed * 0.5 * dt);
+    }
+
+    // Decay local heal
+    if (seg.localHeal > 0) {
+      seg.localHeal = Math.max(0, seg.localHeal - dt * 0.3);
+    }
+  }
+}
+
+function handleLocalHeal() {
+  if (mouseX < 0 || mouseY < 0) return;
+
+  const hoverRadius = W * 0.08;
+
+  for (const seg of crackSegments) {
+    if (seg.healProgress >= 1) continue;
+
+    // Distance from mouse to segment midpoint
+    const mx = (seg.x1 + seg.x2) / 2;
+    const my = (seg.y1 + seg.y2) / 2;
+    const dist = Math.sqrt((mx - mouseX) ** 2 + (my - mouseY) ** 2);
+
+    if (dist < hoverRadius) {
+      const proximity = 1 - dist / hoverRadius;
+      seg.localHeal = Math.min(1, seg.localHeal + proximity * 0.02);
+    }
+  }
+}
+
+// ─── Vignette ───
+function drawVignette() {
+  const gradient = ctx.createRadialGradient(W / 2, H / 2, W * 0.2, W / 2, H / 2, W * 0.8);
+  gradient.addColorStop(0, 'rgba(0,0,0,0)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0.4)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ─── Brand Title Rendering ───
+function drawBrandTitle(time) {
+  if (state === STATE.IDLE_DRY) return;
+
+  const breathe = Math.sin(time * 0.001) * 0.15 + 0.85;
+  const el = document.getElementById('overlayText');
+
+  if (globalHeal > 0.7) {
+    el.textContent = 'Restored';
+    el.classList.add('visible');
+    el.style.opacity = Math.min(1, (globalHeal - 0.7) / 0.3) * breathe;
+  } else if (globalHeal > 0.3) {
+    el.textContent = 'Healing...';
+    el.style.opacity = breathe;
+  } else {
+    el.textContent = 'Sun-Cracked Mud Heal';
+    el.style.opacity = breathe;
+  }
+}
+
+// ─── Main Animation Loop ───
+let lastTime = 0;
+
+function animate(time) {
+  const dt = Math.min((time - lastTime) / 1000, 0.1);
+  lastTime = time;
+
+  // State machine
+  switch (state) {
+    case STATE.IDLE_DRY:
+      globalHeal = 0;
+      break;
+
+    case STATE.WIDENING: {
+      const elapsed = time - stateTime;
+      const progress = Math.min(elapsed / CONFIG.INITIAL_WIDEN_DURATION, 1);
+      // Cracks widen slightly before healing
+      const widenPulse = Math.sin(progress * Math.PI) * 0.1;
+      globalHeal = -widenPulse;
+
+      if (progress >= 1) {
+        state = STATE.HEALING;
+        stateTime = time;
+      }
+      break;
+    }
+
+    case STATE.HEALING: {
+      const elapsed = time - stateTime;
+      globalHeal = Math.min(elapsed / CONFIG.HEAL_DURATION, 1);
+      globalHeal = easeInOutCubic(globalHeal);
+
+      if (globalHeal >= 1) {
+        state = STATE.HEALED;
+        stateTime = time;
+        setTimeout(() => {
+          if (state === STATE.HEALED) {
+            state = STATE.REDRYING;
+            stateTime = performance.now();
+          }
+        }, 3000);
+      }
+      break;
+    }
+
+    case STATE.HEALED:
+      globalHeal = 1;
+      break;
+
+    case STATE.REDRYING: {
+      const elapsed = time - stateTime;
+      globalHeal = Math.max(0, 1 - elapsed / CONFIG.DRY_DURATION);
+      globalHeal = easeInOutCubic(Math.max(0, globalHeal));
+
+      if (globalHeal <= 0) {
+        state = STATE.IDLE_DRY;
+        document.getElementById('overlayText').classList.remove('visible');
+      }
+      break;
+    }
+  }
+
+  // Update individual cracks
+  updateCracks(dt, Math.max(0, globalHeal));
+  handleLocalHeal();
+
+  // ─── Render ───
+  ctx.clearRect(0, 0, W, H);
+
+  // Base mud color
+  const effectiveHeal = Math.max(0, Math.min(1, globalHeal));
+  drawMudSurface(effectiveHeal, time);
+
+  // Vignette
+  drawVignette();
+
+  // Brand title
+  drawBrandTitle(time);
+
+  requestAnimationFrame(animate);
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+// ─── Initialize ───
+function init() {
+  resize();
+  initCanvases();
+
+  // Generate texture onto offscreen canvas
+  if (textureW && textureH) {
+    texCtx.putImageData(mudTextureData, 0, 0);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener('resize', () => {
+  resize();
+  initCanvases();
+  if (mudTextureData) {
+    texCtx.putImageData(mudTextureData, 0, 0);
+  }
+});
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sun-Bleached Rope Tension</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#f7f4ef;font-family:sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  #brand{position:fixed;top:24px;left:50%;transform:translateX(-50%);font-size:clamp(11px,1.4vw,16px);letter-spacing:.35em;text-transform:uppercase;color:#a89f91;z-index:10;pointer-events:none;opacity:0;animation:fadeBrand 2s 1s forwards}
+  @keyframes fadeBrand{to{opacity:1}}
+  @media(prefers-reduced-motion:reduce){#brand{animation:none;opacity:1}}
+</style>
+</head>
+<body>
+<div id="brand">Sun-Bleached Rope Tension</div>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W,H,t=0,tension=0,targetTension=0;
+let mouseDown=false,mouseX=0,mouseY=0;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function resize(){
+  W=canvas.width=window.innerWidth*devicePixelRatio;
+  H=canvas.height=window.innerHeight*devicePixelRatio;
+  ctx.scale(1,1);
+}
+resize();
+window.addEventListener('resize',resize);
+
+// Noise functions
+function hash(n){let s=Math.sin(n)*43758.5453;return s-Math.floor(s)}
+function noise(x){
+  const i=Math.floor(x),f=x-i;
+  const u=f*f*(3-2*f);
+  return mix(hash(i),hash(i+1),u);
+}
+function fbm(x,octaves=5){
+  let val=0,amp=0.5,freq=1;
+  for(let i=0;i<octaves;i++){
+    val+=amp*noise(x*freq);
+    freq*=2;amp*=0.5;
+  }
+  return val;
+}
+function mix(a,b,t){return a+(b-a)*t}
+function clamp(v,a=0,b=1){return Math.max(a,Math.min(b,v))}
+
+// Fiber class for individual strands
+class Fiber{
+  constructor(ropePos,strandIndex,fiberIndex,totalFibers){
+    this.ropePos=ropePos;// 0-1 along rope length
+    this.strandIndex=strandIndex;
+    this.fiberIndex=fiberIndex;
+    this.totalFibers=totalFibers;
+    this.baseAngle=(strandIndex/3)*Math.PI*2+(fiberIndex/totalFibers)*Math.PI*2;
+    this.length=0.3+Math.random()*0.7;
+    this.frays=Array.from({length:3+Math.floor(Math.random()*5)},()=>({
+      offset:(Math.random()-0.5)*0.4,
+      curl:(Math.random()-0.5)*0.3,
+      length:0.5+Math.random()*1.5,
+      phase:Math.random()*Math.PI*2,
+      speed:0.5+Math.random()*2
+    }));
+    this.tightness=0;
+    this.twitchPhase=Math.random()*Math.PI*2;
+    this.exposure=Math.random();// how sun-bleached this fiber is
+  }
+}
+
+// Generate rope fibers
+const NUM_STRANDS=3;
+const FIBERS_PER_STRAND=18;
+const fibers=[];
+for(let s=0;s<NUM_STRANDS;s++){
+  for(let f=0;f<FIBERS_PER_STRAND;f++){
+    for(let p=0;p<60;p++){
+      fibers.push(new Fiber(p/60,s,f,FIBERS_PER_STRAND));
+    }
+  }
+}
+
+// Pre-sort fibers by depth for rendering
+fibers.sort((a,b)=>{
+  const ad=Math.sin(a.baseAngle+a.ropePos*Math.PI*6);
+  const bd=Math.sin(b.baseAngle+b.ropePos*Math.PI*6);
+  return ad-bd;
+});
+
+function getRopeCenter(x,y,w,h,isMobile){
+  // Diagonal on desktop, horizontal on mobile
+  if(isMobile){
+    return{x:x,y:h*0.5};
+  }
+  // Diagonal from top-left to bottom-right area
+  const progress=x/w;
+  const startY=h*0.15;
+  const endY=h*0.85;
+  return{x:x,y:mix(startY,endY,progress)};
+}
+
+function draw(timestamp){
+  t=timestamp*0.001;
+  
+  // Tension logic
+  if(mouseDown){
+    targetTension=Math.min(targetTension+0.02,1);
+  }else{
+    targetTension=Math.max(targetTension-0.005,0.3);
+  }
+  tension+=(targetTension-tension)*0.03;
+  
+  const dpr=devicePixelRatio;
+  const w=W/dpr;
+  const h=H/dpr;
+  const isMobile=w<768;
+  
+  ctx.save();
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  
+  // Background with subtle texture
+  ctx.fillStyle='#f7f4ef';
+  ctx.fillRect(0,0,w,h);
+  
+  // Add very subtle background grain
+  for(let i=0;i<200;i++){
+    const gx=Math.random()*w;
+    const gy=Math.random()*h;
+    ctx.fillStyle=`rgba(168,159,145,${Math.random()*0.03})`;
+    ctx.fillRect(gx,gy,1,1);
+  }
+  
+  // Rope parameters
+  const ropeRadius=isMobile?25:35;
+  const ropeRadiusVar=ropeRadius*(0.9+fbm(t*0.5)*0.2);
+  const twistFreq=isMobile?8:6;
+  const segments=200;
+  
+  // Draw rope shadow first
+  ctx.save();
+  ctx.globalAlpha=0.15*(0.5+tension*0.5);
+  ctx.beginPath();
+  for(let i=0;i<=segments;i++){
+    const prog=i/segments;
+    const x=prog*w;
+    const center=getRopeCenter(x,0,w,h,isMobile);
+    const sag=reducedMotion?0:(1-tension)*15*Math.sin(prog*Math.PI);
+    const vib=reducedMotion?0:Math.sin(prog*20+t*3)*2*(1-tension);
+    const y=center.y+ropeRadius+8+sag+vib;
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='#a89f91';
+  ctx.lineWidth=ropeRadius*1.5;
+  ctx.lineCap='round';
+  ctx.stroke();
+  ctx.restore();
+  
+  // Draw main rope body - twisted strands
+  // First pass: dark base
+  for(let pass=0;pass<2;pass++){
+    ctx.beginPath();
+    for(let i=0;i<=segments;i++){
+      const prog=i/segments;
+      const x=prog*w;
+      const center=getRopeCenter(x,0,w,h,isMobile);
+      const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+      const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+      const settle=reducedMotion?0:Math.sin(prog*8+t*1.5)*(1-tension)*5;
+      const y=center.y+sag+vib+settle;
+      
+      const localRadius=ropeRadiusVar*(0.85+fbm(prog*5+t*0.3)*0.3);
+      const r=pass===0?localRadius*1.1:localRadius;
+      
+      if(i===0)ctx.moveTo(x,y-r);else ctx.lineTo(x,y-r);
+    }
+    for(let i=segments;i>=0;i--){
+      const prog=i/segments;
+      const x=prog*w;
+      const center=getRopeCenter(x,0,w,h,isMobile);
+      const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+      const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+      const settle=reducedMotion?0:Math.sin(prog*8+t*1.5)*(1-tension)*5;
+      const y=center.y+sag+vib+settle;
+      
+      const localRadius=ropeRadiusVar*(0.85+fbm(prog*5+t*0.3)*0.3);
+      const r=pass===0?localRadius*1.1:localRadius;
+      
+      ctx.lineTo(x,y+r);
+    }
+    ctx.closePath();
+    
+    if(pass===0){
+      ctx.fillStyle='#a89f91';
+    }else{
+      const grad=ctx.createLinearGradient(0,h*0.2,0,h*0.8);
+      grad.addColorStop(0,'#e0d6c8');
+      grad.addColorStop(0.4,'#d5cab8');
+      grad.addColorStop(0.6,'#c4b8a6');
+      grad.addColorStop(1,'#a89f91');
+      ctx.fillStyle=grad;
+    }
+    ctx.fill();
+  }
+  
+  // Draw twist lines (the helical pattern of the rope)
+  const numTwistLines=NUM_STRANDS;
+  for(let strand=0;strand<numTwistLines;strand++){
+    const phaseOffset=(strand/numTwistLines)*Math.PI*2;
+    
+    for(let dir=-1;dir<=1;dir+=2){
+      ctx.beginPath();
+      let started=false;
+      for(let i=0;i<=segments*2;i++){
+        const prog=i/(segments*2);
+        const x=prog*w;
+        const center=getRopeCenter(x,0,w,h,isMobile);
+        const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+        const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+        const settle=reducedMotion?0:Math.sin(prog*8+t*1.5)*(1-tension)*5;
+        const cy=center.y+sag+vib+settle;
+        
+        const twistAngle=prog*Math.PI*twistFreq+phaseOffset+tension*t*0.5;
+        const localRadius=ropeRadiusVar*(0.85+fbm(prog*5+t*0.3)*0.3);
+        
+        const offsetY=Math.sin(twistAngle)*localRadius*0.8*dir;
+        const visibility=Math.cos(twistAngle);
+        
+        if(visibility>0||true){
+          const y=cy+offsetY;
+          if(!started){ctx.moveTo(x,y);started=true;}
+          else ctx.lineTo(x,y);
+        }
+      }
+      
+      const alpha=0.15+tension*0.1;
+      ctx.strokeStyle=dir>0?`rgba(245,240,230,${alpha})`:`rgba(120,110,95,${alpha})`;
+      ctx.lineWidth=2+tension*1;
+      ctx.stroke();
+    }
+  }
+  
+  // Draw individual fibers
+  const time=reducedMotion?t:t*1.5;
+  for(const fiber of fibers){
+    const prog=fiber.ropePos;
+    const x=prog*w;
+    const center=getRopeCenter(x,0,w,h,isMobile);
+    const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+    const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+    const settle=reducedMotion?0:Math.sin(prog*8+t*1.5)*(1-tension)*5;
+    const cy=center.y+sag+vib+settle;
+    
+    const localRadius=ropeRadiusVar*(0.85+fbm(prog*5+t*0.3)*0.3);
+    const twistAngle=prog*Math.PI*twistFreq+fiber.baseAngle+tension*time*0.3;
+    
+    const depth=Math.sin(twistAngle);
+    const lateral=Math.cos(twistAngle);
+    
+    // Only draw fibers on visible side mostly
+    if(depth<-0.3&&Math.random()>0.1)continue;
+    
+    const fx=x+lateral*localRadius*0.3;
+    const fy=cy+depth*localRadius*0.9;
+    
+    // Twitch effect increases with low tension
+    const twitch=reducedMotion?0:
+      Math.sin(time*fiber.frays[0].speed+fiber.twitchPhase)*
+      (1-tension)*1.5;
+    
+    // Splay outward when tension increases
+    const splay=tension*3*(fiber.exposure>0.6?1:0.3);
+    
+    const fiberLen=fiber.length*(3+tension*5);
+    const angle=twistAngle*0.5+fiber.frays[0].offset+twitch*0.1;
+    
+    const ex=fx+Math.cos(angle)*fiberLen+splay*lateral;
+    const ey=fy+Math.sin(angle)*fiberLen*0.3+twitch;
+    
+    // Color based on exposure and depth
+    const brightness=mix(0.4,1,(depth+1)*0.5)*fiber.exposure;
+    const r=Math.round(mix(168,245,brightness));
+    const g=Math.round(mix(159,240,brightness));
+    const b=Math.round(mix(145,230,brightness));
+    const alpha=clamp(0.3+depth*0.4+tension*0.2,0.1,0.8);
+    
+    ctx.beginPath();
+    ctx.moveTo(fx,fy);
+    
+    // Curved fiber
+    const cx1=fx+Math.cos(angle)*fiberLen*0.3;
+    const cy1=fy+fiber.frays[0].curl*fiberLen*0.5+twitch;
+    ctx.quadraticCurveTo(cx1,cy1,ex,ey);
+    
+    ctx.strokeStyle=`rgba(${r},${g},${b},${alpha})`;
+    ctx.lineWidth=0.5+Math.random()*0.8;
+    ctx.stroke();
+  }
+  
+  // Highlight pass - bright spots where light hits
+  for(let i=0;i<segments;i+=3){
+    const prog=i/segments;
+    const x=prog*w;
+    const center=getRopeCenter(x,0,w,h,isMobile);
+    const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+    const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+    const cy=center.y+sag+vib;
+    
+    const twistAngle=prog*Math.PI*twistFreq+tension*time*0.3;
+    const highlight=Math.pow(clamp(Math.sin(twistAngle),0,1),3);
+    
+    if(highlight>0.3){
+      const localRadius=ropeRadiusVar*0.7;
+      const hx=x;
+      const hy=cy-localRadius*0.5;
+      
+      const glow=ctx.createRadialGradient(hx,hy,0,hx,hy,localRadius*0.6);
+      glow.addColorStop(0,`rgba(245,240,230,${highlight*0.4*tension})`);
+      glow.addColorStop(1,'rgba(245,240,230,0)');
+      ctx.fillStyle=glow;
+      ctx.fillRect(hx-localRadius,hy-localRadius,localRadius*2,localRadius*2);
+    }
+  }
+  
+  // Dust particles floating
+  if(!reducedMotion){
+    for(let i=0;i<15;i++){
+      const seed=hash(i*137.5);
+      const px=((seed*w)+t*20*(0.5+seed))%w;
+      const py=((hash(i*73.1)*h)+t*5*(0.3+hash(i*31)))%h;
+      const size=0.5+seed*1.5;
+      const alpha=0.1+hash(i*97)*0.15;
+      ctx.beginPath();
+      ctx.arc(px,py,size,0,Math.PI*2);
+      ctx.fillStyle=`rgba(224,214,200,${alpha})`;
+      ctx.fill();
+    }
+  }
+  
+  // Hard shadow between twists (harsh overhead light)
+  for(let i=0;i<segments;i+=2){
+    const prog=i/segments;
+    const x=prog*w;
+    const center=getRopeCenter(x,0,w,h,isMobile);
+    const sag=reducedMotion?0:(1-tension)*20*Math.sin(prog*Math.PI);
+    const vib=reducedMotion?0:Math.sin(prog*25+t*4)*(3-tension*3);
+    const cy=center.y+sag+vib;
+    
+    const twistAngle=prog*Math.PI*twistFreq+tension*time*0.3;
+    const shadowStrength=Math.pow(clamp(-Math.sin(twistAngle),0,1),2);
+    
+    if(shadowStrength>0.4){
+      const localRadius=ropeRadiusVar;
+      ctx.beginPath();
+      ctx.rect(x-localRadius*0.3,cy+localRadius*0.2,localRadius*0.6,localRadius*0.4);
+      ctx.fillStyle=`rgba(100,90,75,${shadowStrength*0.15})`;
+      ctx.fill();
+    }
+  }
+  
+  // Tension indicator text
+  ctx.font=`${isMobile?10:12}px monospace`;
+  ctx.fillStyle=`rgba(168,159,145,${0.3+tension*0.3})`;
+  ctx.textAlign='center';
+  ctx.fillText(`tension: ${(tension*100).toFixed(0)}%`,w/2,h-(isMobile?30:40));
+  
+  if(!mouseDown&&!reducedMotion){
+    ctx.fillStyle=`rgba(168,159,145,${0.2+Math.sin(t*2)*0.1})`;
+    ctx.fillText(isMobile?'tap and hold':'click and hold to increase tension',w/2,h-(isMobile?16:22));
+  }
+  
+  ctx.restore();
+  requestAnimationFrame(draw);
+}
+
+// Interaction
+canvas.addEventListener('mousedown',()=>{mouseDown=true});
+canvas.addEventListener('mouseup',()=>{mouseDown=false});
+canvas.addEventListener('mouseleave',()=>{mouseDown=false});
+canvas.addEventListener('touchstart',(e)=>{e.preventDefault();mouseDown=true},{passive:false});
+canvas.addEventListener('touchend',()=>{mouseDown=false});
+canvas.addEventListener('touchcancel',()=>{mouseDown=false});
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

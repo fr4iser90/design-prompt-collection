@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Ferrofluid Kerning</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0a;font-family:'Inter','Arial Black',sans-serif;-webkit-font-smoothing:antialiased}
+canvas{display:block;width:100vw;height:100vh;cursor:none;touch-action:none}
+#info{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);color:#333;font-size:11px;letter-spacing:.12em;text-transform:uppercase;pointer-events:none;z-index:10;transition:opacity .6s}
+@media(prefers-reduced-motion:reduce){#info::after{content:' · Motion reduced';color:#555}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info">Move cursor to attract the fluid</div>
+<script>
+// ─── Configuration ────────────────────────────────────────────
+const CFG = {
+  text: 'FERROFLUID',
+  subtext: 'KERNING',
+  bgColor: '#0a0a0a',
+  textColor: '#2b2b2b',
+  spikeColor: '#ffffff',
+  shadowColor: '#444444',
+  influenceRadius: 160,
+  maxDisplace: 55,
+  springStiffness: 0.06,
+  damping: 0.72,
+  volumeConservationFactor: 0.15,
+  spikeNoiseScale: 0.03,
+  spikeFrequency: 6,
+  mobileMaxDisplace: 20,
+  mobileInfluenceRadius: 100,
+};
+
+const isMobile = /Mobi|Android/i.test(navigator.userAgent) || window.innerWidth < 768;
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (isMobile) {
+  CFG.influenceRadius = CFG.mobileInfluenceRadius;
+  CFG.maxDisplace = CFG.mobileMaxDisplace;
+}
+
+// ─── Canvas Setup ─────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  buildLetters();
+}
+
+// ─── Mouse / Touch State ─────────────────────────────────────
+const mouse = { x: -9999, y: -9999, active: false };
+canvas.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+canvas.addEventListener('mouseleave', () => { mouse.active = false; mouse.x = -9999; mouse.y = -9999; });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY; mouse.active = true;
+}, { passive: false });
+canvas.addEventListener('touchend', () => { mouse.active = false; mouse.x = -9999; mouse.y = -9999; });
+
+// ─── Letter Class with Spring Physics ────────────────────────
+class Letter {
+  constructor(char, baseX, baseY, fontSize) {
+    this.char = char;
+    this.baseX = baseX;
+    this.baseY = baseY;
+    this.fontSize = fontSize;
+
+    // Measure character width
+    ctx.font = `900 ${fontSize}px Inter, Arial Black, sans-serif`;
+    this.width = ctx.measureText(char).width;
+
+    // Current displacement (spring state)
+    this.dx = 0; this.dy = 0;
+    this.vx = 0; this.vy = 0;
+
+    // Target displacement from magnet
+    this.targetDx = 0; this.targetDy = 0;
+
+    // Deformation intensity [0..1]
+    this.intensity = 0;
+    this.targetIntensity = 0;
+
+    // Spike seed for noise variation
+    this.seed = Math.random() * 1000;
+
+    // Volume conservation offset
+    this.volDx = 0; this.volTargetDx = 0;
+  }
+
+  get centerX() { return this.baseX + this.width / 2 + this.dx + this.volDx; }
+  get centerY() { return this.baseY; }
+
+  update(magnetX, magnetY, magnetActive, neighbors) {
+    const cx = this.baseX + this.width / 2;
+    const cy = this.baseY - this.fontSize * 0.35;
+
+    if (magnetActive && !prefersReducedMotion) {
+      const distX = magnetX - cx;
+      const distY = magnetY - cy;
+      const dist = Math.sqrt(distX * distX + distY * distY);
+      const radius = CFG.influenceRadius;
+
+      if (dist < radius) {
+        // Exponential falloff
+        const proximity = 1 - dist / radius;
+        const falloff = Math.pow(proximity, 2.5);
+
+        // Direction towards magnet
+        const angle = Math.atan2(distY, distX);
+        const displaceMag = falloff * CFG.maxDisplace;
+
+        this.targetDx = Math.cos(angle) * displaceMag;
+        this.targetDy = Math.sin(angle) * displaceMag;
+        this.targetIntensity = falloff;
+      } else {
+        this.targetDx = 0;
+        this.targetDy = 0;
+        this.targetIntensity = 0;
+      }
+    } else {
+      this.targetDx = 0;
+      this.targetDy = 0;
+      this.targetIntensity = 0;
+    }
+
+    // Volume conservation from neighbors
+    let totalNeighborPush = 0;
+    for (const n of neighbors) {
+      if (n === this) continue;
+      const push = n.intensity * CFG.volumeConservationFactor * CFG.maxDisplace;
+      const dir = (this.baseX > n.baseX) ? 1 : -1;
+      totalNeighborPush += dir * push;
+    }
+    this.volTargetDx = totalNeighborPush;
+
+    // Spring physics
+    if (prefersReducedMotion) {
+      this.dx = 0; this.dy = 0; this.intensity = 0; this.volDx = 0;
+      return;
+    }
+
+    const ax = (this.targetDx - this.dx) * CFG.springStiffness;
+    const ay = (this.targetDy - this.dy) * CFG.springStiffness;
+    this.vx = (this.vx + ax) * CFG.damping;
+    this.vy = (this.vy + ay) * CFG.damping;
+    this.dx += this.vx;
+    this.dy += this.vy;
+
+    // Intensity spring (faster response)
+    this.intensity += (this.targetIntensity - this.intensity) * 0.12;
+
+    // Volume spring
+    this.volDx += (this.volTargetDx - this.volDx) * 0.08;
+  }
+}
+
+// ─── Build Letters Layout ────────────────────────────────────
+let letters = [];
+let subLetters = [];
+
+function buildLetters() {
+  letters = [];
+  subLetters = [];
+
+  const mainSize = Math.min(W * 0.11, H * 0.18, 140);
+  const subSize = mainSize * 0.45;
+  const mainY = H * 0.42;
+  const subY = H * 0.58;
+
+  // Main text
+  ctx.font = `900 ${mainSize}px Inter, Arial Black, sans-serif`;
+  const mainWidth = ctx.measureText(CFG.text).width;
+  let mx = (W - mainWidth) / 2;
+
+  for (let i = 0; i < CFG.text.length; i++) {
+    const ch = CFG.text[i];
+    const w = ctx.measureText(ch).width;
+    letters.push(new Letter(ch, mx, mainY, mainSize));
+    mx += w - mainSize * 0.04; // tight kerning
+  }
+
+  // Sub text
+  ctx.font = `900 ${subSize}px Inter, Arial Black, sans-serif`;
+  const subWidth = ctx.measureText(CFG.subtext).width;
+  let sx = (W - subWidth) / 2;
+
+  for (let i = 0; i < CFG.subtext.length; i++) {
+    const ch = CFG.subtext[i];
+    const w = ctx.measureText(ch).width;
+    subLetters.push(new Letter(ch, sx, subY, subSize));
+    sx += w - subSize * 0.04;
+  }
+}
+
+// ─── Noise Function (Simplex-like) ──────────────────────────
+function noise(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function smoothNoise(x) {
+  const i = Math.floor(x);
+  const f = x - i;
+  const t = f * f * (3 - 2 * f);
+  return noise(i, 0) * (1 - t) + noise(i + 1, 0) * t;
+}
+
+// ─── Draw Deformed Letter ────────────────────────────────────
+function drawLetter(letter, time) {
+  const { char, baseX, baseY, fontSize, dx, dy, intensity, volDx, seed } = letter;
+  if (!char || char === ' ') return;
+
+  const x = baseX + dx + volDx;
+  const y = baseY + dy;
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Inter, Arial Black, sans-serif`;
+  ctx.textBaseline = 'alphabetic';
+
+  if (intensity < 0.01) {
+    // No deformation — draw normally
+    ctx.fillStyle = CFG.textColor;
+    ctx.fillText(char, x, y);
+    ctx.restore();
+    return;
+  }
+
+  // Deformation: render in horizontal slices with displacement
+  const metrics = ctx.measureText(char);
+  const charTop = y - fontSize * 0.85;
+  const charBot = y + fontSize * 0.15;
+  const charH = charBot - charTop;
+  const slices = Math.max(12, Math.floor(charH / 2));
+
+  // Calculate spike direction (towards mouse)
+  const magnetAngle = Math.atan2(mouse.y - letter.centerY, mouse.x - letter.centerX);
+
+  for (let s = 0; s < slices; s++) {
+    const sy = charTop + (s / slices) * charH;
+    const sh = charH / slices + 1;
+    const normalY = (sy - charTop) / charH; // 0=top, 1=bottom
+
+    // Slice displacement varies by vertical position
+    // Middle slices get more displacement (closer to center of gravity)
+    const sliceFalloff = 1 - Math.pow(Math.abs(normalY - 0.5) * 2, 1.5);
+
+    // Spike noise for ferrofluid look
+    const noiseVal = smoothNoise(s * CFG.spikeNoiseScale + seed + time * 0.002);
+    const spikeBoost = intensity * (0.8 + noiseVal * 0.6);
+
+    const sliceDx = dx * sliceFalloff * spikeBoost;
+    const sliceDy = dy * sliceFalloff * spikeBoost;
+
+    // Clip and draw this slice
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - 5, sy, metrics.width + 10, sh);
+    ctx.clip();
+
+    // Base color darkens slightly at edges
+    const edgeDarken = 1 - Math.abs(normalY - 0.5) * 0.3;
+    const r = Math.round(0x2b * edgeDarken);
+    ctx.fillStyle = `rgb(${r},${r},${r})`;
+    ctx.fillText(char, x + sliceDx, y + sliceDy);
+
+    // Specular highlight on spikes (bright white on strong displacement)
+    if (intensity > 0.3 && sliceFalloff > 0.5) {
+      const specIntensity = (intensity - 0.3) / 0.7 * sliceFalloff;
+      ctx.globalAlpha = specIntensity * 0.6;
+      ctx.fillStyle = CFG.spikeColor;
+
+      // Offset slightly toward magnet for specular
+      ctx.fillText(char, x + sliceDx + Math.cos(magnetAngle) * 1.5,
+                           y + sliceDy + Math.sin(magnetAngle) * 1.5);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  // Draw spike protrusions as additional geometry
+  if (intensity > 0.15) {
+    drawSpikes(letter, time);
+  }
+
+  // Shadow/depth layer underneath
+  if (intensity > 0.05) {
+    ctx.globalAlpha = intensity * 0.3;
+    ctx.fillStyle = CFG.shadowColor;
+    ctx.filter = `blur(${3 + intensity * 5}px)`;
+    ctx.fillText(char, x + dx * 0.3, y + dy * 0.3 + 2);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+}
+
+// ─── Ferrofluid Spike Rendering ──────────────────────────────
+function drawSpikes(letter, time) {
+  const { char, baseX, baseY, fontSize, dx, dy, intensity, seed } = letter;
+
+  const cx = baseX + fontSize * 0.35;
+  const cy = baseY - fontSize * 0.35;
+
+  const numSpikes = Math.floor(3 + intensity * 8);
+  const angle = Math.atan2(mouse.y - cy, mouse.x - cx);
+
+  ctx.save();
+  ctx.font = `900 ${fontSize}px Inter, Arial Black, sans-serif`;
+
+  for (let i = 0; i < numSpikes; i++) {
+    const t = i / numSpikes;
+    const noiseT = smoothNoise(t * 10 + seed + time * 0.003);
+
+    // Spread spikes around the attraction axis
+    const spread = (noiseT - 0.5) * Math.PI * 0.8;
+    const spikeAngle = angle + spread;
+
+    // Spike origin on letter edge (approximate)
+    const originX = cx + Math.cos(spikeAngle) * fontSize * 0.3 + dx * 0.5;
+    const originY = cy + Math.sin(spikeAngle) * fontSize * 0.3 + dy * 0.5;
+
+    // Spike length based on intensity and noise
+    const spikeLen = intensity * (20 + noiseT * 35) * (0.5 + t * 0.5);
+
+    if (spikeLen < 3) continue;
+
+    // Spike tip position
+    const tipX = originX + Math.cos(spikeAngle) * spikeLen;
+    const tipY = originY + Math.sin(spikeAngle) * spikeLen;
+
+    // Draw conical spike using quadratic curves
+    const perpAngle = spikeAngle + Math.PI / 2;
+    const baseWidth = 2 + intensity * 4;
+
+    ctx.beginPath();
+    ctx.moveTo(originX + Math.cos(perpAngle) * baseWidth,
+               originY + Math.sin(perpAngle) * baseWidth);
+    ctx.quadraticCurveTo(
+      originX + Math.cos(spikeAngle) * spikeLen * 0.6 + Math.cos(perpAngle) * baseWidth * 0.5,
+      originY + Math.sin(spikeAngle) * spikeLen * 0.6 + Math.sin(perpAngle) * baseWidth * 0.5,
+      tipX, tipY
+    );
+    ctx.quadraticCurveTo(
+      originX + Math.cos(spikeAngle) * spikeLen * 0.6 - Math.cos(perpAngle) * baseWidth * 0.5,
+      originY + Math.sin(spikeAngle) * spikeLen * 0.6 - Math.sin(perpAngle) * baseWidth * 0.5,
+      originX - Math.cos(perpAngle) * baseWidth,
+      originY - Math.sin(perpAngle) * baseWidth
+    );
+    ctx.closePath();
+
+    // Gradient fill for spike
+    const grad = ctx.createLinearGradient(originX, originY, tipX, tipY);
+    grad.addColorStop(0, CFG.textColor);
+    grad.addColorStop(0.6, `rgba(60,60,60,${intensity})`);
+    grad.addColorStop(1, `rgba(255,255,255,${intensity * 0.8})`);
+
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// ─── Magnetic Field Lines (Subtle Background Effect) ─────────
+function drawFieldLines(time) {
+  if (!mouse.active || prefersReducedMotion) return;
+
+  const maxDist = CFG.influenceRadius * 1.5;
+  ctx.save();
+  ctx.globalAlpha = 0.04;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.5;
+
+  for (let ring = 0; ring < 3; ring++) {
+    const r = 30 + ring * 40 + Math.sin(time * 0.002 + ring) * 10;
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// ─── Cursor Glow ─────────────────────────────────────────────
+function drawCursor(time) {
+  if (!mouse.active || prefersReducedMotion) return;
+
+  const pulseR = 6 + Math.sin(time * 0.004) * 2;
+
+  ctx.save();
+
+  // Outer glow
+  const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 40);
+  grad.addColorStop(0, 'rgba(255,255,255,0.08)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(mouse.x, mouse.y, 40, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner dot
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.arc(mouse.x, mouse.y, pulseR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ─── Ambient Particles ──────────────────────────────────────
+const particles = [];
+for (let i = 0; i < 30; i++) {
+  particles.push({
+    x: Math.random() * 2000,
+    y: Math.random() * 1200,
+    r: Math.random() * 1.5 + 0.3,
+    speed: Math.random() * 0.3 + 0.05,
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
+function drawParticles(time) {
+  if (prefersReducedMotion) return;
+  ctx.save();
+  for (const p of particles) {
+    const px = p.x + Math.sin(time * 0.001 + p.phase) * 20;
+    const py = p.y + Math.cos(time * 0.0008 + p.phase * 1.3) * 15;
+
+    // Attraction towards mouse
+    let drawX = px % W;
+    let drawY = py % H;
+
+    if (mouse.active) {
+      const ddx = mouse.x - drawX;
+      const ddy = mouse.y - drawY;
+      const dd = Math.sqrt(ddx * ddx + ddy * ddy);
+      if (dd < CFG.influenceRadius * 2 && dd > 1) {
+        const pull = (1 - dd / (CFG.influenceRadius * 2)) * 0.3;
+        drawX += ddx * pull;
+        drawY += ddy * pull;
+      }
+    }
+
+    const alpha = 0.15 + Math.sin(time * 0.002 + p.phase) * 0.05;
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.beginPath();
+    ctx.arc(drawX, drawY, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ─── Main Render Loop ────────────────────────────────────────
+let startTime = performance.now();
+
+function render(now) {
+  const time = now - startTime;
+
+  // Clear
+  ctx.fillStyle = CFG.bgColor;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle vignette
+  const vigGrad = ctx.createRadialGradient(W/2, H/2, W*0.2, W/2, H/2, W*0.8);
+  vigGrad.addColorStop(0, 'rgba(10,10,10,0)');
+  vigGrad.addColorStop(1, 'rgba(0,0,0,0.4)');
+  ctx.fillStyle = vigGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Update & draw all letters
+  const allLetters = [...letters, ...subLetters];
+
+  for (const l of allLetters) {
+    l.update(mouse.x, mouse.y, mouse.active, allLetters);
+  }
+
+  // Draw field lines behind text
+  drawFieldLines(time);
+  drawParticles(time);
+
+  // Draw shadows first (behind)
+  for (const l of allLetters) {
+    if (l.intensity > 0.05 && !prefersReducedMotion) {
+      ctx.save();
+      ctx.font = `900 ${l.fontSize}px Inter, Arial Black, sans-serif`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.globalAlpha = l.intensity * 0.25;
+      ctx.fillStyle = CFG.shadowColor;
+      ctx.filter = `blur(${4 + l.intensity * 8}px)`;
+      ctx.fillText(l.char, l.baseX + l.dx * 0.4 + l.volDx, l.baseY + l.dy * 0.4 + 4);
+      ctx.filter = 'none';
+      ctx.restore();
+    }
+  }
+
+  // Draw main letters
+  for (const l of letters) {
+    drawLetter(l, time);
+  }
+
+  // Draw sub letters
+  for (const l of subLetters) {
+    drawLetter(l, time);
+  }
+
+  // Cursor
+  drawCursor(time);
+
+  requestAnimationFrame(render);
+}
+
+// ─── Initialize ──────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+
+// Fade out info text after 4 seconds
+setTimeout(() => {
+  const info = document.getElementById('info');
+  if (info) info.style.opacity = '0';
+}, 4000);
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basalt Column Cooling</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1917;font-family:'Roboto Mono',monospace}
+#root{position:relative;width:100%;height:100%}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#baseCanvas{z-index:1}
+#hazeCanvas{z-index:2;opacity:.35;pointer-events:none}
+#dustCanvas{z-index:3;pointer-events:none}
+
+.hud{position:absolute;z-index:10;pointer-events:none;color:#d4cfc4;opacity:0;animation:hudIn 2s ease-out 1s forwards}
+.hud-top-left{top:clamp(16px,4vw,40px);left:clamp(16px,4vw,40px)}
+.hud-bottom-right{bottom:clamp(16px,4vw,40px);right:clamp(16px,4vw,40px);text-align:right}
+.hud-label{font-size:clamp(8px,1.2vw,11px);letter-spacing:.15em;text-transform:uppercase;line-height:1.8;opacity:.7}
+.hud-value{font-size:clamp(11px,1.6vw,15px);font-weight:400;letter-spacing:.08em}
+.temp-bar{width:clamp(60px,10vw,120px);height:2px;background:#3a3a38;margin-top:4px;border-radius:1px;overflow:hidden}
+.temp-fill{height:100%;background:linear-gradient(90deg,#f2eadd,#d4cfc4);width:100%;transition:width .3s linear;border-radius:1px}
+
+.brand{position:absolute;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;opacity:0;animation:brandPulse 8s ease-in-out 2s forwards}
+.brand h1{font-size:clamp(14px,2.5vw,22px);font-weight:300;letter-spacing:.35em;text-transform:uppercase;color:#d4cfc4;text-shadow:0 0 30px rgba(58,58,56,.8)}
+.brand .sub{font-size:clamp(7px,1vw,10px);letter-spacing:.5em;color:#8a857c;margin-top:6px}
+
+.vignette{position:absolute;top:0;left:0;width:100%;height:100%;z-index:5;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(26,25,23,.6) 100%)}
+
+@keyframes hudIn{to{opacity:1}}
+@keyframes brandPulse{0%{opacity:0}15%{opacity:.6}50%{opacity:.6}85%{opacity:0}100%{opacity:0}}
+
+@media(prefers-reduced-motion:reduce){
+  .hud{animation:none;opacity:1}
+  .brand{animation:none;opacity:.3}
+}
+</style>
+</head>
+<body>
+<div id="root">
+  <canvas id="baseCanvas"></canvas>
+  <canvas id="hazeCanvas"></canvas>
+  <canvas id="dustCanvas"></canvas>
+  <div class="vignette"></div>
+
+  <div class="brand">
+    <h1>Basalt Column Cooling</h1>
+    <div class="sub">Columnar Jointing Simulation</div>
+  </div>
+
+  <div class="hud hud-top-left">
+    <div class="hud-label">Temperature</div>
+    <div class="hud-value" id="tempReadout">1100°C</div>
+    <div class="temp-bar"><div class="temp-fill" id="tempFill"></div></div>
+  </div>
+
+  <div class="hud hud-bottom-right">
+    <div class="hud-label">Structure</div>
+    <div class="hud-value">Hexagonal</div>
+    <div class="hud-label" style="margin-top:8px">Phase</div>
+    <div class="hud-value" id="phaseReadout">Solidification</div>
+  </div>
+</div>
+
+<script>
+// ─── Configuration ───
+const PALETTE = {
+  darkStone: [58,58,56],
+  lightStone: [212,207,196],
+  highlight: [242,234,221],
+  shadow: [34,33,31],
+  hotGlow: [180,60,20]
+};
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let width, height, dpr;
+let baseCtx, hazeCtx, dustCtx;
+let baseCvs, hazeCvs, dustCvs;
+
+// ─── Voronoi / Hexagonal Grid ───
+class Cell {
+  constructor(cx, cy, id) {
+    this.cx = cx; this.cy = cy; this.id = id;
+    this.polygon = [];
+    this.coolProgress = 0; // 0=hot, 1=cooled
+    this.crackWidth = 0;
+    this.coolSpeed = 0.3 + Math.random() * 0.5;
+    this.noiseOffset = Math.random() * 1000;
+  }
+}
+
+let cells = [];
+let crackSegments = [];
+let coolingCenters = [];
+let globalTime = 0;
+let cycleLength = 20; // seconds for full cycle
+let zoomScale = 1;
+let zoomTarget = 1;
+
+// Simplex-like noise
+function noise2D(x, y) {
+  const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function fbm(x, y, octaves = 4) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * (noise2D(x * freq, y * freq) * 2 - 1);
+    amp *= 0.5;
+    freq *= 2.0;
+  }
+  return val;
+}
+
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = noise2D(ix, iy);
+  const n10 = noise2D(ix + 1, iy);
+  const n01 = noise2D(ix, iy + 1);
+  const n11 = noise2D(ix + 1, iy + 1);
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sy;
+}
+
+// Generate hex grid with slight irregularity
+function generateHexGrid(w, h) {
+  cells = [];
+  const baseSize = Math.min(w, h) * (Math.min(w,h) < 500 ? 0.12 : 0.09);
+  const cols = Math.ceil(w / (baseSize * 1.5)) + 3;
+  const rows = Math.ceil(h / (baseSize * Math.sqrt(3))) + 3;
+  let id = 0;
+
+  for (let row = -1; row < rows; row++) {
+    for (let col = -1; col < cols; col++) {
+      const offset = (row % 2) * baseSize * 0.75;
+      const jitterX = (smoothNoise(col * 0.7 + 0.3, row * 0.7 + 0.7) - 0.5) * baseSize * 0.15;
+      const jitterY = (smoothNoise(col * 0.7 + 5.3, row * 0.7 + 3.1) - 0.5) * baseSize * 0.15;
+      const cx = col * baseSize * 1.5 + offset + jitterX;
+      const cy = row * baseSize * Math.sqrt(3) + jitterY;
+      const cell = new Cell(cx, cy, id++);
+      cells.push(cell);
+    }
+  }
+
+  // Compute Voronoi polygons via clipping
+  computeVoronoiPolygons(w, h);
+
+  // Set cooling centers — propagate from a few points
+  const numCenters = 3 + Math.floor(Math.random() * 3);
+  coolingCenters = [];
+  for (let i = 0; i < numCenters; i++) {
+    coolingCenters.push({
+      x: w * (0.2 + Math.random() * 0.6),
+      y: h * (0.2 + Math.random() * 0.6),
+      radius: 0,
+      maxRadius: Math.max(w, h) * 1.2,
+      speed: 0.15 + Math.random() * 0.1
+    });
+  }
+}
+
+function computeVoronoiPolygons(w, h) {
+  // Simplified: create hexagonal polygons around each cell center
+  const margin = 2;
+  for (const cell of cells) {
+    const size = Math.min(w, h) * 0.09;
+    const angles = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      const r = size * (0.9 + smoothNoise(cell.cx * 0.01 + i, cell.cy * 0.01) * 0.2);
+      angles.push({ x: cell.cx + Math.cos(a) * r, y: cell.cy + Math.sin(a) * r });
+    }
+    cell.polygon = angles;
+  }
+}
+
+// Compute crack edges between adjacent cells
+function buildCrackNetwork() {
+  crackSegments = [];
+  const seen = new Set();
+  const threshold = Math.min(width, height) * 0.12;
+
+  for (let i = 0; i < cells.length; i++) {
+    for (let j = i + 1; j < cells.length; j++) {
+      const dx = cells[i].cx - cells[j].cx;
+      const dy = cells[i].cy - cells[j].cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < threshold) {
+        const key = `${Math.min(i,j)}_${Math.max(i,j)}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          crackSegments.push({
+            ax: cells[i].cx, ay: cells[i].cy,
+            bx: cells[j].cx, by: cells[j].cy,
+            progress: 0,
+            depth: 0,
+            cellA: i, cellB: j
+          });
+        }
+      }
+    }
+  }
+}
+
+// ─── Dust Particles ───
+class DustParticle {
+  constructor(w, h) {
+    this.reset(w, h);
+    this.x = Math.random() * w;
+  }
+  reset(w, h) {
+    this.x = w + 10;
+    this.y = Math.random() * h;
+    this.size = 0.5 + Math.random() * 2;
+    this.speedX = -(0.2 + Math.random() * 0.6);
+    this.speedY = (Math.random() - 0.5) * 0.15;
+    this.opacity = 0.1 + Math.random() * 0.4;
+    this.life = 1;
+    this.wobblePhase = Math.random() * Math.PI * 2;
+    this.wobbleSpeed = 0.5 + Math.random() * 1.5;
+  }
+  update(dt, w, h) {
+    this.x += this.speedX * dt * 60;
+    this.y += this.speedY * dt * 60 + Math.sin(globalTime * this.wobbleSpeed + this.wobblePhase) * 0.1;
+    this.life -= dt * 0.02;
+    if (this.x < -10 || this.life <= 0) this.reset(w, h);
+  }
+}
+
+let dustParticles = [];
+
+// ─── Heat Haze ───
+let hazeTime = 0;
+
+// ─── Init ───
+function init() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = window.innerWidth;
+  height = window.innerHeight;
+
+  baseCvs = document.getElementById('baseCanvas');
+  hazeCvs = document.getElementById('hazeCanvas');
+  dustCvs = document.getElementById('dustCanvas');
+
+  baseCvs.width = width * dpr;
+  baseCvs.height = height * dpr;
+  hazeCvs.width = Math.floor(width * dpr * 0.25);
+  hazeCvs.height = Math.floor(height * dpr * 0.25);
+  dustCvs.width = width * dpr;
+  dustCvs.height = height * dpr;
+
+  baseCtx = baseCvs.getContext('2d');
+  hazeCtx = hazeCvs.getContext('2d');
+  dustCtx = dustCvs.getContext('2d');
+
+  baseCtx.scale(dpr, dpr);
+  dustCtx.scale(dpr, dpr);
+
+  generateHexGrid(width, height);
+  buildCrackNetwork();
+
+  dustParticles = [];
+  const numDust = reducedMotion ? 0 : 60;
+  for (let i = 0; i < numDust; i++) {
+    dustParticles.push(new DustParticle(width, height));
+  }
+
+  globalTime = 0;
+}
+
+// ─── Color helpers ───
+function lerpColor(c1, c2, t) {
+  return [
+    c1[0] + (c2[0] - c1[0]) * t,
+    c1[1] + (c2[1] - c1[1]) * t,
+    c1[2] + (c2[2] - c1[2]) * t
+  ];
+}
+
+function colorStr(c, a = 1) {
+  return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
+}
+
+// ─── Update Logic ───
+function getDistanceFromCenter(x, y) {
+  let minDist = Infinity;
+  for (const cc of coolingCenters) {
+    const dx = x - cc.x, dy = y - cc.y;
+    minDist = Math.min(minDist, Math.sqrt(dx * dx + dy * dy));
+  }
+  return minDist;
+}
+
+function update(dt) {
+  globalTime += dt;
+
+  // Cycle time
+  const cycleT = (globalTime % cycleLength) / cycleLength;
+
+  // Update cooling centers
+  for (const cc of coolingCenters) {
+    cc.radius = Math.min(cc.radius + cc.speed * dt * 60, cc.maxRadius);
+  }
+
+  // Update cell cooling
+  for (const cell of cells) {
+    const dist = getDistanceFromCenter(cell.cx, cell.cy);
+    const targetCool = Math.min(dist / (Math.min(width, height) * 0.5), 1);
+    const coolRate = 0.3 * dt;
+    cell.coolProgress += (targetCool - cell.coolProgress) * coolRate;
+    cell.coolProgress = Math.max(0, Math.min(1, cell.coolProgress));
+  }
+
+  // Update cracks
+  for (const seg of crackSegments) {
+    const midX = (seg.ax + seg.bx) / 2;
+    const midY = (seg.ay + seg.by) / 2;
+    const dist = getDistanceFromCenter(midX, midY);
+    const maxR = Math.max(...coolingCenters.map(c => c.radius));
+    const targetProg = Math.min((maxR - dist) / 200, 1);
+    seg.progress += (Math.max(0, targetProg) - seg.progress) * 0.8 * dt;
+    seg.progress = Math.max(0, Math.min(1, seg.progress));
+
+    const cellCoolAvg = ((cells[seg.cellA]?.coolProgress || 0) + (cells[seg.cellB]?.coolProgress || 0)) / 2;
+    seg.depth = seg.progress * (0.5 + cellCoolAvg * 0.5);
+  }
+
+  // Zoom out over cycle
+  zoomTarget = 1.0 + cycleT * 0.15;
+  zoomScale += (zoomTarget - zoomScale) * 0.02;
+
+  // Dust
+  for (const p of dustParticles) {
+    p.update(dt, width, height);
+  }
+
+  // Update HUD
+  const avgCool = cells.reduce((s, c) => s + c.coolProgress, 0) / cells.length;
+  const temp = Math.round(1100 - avgCool * 700);
+  document.getElementById('tempReadout').textContent = `${temp}°C`;
+  document.getElementById('tempFill').style.width = `${(temp - 400) / 7}%`;
+
+  const phases = ['Solidification', 'Contraction', 'Jointing', 'Cooling'];
+  const phaseIdx = Math.min(Math.floor(cycleT * phases.length), phases.length - 1);
+  document.getElementById('phaseReadout').textContent = phases[phaseIdx];
+}
+
+// ─── Render ───
+function renderBase() {
+  const ctx = baseCtx;
+  ctx.save();
+
+  // Background
+  const bgGrad = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, Math.max(width,height)*0.7);
+  const avgCool = cells.reduce((s, c) => s + c.coolProgress, 0) / Math.max(cells.length, 1);
+  const bgColor = lerpColor([30,28,25], [45,43,40], avgCool);
+  bgGrad.addColorStop(0, colorStr(bgColor));
+  bgGrad.addColorStop(1, colorStr(PALETTE.shadow));
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Apply zoom
+  ctx.translate(width/2, height/2);
+  ctx.scale(zoomScale, zoomScale);
+  ctx.translate(-width/2, -height/2);
+
+  // Draw cells
+  for (const cell of cells) {
+    if (cell.polygon.length < 3) continue;
+
+    const cool = cell.coolProgress;
+    const noiseVal = smoothNoise(cell.cx * 0.02 + globalTime * 0.01, cell.cy * 0.02) * 0.1;
+
+    // Hot glow effect early on
+    const heatGlow = Math.max(0, 1 - cool * 3) * 0.3;
+
+    let baseColor = lerpColor(PALETTE.darkStone, PALETTE.lightStone, cool + noiseVal);
+    if (heatGlow > 0) {
+      baseColor = lerpColor(baseColor, PALETTE.hotGlow, heatGlow * (0.5 + 0.5 * Math.sin(globalTime * 2 + cell.noiseOffset)));
+    }
+
+    // Light direction (top-right)
+    const lightAngle = -Math.PI / 4;
+    const normalAngle = Math.atan2(cell.cy - height/2, cell.cx - width/2);
+    const lightFacing = Math.cos(lightAngle - normalAngle) * 0.15;
+
+    baseColor = [
+      Math.max(0, Math.min(255, baseColor[0] + lightFacing * 40)),
+      Math.max(0, Math.min(255, baseColor[1] + lightFacing * 38)),
+      Math.max(0, Math.min(255, baseColor[2] + lightFacing * 35))
+    ];
+
+    ctx.beginPath();
+    ctx.moveTo(cell.polygon[0].x, cell.polygon[0].y);
+    for (let i = 1; i < cell.polygon.length; i++) {
+      ctx.lineTo(cell.polygon[i].x, cell.polygon[i].y);
+    }
+    ctx.closePath();
+
+    // Surface texture gradient
+    const grad = ctx.createRadialGradient(
+      cell.cx - 10, cell.cy - 10, 0,
+      cell.cx, cell.cy, Math.min(width, height) * 0.08
+    );
+    grad.addColorStop(0, colorStr(lerpColor(baseColor, PALETTE.highlight, 0.05 + cool * 0.08)));
+    grad.addColorStop(1, colorStr(baseColor));
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Subtle edge definition as it cools
+    if (cool > 0.3) {
+      ctx.strokeStyle = colorStr(PALETTE.shadow, (cool - 0.3) * 0.3);
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    }
+  }
+
+  // Draw cracks with shadows
+  for (const seg of crackSegments) {
+    if (seg.progress < 0.01) continue;
+
+    const mx = (seg.ax + seg.bx) / 2;
+    const my = (seg.ay + seg.by) / 2;
+    const perpX = -(seg.by - seg.ay);
+    const perpY = seg.bx - seg.ax;
+    const len = Math.sqrt(perpX * perpX + perpY * perpY);
+    if (len === 0) continue;
+
+    const crackW = seg.progress * 3 * seg.depth;
+
+    // Shadow in crack (offset for directional light)
+    const shadowOffX = 2 * seg.depth;
+    const shadowOffY = 3 * seg.depth;
+
+    ctx.save();
+    ctx.globalAlpha = seg.depth * 0.8;
+
+    // Crack line
+    ctx.beginPath();
+    ctx.moveTo(seg.ax, seg.ay);
+    ctx.lineTo(seg.bx, seg.by);
+    ctx.strokeStyle = colorStr(PALETTE.shadow);
+    ctx.lineWidth = crackW;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Deep shadow side
+    ctx.beginPath();
+    ctx.moveTo(seg.ax + shadowOffX * 0.5, seg.ay + shadowOffY * 0.5);
+    ctx.lineTo(seg.bx + shadowOffX * 0.5, seg.by + shadowOffY * 0.5);
+    ctx.strokeStyle = colorStr([15, 14, 13], seg.depth * 0.5);
+    ctx.lineWidth = crackW * 0.6;
+    ctx.stroke();
+
+    // Highlight edge (opposite side)
+    ctx.beginPath();
+    ctx.moveTo(seg.ax - shadowOffX * 0.3, seg.ay - shadowOffY * 0.3);
+    ctx.lineTo(seg.bx - shadowOffX * 0.3, seg.by - shadowOffY * 0.3);
+    ctx.strokeStyle = colorStr(PALETTE.highlight, seg.depth * 0.15);
+    ctx.lineWidth = crackW * 0.3;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Surface noise texture overlay
+  drawSurfaceTexture(ctx);
+
+  ctx.restore();
+}
+
+// Pre-render surface texture
+let textureCanvas = null;
+function ensureTexture() {
+  if (textureCanvas && textureCanvas.width === Math.ceil(width/4) && textureCanvas.height === Math.ceil(height/4)) return;
+  textureCanvas = document.createElement('canvas');
+  textureCanvas.width = Math.ceil(width / 4);
+  textureCanvas.height = Math.ceil(height / 4);
+  const tc = textureCanvas.getContext('2d');
+  const imgData = tc.createImageData(textureCanvas.width, textureCanvas.height);
+  for (let i = 0; i < imgData.data.length; i += 4) {
+    const px = (i / 4) % textureCanvas.width;
+    const py = Math.floor((i / 4) / textureCanvas.width);
+    const n = smoothNoise(px * 0.15, py * 0.15);
+    const v = Math.floor(n * 40);
+    imgData.data[i] = v;
+    imgData.data[i+1] = v;
+    imgData.data[i+2] = v;
+    imgData.data[i+3] = 25;
+  }
+  tc.putImageData(imgData, 0, 0);
+}
+
+function drawSurfaceTexture(ctx) {
+  ensureTexture();
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(textureCanvas, 0, 0, width, height);
+  ctx.restore();
+}
+
+function renderHaze() {
+  if (reducedMotion) return;
+  const ctx = hazeCtx;
+  const w = hazeCvs.width;
+  const h = hazeCvs.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Heat shimmer bands
+  for (let y = 0; y < h; y += 2) {
+    const shift = Math.sin(y * 0.05 + globalTime * 1.5) * 3 + Math.sin(y * 0.12 + globalTime * 0.8) * 2;
+    const alpha = 0.02 + Math.sin(y * 0.03 + globalTime * 0.5) * 0.015;
+    ctx.fillStyle = colorStr(PALETTE.highlight, Math.max(0, alpha));
+    ctx.fillRect(shift, y, w, 2);
+  }
+
+  // Warm haze from top
+  const hazeGrad = ctx.createLinearGradient(0, 0, 0, h);
+  hazeGrad.addColorStop(0, colorStr(PALETTE.highlight, 0.06));
+  hazeGrad.addColorStop(0.3, colorStr(PALETTE.highlight, 0.02));
+  hazeGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = hazeGrad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function renderDust() {
+  if (reducedMotion) return;
+  const ctx = dustCtx;
+  ctx.clearRect(0, 0, width, height);
+
+  for (const p of dustParticles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = colorStr(PALETTE.highlight, p.opacity * p.life);
+    ctx.fill();
+
+    // Glow
+    if (p.size > 1) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 3, 0, Math.PI * 2);
+      ctx.fillStyle = colorStr(PALETTE.highlight, p.opacity * p.life * 0.1);
+      ctx.fill();
+    }
+  }
+}
+
+// ─── Animation Loop ───
+let lastTime = 0;
+
+function animate(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  update(dt);
+  renderBase();
+  renderHaze();
+  renderDust();
+
+  requestAnimationFrame(animate);
+}
+
+function startReducedMotionStatic() {
+  // Run a few updates to show cooled state
+  for (let i = 0; i < 200; i++) update(0.05);
+  renderBase();
+  // Static dust
+  const ctx = dustCtx;
+  for (const p of dustParticles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = colorStr(PALETTE.highlight, p.opacity * 0.5);
+    ctx.fill();
+  }
+}
+
+// ─── Resize ───
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    init();
+    if (reducedMotion) startReducedMotionStatic();
+  }, 200);
+});
+
+// ─── Boot ───
+init();
+if (reducedMotion) {
+  startReducedMotionStatic();
+} else {
+  requestAnimationFrame(animate);
+}
+</script>
+</body>
+</html>

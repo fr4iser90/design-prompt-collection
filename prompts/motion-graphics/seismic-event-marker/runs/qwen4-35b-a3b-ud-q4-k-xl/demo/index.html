@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TerraSense Monitoring — Seismic Event Marker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; cursor: pointer; }
+#wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+canvas { display: block; }
+#brand {
+  position: absolute; top: 16px; right: 20px;
+  font-family: 'Barlow Condensed', sans-serif; font-weight: 700;
+  font-size: clamp(14px, 1.8vw, 28px); color: #fff; letter-spacing: 0.12em;
+  text-transform: uppercase; z-index: 2; pointer-events: none;
+}
+#brand span { color: #FF6600; }
+@media (prefers-reduced-motion: reduce) { #brand { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="brand">Terra<span>Sense</span> Monitoring</div>
+</div>
+<script>
+(function(){
+"use strict";
+
+/* ── Constants ── */
+const LOOP = 8.0;
+const W_COLOR = '#FFFFFF';
+const O_COLOR = '#FF6600';
+const G_COLOR = '#808080';
+const GRID_COLOR = '#333333';
+const BG = '#000000';
+
+/* ── Canvas setup ── */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let cw, ch, dpr, centerY, traceY;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const ww = window.innerWidth, wh = window.innerHeight;
+  /* maintain 16:9 fit inside viewport */
+  let w = ww, h = ww / (16/9);
+  if (h > wh) { h = wh; w = wh * (16/9); }
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  cw = Math.round(w * dpr);
+  ch = Math.round(h * dpr);
+  canvas.width = cw;
+  canvas.height = ch;
+  centerY = ch / 2;
+  traceY = centerY;
+}
+resize();
+window.addEventListener('resize', resize);
+
+/* ── Reduced motion check ── */
+const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ── Trace generation ── */
+/* We precompute the full 8s trace as an array of y-offsets sampled at each pixel column */
+function generateTrace(numSamples) {
+  const pts = new Float64Array(numSamples);
+  const ampBase = ch * 0.005;       // baseline noise amplitude
+  const pAmp = ch * 0.018;          // P-wave peak amplitude
+  const sAmp = ch * 0.22;           // S-wave peak amplitude
+  const decaySamp = numSamples * 0.95;
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = (i / numSamples) * LOOP; // time in seconds mapped to this sample
+    let y = 0;
+
+    /* Always-on micro-noise */
+    y += Math.sin(i * 0.3) * ampBase * 0.3 + (Math.random() - 0.5) * ampBase * 0.2;
+
+    /* Phase 1: 0–2s — flat monitoring */
+    /* nothing extra */
+
+    /* Phase 2: 2–4s — P-wave travels left→right */
+    /* The P-wave "wavefront" is a narrow packet that moves across the screen */
+    if (t >= 2.0 && t <= 4.0) {
+      const prog = (t - 2.0) / 2.0; // 0..1
+      const waveCenter = prog; // normalized position 0..1
+      const dist = Math.abs((i / numSamples) - waveCenter);
+      const envelope = Math.exp(-dist * dist * 800); // tight gaussian
+      const freq = 80;
+      y += Math.sin(i * freq * 0.15) * pAmp * envelope;
+    }
+
+    /* residual jitter after P-wave passes (2.5s–6s) */
+    if (t >= 2.8 && t <= 6.0) {
+      const fade = t < 4.0 ? 1.0 : (t < 5.5 ? 1.0 : 1.0 - (t - 5.5) / 0.5);
+      y += (Math.sin(i * 1.7 + t * 3) * ampBase * 2 + (Math.sin(i * 0.9) * ampBase)) * fade * 0.5;
+    }
+
+    /* Phase 3: 4–6s — S-wave travels left→right, large rolling */
+    if (t >= 4.0 && t <= 8.0) {
+      const prog = (t - 4.0) / 2.0; // 0..1 over 2s
+      const waveFront = Math.min(prog * 1.3, 1.2);
+      const normPos = i / numSamples;
+      
+      /* Wave arrives and stays, then decays after 6.5s */
+      const arrivalDist = waveFront - normPos;
+      let sEnv = 0;
+      if (arrivalDist > -0.05) {
+        /* Behind the wave front: oscillating */
+        const rampUp = Math.min(arrivalDist * 8, 1.0);
+        let decay = 1.0;
+        if (t > 6.5) {
+          decay = Math.max(0, 1.0 - (t - 6.5) / 1.5);
+        }
+        sEnv = rampUp * decay;
+      }
+      
+      const freq1 = 12;
+      const freq2 = 19;
+      const freq3 = 7;
+      const wave = Math.sin(normPos * freq1 * Math.PI * 2 + t * 4) * 0.6
+                 + Math.sin(normPos * freq2 * Math.PI * 2 + t * 6) * 0.25
+                 + Math.sin(normPos * freq3 * Math.PI * 2 + t * 2.5) * 0.15;
+      y += wave * sAmp * sEnv;
+    }
+
+    pts[i] = y;
+  }
+  return pts;
+}
+
+/* ── Find S-wave peak for marker placement ── */
+function findSPeak(traceData, startTime, endTime) {
+  const startIdx = Math.floor((startTime / LOOP) * traceData.length);
+  const endIdx = Math.ceil((endTime / LOOP) * traceData.length);
+  let maxAbs = 0, maxIdx = startIdx;
+  for (let i = startIdx; i < Math.min(endIdx, traceData.length); i++) {
+    if (Math.abs(traceData[i]) > maxAbs) {
+      maxAbs = Math.abs(traceData[i]);
+      maxIdx = i;
+    }
+  }
+  return { index: maxIdx, value: traceData[maxIdx] };
+}
+
+/* ── Fonts ── */
+const FONT_DISPLAY = "'Barlow Condensed', sans-serif";
+const FONT_MONO = "'Menlo', 'Courier New', monospace";
+
+/* ── Timestamp generator ── */
+function makeTimestamp(t) {
+  const baseH = 14, baseM = 32, baseS = 7;
+  const ms = Math.floor(t * 1000) % 1000;
+  const totalMs = baseS * 1000 + ms;
+  const s = Math.floor(totalMs / 1000) % 60;
+  const m = baseM + Math.floor(totalMs / 60000);
+  const h = baseH + Math.floor(m / 60);
+  return `${String(h % 24).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;
+}
+
+/* ── Draw functions ── */
+function drawGrid() {
+  ctx.strokeStyle = GRID_COLOR;
+  ctx.lineWidth = 1 * dpr;
+  ctx.setLineDash([]);
+  for (let f = 0.25; f <= 0.75; f += 0.25) {
+    const y = Math.round(ch * f);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(cw, y);
+    ctx.stroke();
+  }
+}
+
+function drawTrace(traceData, revealFraction) {
+  const cols = traceData.length;
+  const drawCols = Math.floor(cols * revealFraction);
+  if (drawCols < 2) return;
+  
+  ctx.strokeStyle = W_COLOR;
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let i = 0; i < drawCols; i++) {
+    const x = (i / (cols - 1)) * cw;
+    const y = traceY + traceData[i];
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function drawCursor(revealFraction) {
+  const x = revealFraction * cw;
+  ctx.fillStyle = O_COLOR;
+  ctx.beginPath();
+  ctx.arc(x, traceY, 3 * dpr, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawMonitoringLabel(opacity) {
+  if (opacity <= 0) return;
+  ctx.globalAlpha = opacity;
+  ctx.font = `700 ${Math.round(14 * dpr)}px ${FONT_DISPLAY}`;
+  ctx.fillStyle = W_COLOR;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('MONITORING ACTIVE', 20 * dpr, 20 * dpr);
+  ctx.globalAlpha = 1;
+}
+
+function drawPWaveLabel(opacity) {
+  if (opacity <= 0) return;
+  ctx.globalAlpha = opacity;
+  ctx.font = `700 ${Math.round(18 * dpr)}px ${FONT_DISPLAY}`;
+  ctx.fillStyle = O_COLOR;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('P-WAVE DETECTED', cw * 0.15, centerY - ch * 0.15);
+  ctx.globalAlpha = 1;
+}
+
+function drawSWaveLabel(opacity) {
+  if (opacity <= 0) return;
+  ctx.globalAlpha = opacity;
+  const sz = Math.round(Math.min(24, cw * 0.022) * dpr);
+  ctx.font = `700 ${sz}px ${FONT_DISPLAY}`;
+  ctx.fillStyle = O_COLOR;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('S-WAVE INCOMING', cw * 0.88, centerY - ch * 0.2);
+  ctx.globalAlpha = 1;
+}
+
+function drawMagnitude(opacity) {
+  if (opacity <= 0) return;
+  ctx.globalAlpha = opacity;
+  const sz = Math.round(Math.min(48, cw * 0.04) * dpr);
+  ctx.font = `700 ${sz}px ${FONT_MONO}`;
+  ctx.fillStyle = W_COLOR;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MAG 5.2', cw * 0.58, centerY - ch * 0.08);
+  
+  /* Coordinates below */
+  const csz = Math.round(Math.min(14, cw * 0.012) * dpr);
+  ctx.font = `400 ${csz}px ${FONT_MONO}`;
+  ctx.fillStyle = G_COLOR;
+  ctx.fillText('35.6762°N  139.6503°E', cw * 0.58, centerY - ch * 0.08 + sz * 1.2);
+  ctx.fillText('DEPTH: 68.4 km', cw * 0.58, centerY - ch * 0.08 + sz * 1.2 + csz * 1.8);
+  ctx.globalAlpha = 1;
+}
+
+function drawTimestamp(t) {
+  const ts = makeTimestamp(t);
+  const sz = Math.round(12 * dpr);
+  ctx.font = `400 ${sz}px ${FONT_MONO}`;
+  ctx.fillStyle = G_COLOR;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(ts, cw - 20 * dpr, ch - 20 * dpr);
+}
+
+function drawPin(peakX, peakY, dropProgress) {
+  if (dropProgress <= 0) return;
+  const eased = 1 - Math.pow(1 - dropProgress, 3); // ease-out cubic
+  const startY = 0;
+  const currentY = startY + (peakY - startY) * eased;
+  
+  const pinSize = 10 * dpr;
+  const stemLen = 20 * dpr;
+  
+  ctx.save();
+  ctx.translate(peakX, currentY);
+  
+  /* Stem */
+  ctx.strokeStyle = W_COLOR;
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(0, -stemLen);
+  ctx.lineTo(0, -pinSize * 0.3);
+  ctx.stroke();
+  
+  /* Inverted triangle pin head */
+  ctx.fillStyle = O_COLOR;
+  ctx.strokeStyle = W_COLOR;
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.beginPath();
+  ctx.moveTo(0, pinSize * 0.5);
+  ctx.lineTo(-pinSize * 0.6, -pinSize * 0.5);
+  ctx.lineTo(pinSize * 0.6, -pinSize * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  
+  /* Circle on top */
+  ctx.beginPath();
+  ctx.arc(0, -stemLen, pinSize * 0.35, 0, Math.PI * 2);
+  ctx.fillStyle = O_COLOR;
+  ctx.fill();
+  ctx.strokeStyle = W_COLOR;
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+/* ── Easing ── */
+function flashIn(t, start, dur) {
+  if (t < start) return 0;
+  const p = (t - start) / dur;
+  if (p > 1) return 0;
+  /* quick flash then fade */
+  return p < 0.3 ? p / 0.3 : 1 - (p - 0.3) / 0.7;
+}
+
+function fadeIn(t, start, dur) {
+  if (t < start) return 0;
+  return Math.min((t - start) / dur, 1);
+}
+
+/* ── Main render ── */
+let traceData = null;
+let sPeak = null;
+const NUM_SAMPLES = 2000;
+
+function buildTrace() {
+  traceData = generateTrace(NUM_SAMPLES);
+  sPeak = findSPeak(traceData, 5.5, 7.5);
+}
+buildTrace();
+
+function renderFrame(t) {
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, cw, ch);
+  
+  drawGrid();
+  
+  /* Reveal trace progressively: full trace is always drawn but we show it up to current time */
+  const revealFrac = Math.min(t / LOOP, 1.0);
+  
+  /* During monitoring phase, draw full flat line with cursor */
+  if (t < 2.0) {
+    drawTrace(traceData, 1.0);
+    drawCursor(t / 2.0);
+  } else {
+    drawTrace(traceData, 1.0);
+  }
+  
+  /* Labels */
+  const monOpacity = t < 6.5 ? 1 : Math.max(0, 1 - (t - 6.5) / 0.5);
+  drawMonitoringLabel(monOpacity);
+  drawTimestamp(t);
+  
+  /* P-wave label: flashes around 2.8s–3.5s */
+  const pOp = flashIn(t, 2.8, 0.8);
+  drawPWaveLabel(pOp);
+  
+  /* S-wave label: appears at 4.5s, fades when marker drops */
+  let sOp = 0;
+  if (t >= 4.5 && t < 7.0) {
+    sOp = fadeIn(t, 4.5, 0.3);
+    if (t > 6.5) sOp = Math.max(0, 1 - (t - 6.5) / 0.5);
+  }
+  drawSWaveLabel(sOp);
+  
+  /* Magnitude readout: appears at 6.5s */
+  const magOp = fadeIn(t, 6.5, 0.4);
+  drawMagnitude(magOp);
+  
+  /* Pin marker: drops from 6.0s to 6.5s */
+  if (sPeak && t >= 6.0) {
+    const dropProg = Math.min((t - 6.0) / 0.5, 1.0);
+    const peakX = (sPeak.index / (NUM_SAMPLES - 1)) * cw;
+    const peakY = traceY + sPeak.value;
+    drawPin(peakX, peakY, dropProg);
+  }
+}
+
+/* ── Static poster frame ── */
+function renderPoster() {
+  renderFrame(6.8);
+}
+
+if (prefersReduced) {
+  renderPoster();
+} else {
+  /* ── Animation loop ── */
+  let startTime = null;
+  let rafId = null;
+
+  function tick(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = ((timestamp - startTime) / 1000) % LOOP;
+    
+    renderFrame(elapsed);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  rafId = requestAnimationFrame(tick);
+
+  /* Click to reset */
+  document.addEventListener('click', function() {
+    startTime = null;
+  });
+
+  /* Space to restart */
+  document.addEventListener('keydown', function(e) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      startTime = null;
+    }
+  });
+}
+
+/* Rebuild trace on resize */
+window.addEventListener('resize', function() {
+  resize();
+  buildTrace();
+  if (prefersReduced) renderPoster();
+});
+
+})();
+</script>
+</body>
+</html>

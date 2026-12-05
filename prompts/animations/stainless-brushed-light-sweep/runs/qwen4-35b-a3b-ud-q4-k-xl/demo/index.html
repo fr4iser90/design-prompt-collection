@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stainless Brushed Light Sweep</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #263238;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    font-family: 'Roboto Mono', monospace;
+  }
+
+  .hero {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    max-height: 700px;
+    overflow: hidden;
+    cursor: none;
+  }
+
+  canvas#steelCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .brand-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+    z-index: 10;
+    mix-blend-mode: overlay;
+  }
+
+  .brand-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(3rem, 8vw, 7rem);
+    letter-spacing: 0.3em;
+    color: #ffffff;
+    text-transform: uppercase;
+    opacity: 0.15;
+    transition: opacity 0.3s ease;
+    text-shadow: 0 0 40px rgba(255,255,255,0.0);
+  }
+
+  .brand-sub {
+    font-family: 'Roboto Mono', monospace;
+    font-size: clamp(0.6rem, 1.2vw, 0.9rem);
+    letter-spacing: 0.5em;
+    color: #B0BEC5;
+    text-transform: uppercase;
+    margin-top: 0.5em;
+    opacity: 0.1;
+    transition: opacity 0.3s ease;
+  }
+
+  .cursor-ring {
+    position: fixed;
+    width: 24px;
+    height: 24px;
+    border: 1px solid rgba(176,190,197,0.4);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 100;
+    transform: translate(-50%, -50%);
+    transition: width 0.2s, height 0.2s, border-color 0.3s;
+    mix-blend-mode: difference;
+  }
+
+  .info-bar {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    color: #455A64;
+    text-transform: uppercase;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .brand-title, .brand-sub {
+      opacity: 0.6 !important;
+      transition: none !important;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .hero { max-height: 500px; }
+    .brand-title { letter-spacing: 0.15em; }
+    .brand-sub { letter-spacing: 0.25em; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero" id="hero">
+  <canvas id="steelCanvas"></canvas>
+  <div class="brand-overlay" id="brandOverlay">
+    <div class="brand-title" id="brandTitle">STAINLESS</div>
+    <div class="brand-sub" id="brandSub">Brushed Steel — Precision Surface</div>
+  </div>
+  <div class="info-bar">Move cursor to illuminate</div>
+</div>
+<div class="cursor-ring" id="cursorRing"></div>
+
+<script>
+(() {
+  const canvas = document.getElementById('steelCanvas');
+  const ctx = canvas.getContext('2d');
+  const hero = document.getElementById('hero');
+  const brandTitle = document.getElementById('brandTitle');
+  const brandSub = document.getElementById('brandSub');
+  const cursorRing = document.getElementById('cursorRing');
+
+  let W, H, dpr;
+  let mouseX = 0.5, mouseY = 0.3;
+  let targetX = 0.5, targetY = 0.3;
+  let autoPhase = 0;
+  let isMouseInHero = false;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Brushed steel grain texture - generated once
+  let grainData = null;
+  let grainCanvas = null;
+  let grainCtx = null;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = hero.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    generateGrain();
+  }
+
+  function generateGrain() {
+    grainCanvas = document.createElement('canvas');
+    grainCanvas.width = Math.floor(W * dpr);
+    grainCanvas.height = Math.floor(H * dpr);
+    grainCtx = grainCanvas.getContext('2d');
+
+    const gw = grainCanvas.width;
+    const gh = grainCanvas.height;
+    const imageData = grainCtx.createImageData(gw, gh);
+    const data = imageData.data;
+
+    // Base brushed steel color
+    const baseR = 176, baseG = 190, baseB = 197; // #B0BEC5
+
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const idx = (y * gw + x) * 4;
+
+        // Horizontal grain lines - multiple frequencies
+        let grain = 0;
+
+        // Fine horizontal scratches
+        grain += Math.sin(y * 0.8 + Math.sin(x * 0.01 + y * 0.002) * 3) * 0.03;
+        grain += Math.sin(y * 2.3 + Math.cos(x * 0.005) * 2) * 0.02;
+        grain += Math.sin(y * 5.1) * 0.015;
+        grain += Math.sin(y * 0.3 + x * 0.0005) * 0.025;
+
+        // Random micro-scratches (horizontal bias)
+        const hash = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        const noise = (hash - Math.floor(hash)) * 0.04;
+
+        // Longer scratch marks
+        const scratchHash = Math.sin(y * 73.156 + Math.floor(x / 80) * 269.5) * 18754.231;
+        const scratchNoise = (scratchHash - Math.floor(scratchHash));
+        if (scratchNoise > 0.92) {
+          grain += (scratchNoise - 0.92) * 0.5;
+        }
+
+        // Subtle vertical variation for depth
+        grain += Math.sin(y * 0.01) * 0.01;
+
+        const shade = 1.0 + grain;
+
+        data[idx]     = Math.min(255, Math.max(0, baseR * shade));
+        data[idx + 1] = Math.min(255, Math.max(0, baseG * shade));
+        data[idx + 2] = Math.min(255, Math.max(0, baseB * shade));
+        data[idx + 3] = 255;
+      }
+    }
+
+    grainCtx.putImageData(imageData, 0, 0);
+  }
+
+  function drawSteel(lx, ly) {
+    // lx, ly are normalized 0-1 light position
+    const pxLx = lx * W;
+    const pyLy = ly * H;
+
+    // Clear with backdrop
+    ctx.fillStyle = '#263238';
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw the base brushed metal
+    ctx.drawImage(grainCanvas, 0, 0, W, H);
+
+    // === ANISOTROPIC SPECULAR HIGHLIGHT ===
+    // The highlight stretches horizontally along the grain direction
+
+    // Create the main specular band
+    // Vertical distance from light determines intensity
+    // Horizontal spread is much wider (anisotropic)
+
+    const imgData = ctx.getImageData(0, 0, W * dpr, H * dpr);
+    const pixels = imgData.data;
+    const pw = W * dpr;
+    const ph = H * dpr;
+
+    const lightPxX = lx * pw;
+    const lightPxY = ly * ph;
+
+    // Anisotropic parameters
+    // sigmaY controls the vertical tightness of the highlight (narrow bar light)
+    // sigmaX controls horizontal stretch (wide due to grain)
+    const sigmaY = ph * 0.08;   // Tight vertically
+    const sigmaX = pw * 0.6;    // Wide horizontally (stretched along grain)
+
+    // Secondary broader highlight for ambient fill
+    const sigmaY2 = ph * 0.25;
+    const sigmaX2 = pw * 0.4;
+
+    for (let y = 0; y < ph; y++) {
+      const dy = y - lightPxY;
+      // Anisotropic falloff - different in X and Y
+      const yFalloff = Math.exp(-(dy * dy) / (2 * sigmaY * sigmaY));
+      const yFalloff2 = Math.exp(-(dy * dy) / (2 * sigmaY2 * sigmaY2));
+
+      for (let x = 0; x < pw; x++) {
+        const dx = x - lightPxX;
+        const xFalloff = Math.exp(-(dx * dx) / (2 * sigmaX * sigmaX));
+        const xFalloff2 = Math.exp(-(dx * dx) / (2 * sigmaX2 * sigmaX2));
+
+        const idx = (y * pw + x) * 4;
+
+        // Primary narrow bright highlight
+        const primary = yFalloff * xFalloff;
+        // Secondary broader softer highlight
+        const secondary = yFalloff2 * xFalloff2 * 0.15;
+
+        // Specular intensity
+        const specIntensity = primary * 0.9 + secondary;
+
+        // Add specular white
+        const addR = specIntensity * 255;
+        const addG = specIntensity * 255;
+        const addB = specIntensity * 255;
+
+        // Shadow at edges (away from light)
+        const distFromLight = Math.sqrt(dx * dx * 0.01 + dy * dy);
+        const shadowFactor = Math.min(distFromLight / (ph * 0.8), 1.0);
+        const darken = shadowFactor * 0.3;
+
+        pixels[idx]     = Math.min(255, Math.max(0, pixels[idx] * (1 - darken) + addR));
+        pixels[idx + 1] = Math.min(255, Math.max(0, pixels[idx + 1] * (1 - darken) + addG));
+        pixels[idx + 2] = Math.min(255, Math.max(0, pixels[idx + 2] * (1 - darken) + addB));
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+
+    // === GRAIN OVERLAY within highlight zone ===
+    // Re-enhance grain visibility in the lit area using composite operations
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = 0.12;
+
+    // Draw a subtle grain pattern that's more visible where light hits
+    const grainGrad = ctx.createRadialGradient(pxLx, pyLy, 0, pxLx, pyLy, Math.max(W, H) * 0.7);
+    grainGrad.addColorStop(0, 'rgba(200,200,200,0.3)');
+    grainGrad.addColorStop(0.3, 'rgba(180,180,180,0.15)');
+    grainGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grainGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Draw horizontal grain lines more visibly in the highlight area
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.globalAlpha = 0.08;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.5;
+
+    const lineSpacing = 2;
+    const startY = Math.max(0, Math.floor((ly - 0.3) * H));
+    const endY = Math.min(H, Math.floor((ly + 0.3) * H));
+
+    for (let y = startY; y < endY; y += lineSpacing) {
+      const distFromCenter = Math.abs(y - pyLy) / (H * 0.3);
+      if (distFromCenter > 1) continue;
+      const alpha = (1 - distFromCenter) * 0.5;
+      ctx.globalAlpha = alpha * 0.06;
+      ctx.beginPath();
+      const wobble = Math.sin(y * 0.1) * 2;
+      ctx.moveTo(0, y + wobble);
+      ctx.lineTo(W, y - wobble);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // === EDGE BEVEL EFFECT ===
+    // Subtle top/bottom edge highlights on the metal panel
+    ctx.save();
+    const bevelTop = ctx.createLinearGradient(0, 0, 0, H * 0.03);
+    bevelTop.addColorStop(0, 'rgba(255,255,255,0.15)');
+    bevelTop.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = bevelTop;
+    ctx.fillRect(0, 0, W, H * 0.03);
+
+    const bevelBot = ctx.createLinearGradient(0, H, 0, H - H * 0.03);
+    bevelBot.addColorStop(0, 'rgba(0,0,0,0.2)');
+    bevelBot.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bevelBot;
+    ctx.fillRect(0, H - H * 0.03, W, H * 0.03);
+    ctx.restore();
+  }
+
+  // Faster rendering approach using gradients instead of per-pixel
+  function drawSteelFast(lx, ly) {
+    const pxLx = lx * W;
+    const pyLy = ly * H;
+
+    // Clear
+    ctx.fillStyle = '#263238';
+    ctx.fillRect(0, 0, W, H);
+
+    // Base metal layer
+    ctx.drawImage(grainCanvas, 0, 0, W, H);
+
+    // Dark vignette away from light
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    const vignetteGrad = ctx.createRadialGradient(pxLx, pyLy, H * 0.1, pxLx, pyLy, Math.max(W, H) * 0.9);
+    vignetteGrad.addColorStop(0, 'rgba(255,255,255,1)');
+    vignetteGrad.addColorStop(0.3, 'rgba(200,200,210,1)');
+    vignetteGrad.addColorStop(0.7, 'rgba(100,115,125,1)');
+    vignetteGrad.addColorStop(1, 'rgba(60,70,80,1)');
+    ctx.fillStyle = vignetteGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // === ANISOTROPIC HIGHLIGHT using scaled radial gradient ===
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // Primary highlight - stretched horizontally
+    ctx.save();
+    ctx.translate(pxLx, pyLy);
+    ctx.scale(4.5, 1); // Stretch 4.5x horizontally = anisotropic!
+
+    const hlGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, H * 0.25);
+    hlGrad.addColorStop(0, 'rgba(255,255,255,0.7)');
+    hlGrad.addColorStop(0.15, 'rgba(240,245,250,0.45)');
+    hlGrad.addColorStop(0.4, 'rgba(200,210,220,0.15)');
+    hlGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hlGrad;
+    ctx.fillRect(-W * 3, -H * 2, W * 6, H * 4);
+    ctx.restore();
+
+    // Secondary wider softer glow
+    ctx.save();
+    ctx.translate(pxLx, pyLy);
+    ctx.scale(3.0, 1.8);
+
+    const hlGrad2 = ctx.createRadialGradient(0, 0, 0, 0, 0, H * 0.5);
+    hlGrad2.addColorStop(0, 'rgba(200,210,220,0.2)');
+    hlGrad2.addColorStop(0.3, 'rgba(150,165,175,0.08)');
+    hlGrad2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hlGrad2;
+    ctx.fillRect(-W * 2, -H * 2, W * 4, H * 4);
+    ctx.restore();
+
+    ctx.restore();
+
+    // Very tight core highlight (the "laser line")
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.translate(pxLx, pyLy);
+    ctx.scale(6, 1);
+
+    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, H * 0.04);
+    coreGrad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    coreGrad.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+    coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = coreGrad;
+    ctx.fillRect(-W * 4, -H, W * 8, H * 2);
+    ctx.restore();
+
+    // Grain enhancement in highlight zone
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = 0.06;
+
+    // Horizontal lines
+    const lineCount = Math.floor(H / 3);
+    for (let i = 0; i < lineCount; i++) {
+      const y = (i / lineCount) * H;
+      const distY = Math.abs(y - pyLy) / (H * 0.4);
+      if (distY > 1) continue;
+
+      const alpha = Math.pow(1 - distY, 2) * 0.4;
+      ctx.globalAlpha = alpha * 0.08;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 0.5 + Math.random() * 0.5;
+      ctx.beginPath();
+
+      // Slight waviness for realism
+      const segments = 20;
+      const segW = W / segments;
+      ctx.moveTo(0, y);
+      for (let s = 1; s <= segments; s++) {
+        const sx = s * segW;
+        const sy = y + Math.sin(s * 0.7 + i * 0.3) * 0.5;
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Edge bevels
+    ctx.save();
+    const bevelTop = ctx.createLinearGradient(0, 0, 0, 4);
+    bevelTop.addColorStop(0, 'rgba(255,255,255,0.2)');
+    bevelTop.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = bevelTop;
+    ctx.fillRect(0, 0, W, 4);
+
+    const bevelBot = ctx.createLinearGradient(0, H - 4, 0, H);
+    bevelBot.addColorStop(0, 'rgba(0,0,0,0)');
+    bevelBot.addColorStop(1, 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = bevelBot;
+    ctx.fillRect(0, H - 4, W, 4);
+    ctx.restore();
+  }
+
+  function updateBrandVisibility(lx, ly) {
+    const pxLx = lx;
+    const pyLy = ly;
+    // Text is most visible when light is near center
+    const distToCenter = Math.sqrt(
+      Math.pow(pxLx - 0.5, 2) * 2 + Math.pow(pyLy - 0.5, 2)
+    );
+    const visibility = Math.max(0, 1 - distToCenter * 2.5);
+
+    brandTitle.style.opacity = 0.08 + visibility * 0.7;
+    brandTitle.style.textShadow = `0 0 ${visibility * 60}px rgba(255,255,255,${visibility * 0.3})`;
+    brandSub.style.opacity = 0.05 + visibility * 0.5;
+  }
+
+  function animate(timestamp) {
+    // Auto animation phase
+    autoPhase += 0.003;
+
+    if (!isMouseInHero && !reducedMotion) {
+      // Auto-animate: figure-eight or sweep pattern
+      targetX = 0.5 + Math.sin(autoPhase * 1.3) * 0.35;
+      targetY = 0.5 + Math.sin(autoPhase * 0.7) * 0.25;
+    }
+
+    // Smooth easing toward target (heavy, substantial feel)
+    const ease = isMouseInHero ? 0.08 : 0.03;
+    mouseX += (targetX - mouseX) * ease;
+    mouseY += (targetY - mouseY) * ease;
+
+    drawSteelFast(mouseX, mouseY);
+    updateBrandVisibility(mouseX, mouseY);
+
+    requestAnimationFrame(animate);
+  }
+
+  // Event listeners
+  hero.addEventListener('mousemove', (e) => {
+    const rect = hero.getBoundingClientRect();
+    targetX = (e.clientX - rect.left) / rect.width;
+    targetY = (e.clientY - rect.top) / rect.height;
+    isMouseInHero = true;
+
+    cursorRing.style.left = e.clientX + 'px';
+    cursorRing.style.top = e.clientY + 'px';
+  });
+
+  hero.addEventListener('mouseenter', () => {
+    isMouseInHero = true;
+    cursorRing.style.borderColor = 'rgba(255,255,255,0.6)';
+    cursorRing.style.width = '32px';
+    cursorRing.style.height = '32px';
+  });
+
+  hero.addEventListener('mouseleave', () => {
+    isMouseInHero = false;
+    cursorRing.style.borderColor = 'rgba(176,190,197,0.4)';
+    cursorRing.style.width = '24px';
+    cursorRing.style.height = '24px';
+  });
+
+  // Touch support
+  hero.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const rect = hero.getBoundingClientRect();
+    const touch = e.touches[0];
+    targetX = (touch.clientX - rect.left) / rect.width;
+    targetY = (touch.clientY - rect.top) / rect.height;
+    isMouseInHero = true;
+  }, { passive: false });
+
+  hero.addEventListener('touchend', () => {
+    isMouseInHero = false;
+  });
+
+  // Hide custom cursor on non-hero areas
+  document.addEventListener('mousemove', (e) => {
+    const rect = hero.getBoundingClientRect();
+    if (e.clientX >= rect.left && e.clientX <= rect.right &&
+        e.clientY >= rect.top && e.clientY <= rect.bottom) {
+      cursorRing.style.display = 'block';
+    } else {
+      cursorRing.style.display = 'none';
+    }
+  });
+
+  window.addEventListener('resize', resize);
+
+  // Init
+  resize();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

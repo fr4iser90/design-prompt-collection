@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warmmark Studio — Smile Line Signature</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=IBM+Plex+Sans:wght@300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #F7F1E8;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  svg.main-canvas {
+    width: 100%;
+    height: 100%;
+    max-width: 1200px;
+    max-height: 630px;
+  }
+
+  .brand-text {
+    font-family: 'Cormorant Garamond', serif;
+    fill: #1A1512;
+    opacity: 0;
+  }
+
+  .studio-text {
+    font-family: 'IBM Plex Sans', sans-serif;
+    fill: #5C6B4A;
+    font-weight: 300;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0;
+  }
+
+  .poster-wordmark {
+    font-family: 'Cormorant Garamond', serif;
+    fill: #1A1512;
+    font-weight: 300;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* handled in JS */
+  }
+
+  @media (max-width: 768px) {
+    svg.main-canvas {
+      max-width: 100vw;
+      max-height: 100vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <svg class="main-canvas" viewBox="0 0 1200 630" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="2" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+
+    <!-- Background warm paper texture hint -->
+    <rect width="1200" height="630" fill="#F7F1E8"/>
+
+    <!-- Main signature path -->
+    <path id="signature-path"
+          d=""
+          fill="none"
+          stroke="#1A1512"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+
+    <!-- Coral accent dot -->
+    <circle id="accent-dot" cx="0" cy="0" r="0" fill="#E36A5D" opacity="0"/>
+
+    <!-- Olive accent line -->
+    <line id="olive-accent" x1="0" y1="0" x2="0" y2="0" stroke="#5C6B4A" stroke-width="1.5" opacity="0"/>
+
+    <!-- Poster wordmark (visible ~1.5s) -->
+    <text class="poster-wordmark" id="poster-text" x="600" y="520" text-anchor="middle" font-size="42">Warmmark</text>
+
+    <!-- Final brand text -->
+    <text class="brand-text" id="brand-name" x="600" y="420" text-anchor="middle" font-size="72" font-weight="400">Warmmark</text>
+    <text class="studio-text" id="studio-name" x="600" y="460" text-anchor="middle" font-size="18">Studio</text>
+
+    <!-- Decorative smile curve (final state) -->
+    <path id="smile-curve"
+          d=""
+          fill="none"
+          stroke="#E36A5D"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          opacity="0"/>
+  </svg>
+</div>
+
+<script>
+(function() {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Path definitions for each phase
+  const paths = {
+    // Phase 1: Simple line draw (0-1.2s)
+    line: "M 200 315 L 1000 315",
+
+    // Phase 2: Geometric signature mark (1.2-2.8s)
+    geometric: "M 200 315 L 350 315 L 400 250 L 500 380 L 600 280 L 700 350 L 800 300 L 900 315 L 1000 315",
+
+    // Phase 4: Smile curve morph (2.8-4.5s)
+    smile: "M 300 350 Q 450 280 600 300 Q 750 320 900 350"
+  };
+
+  const signaturePath = document.getElementById('signature-path');
+  const accentDot = document.getElementById('accent-dot');
+  const oliveAccent = document.getElementById('olive-accent');
+  const posterText = document.getElementById('poster-text');
+  const brandName = document.getElementById('brand-name');
+  const studioName = document.getElementById('studio-name');
+  const smileCurve = document.getElementById('smile-curve');
+
+  let startTime = null;
+  let animationId = null;
+  const LOOP_DURATION = 7000; // 7 seconds
+
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeOutBack(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function interpolatePaths(pathA, pathB, t) {
+    // Simple interpolation for demo - in production use proper SVG path morphing
+    if (t < 0.5) return pathA;
+    return pathB;
+  }
+
+  function animate(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = (timestamp - startTime) % LOOP_DURATION;
+    const time = elapsed / 1000; // Convert to seconds
+
+    // Reset states
+    signaturePath.setAttribute('opacity', '1');
+    accentDot.setAttribute('opacity', '0');
+    oliveAccent.setAttribute('opacity', '0');
+    posterText.style.opacity = '0';
+    brandName.style.opacity = '0';
+    studioName.style.opacity = '0';
+    smileCurve.setAttribute('opacity', '0');
+
+    if (time < 1.2) {
+      // Phase 1: Line draw
+      const progress = time / 1.2;
+      const eased = easeInOutCubic(progress);
+      const endX = lerp(200, 1000, eased);
+      signaturePath.setAttribute('d', `M 200 315 L ${endX} 315`);
+      signaturePath.setAttribute('stroke', '#1A1512');
+
+    } else if (time < 2.8) {
+      // Phase 2: Geometric signature
+      const progress = (time - 1.2) / 1.6;
+      const eased = easeInOutCubic(progress);
+
+      // Animate through geometric points
+      const points = [
+        [200, 315], [350, 315], [400, 250], [500, 380],
+        [600, 280], [700, 350], [800, 300], [900, 315], [1000, 315]
+      ];
+
+      const segmentCount = points.length - 1;
+      const currentSegment = Math.floor(eased * segmentCount);
+      const segmentProgress = (eased * segmentCount) - currentSegment;
+
+      let pathD = `M ${points[0][0]} ${points[0][1]}`;
+      for (let i = 1; i <= Math.min(currentSegment + 1, segmentCount); i++) {
+        if (i <= currentSegment) {
+          pathD += ` L ${points[i][0]} ${points[i][1]}`;
+        } else {
+          const x = lerp(points[i-1][0], points[i][0], segmentProgress);
+          const y = lerp(points[i-1][1], points[i][1], segmentProgress);
+          pathD += ` L ${x} ${y}`;
+        }
+      }
+
+      signaturePath.setAttribute('d', pathD);
+
+      // Show poster elements at ~1.5s
+      if (time >= 1.4 && time <= 2.0) {
+        posterText.style.opacity = '0.6';
+        posterText.style.transition = 'opacity 0.3s ease';
+      }
+
+    } else if (time < 4.5) {
+      // Phase 3-4: Morph to smile
+      const progress = (time - 2.8) / 1.7;
+      const eased = easeInOutCubic(progress);
+
+      // Interpolate from geometric to smile
+      const startPoints = [
+        [200, 315], [350, 315], [400, 250], [500, 380],
+        [600, 280], [700, 350], [800, 300], [900, 315], [1000, 315]
+      ];
+
+      const smileControlPoints = [
+        {x: 300, y: 350},
+        {cx1: 450, cy1: 280, cx2: 600, cy2: 300},
+        {x: 900, y: 350}
+      ];
+
+      // Simple morph approximation
+      const morphedPath = `M ${lerp(200, 300, eased)} ${lerp(315, 350, eased)} Q ${lerp(450, 450, eased)} ${lerp(280, 280, eased)} ${lerp(600, 600, eased)} ${lerp(300, 300, eased)} Q ${lerp(750, 750, eased)} ${lerp(320, 320, eased)} ${lerp(900, 900, eased)} ${lerp(315, 350, eased)}`;
+
+      signaturePath.setAttribute('d', morphedPath);
+      signaturePath.setAttribute('stroke', '#1A1512');
+
+      // Transition color to coral
+      if (progress > 0.5) {
+        const colorProgress = (progress - 0.5) / 0.5;
+        signaturePath.setAttribute('stroke', colorProgress > 0.5 ? '#E36A5D' : '#1A1512');
+      }
+
+    } else if (time < 6.2) {
+      // Phase 5: Final reveal with breath
+      const progress = (time - 4.5) / 1.7;
+
+      // Show final smile curve
+      smileCurve.setAttribute('d', paths.smile);
+      smileCurve.setAttribute('opacity', '1');
+      smileCurve.setAttribute('stroke', '#E36A5D');
+
+      // Hide main signature
+      signaturePath.setAttribute('opacity', '0');
+
+      // Breath effect on curve
+      const breathScale = 1 + Math.sin(progress * Math.PI * 2) * 0.02;
+      smileCurve.style.transform = `scale(${breathScale})`;
+      smileCurve.style.transformOrigin = 'center';
+
+      // Reveal brand text
+      const textProgress = Math.min(progress * 2, 1);
+      const eased = easeOutBack(textProgress);
+
+      brandName.style.opacity = String(eased);
+      brandName.style.transform = `translateY(${lerp(20, 0, eased)}px)`;
+      brandName.style.transition = 'all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)';
+
+      setTimeout(() => {
+        studioName.style.opacity = String(Math.min((progress - 0.3) * 2, 1));
+        studioName.style.transition = 'opacity 0.4s ease';
+      }, 300);
+
+      // Accent dot
+      if (progress > 0.4) {
+        accentDot.setAttribute('cx', '600');
+        accentDot.setAttribute('cy', '380');
+        accentDot.setAttribute('r', '4');
+        accentDot.setAttribute('opacity', '1');
+      }
+
+    } else {
+      // Phase 6: Hold
+      smileCurve.setAttribute('d', paths.smile);
+      smileCurve.setAttribute('opacity', '1');
+      smileCurve.setAttribute('stroke', '#E36A5D');
+      signaturePath.setAttribute('opacity', '0');
+
+      brandName.style.opacity = '1';
+      studioName.style.opacity = '1';
+
+      accentDot.setAttribute('cx', '600');
+      accentDot.setAttribute('cy', '380');
+      accentDot.setAttribute('r', '4');
+      accentDot.setAttribute('opacity', '1');
+    }
+
+    animationId = requestAnimationFrame(animate);
+  }
+
+  function showFinalState() {
+    // Reduced motion: show final state immediately
+    signaturePath.setAttribute('opacity', '0');
+    smileCurve.setAttribute('d', paths.smile);
+    smileCurve.setAttribute('opacity', '1');
+    smileCurve.setAttribute('stroke', '#E36A5D');
+
+    brandName.style.opacity = '1';
+    studioName.style.opacity = '1';
+
+    accentDot.setAttribute('cx', '600');
+    accentDot.setAttribute('cy', '380');
+    accentDot.setAttribute('r', '4');
+    accentDot.setAttribute('opacity', '1');
+  }
+
+  function replay() {
+    if (animationId) {
+      cancelAnimationFrame(animationId);
+    }
+    startTime = null;
+    animationId = requestAnimationFrame(animate);
+  }
+
+  // Initialize
+  if (reducedMotion) {
+    showFinalState();
+  } else {
+    animationId = requestAnimationFrame(animate);
+  }
+
+  // Space to replay
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!reducedMotion) {
+        replay();
+      }
+    }
+  });
+
+  // Click to replay
+  document.querySelector('.stage').addEventListener('click', () => {
+    if (!reducedMotion) {
+      replay();
+    }
+  });
+
+})();
+</script>
+
+</body>
+</html>

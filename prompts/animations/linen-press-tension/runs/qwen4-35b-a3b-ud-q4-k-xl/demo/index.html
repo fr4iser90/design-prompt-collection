@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linen Press Tension</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#F5F5F0;font-family:'Playfair Display',Georgia,'Times New Roman',serif}
+canvas{display:block;width:100vw;height:100vh;cursor:none}
+#brand{position:fixed;top:clamp(20px,4vh,48px);left:clamp(20px,4vw,52px);z-index:10;pointer-events:none;color:#787878;font-size:clamp(13px,1.6vw,22px);font-weight:600;letter-spacing:.35em;text-transform:uppercase;opacity:0;animation:fadeUp 2s ease .5s forwards}
+#caption{position:fixed;bottom:clamp(16px,4vh,48px);right:clamp(20px,4vw,52px);z-index:10;pointer-events:none;text-align:right;color:#B0B0A8;font-size:clamp(9px,.9vw,13px);font-style:italic;letter-spacing:.08em;line-height:1.7;opacity:0;animation:fadeUp 2s ease 1.2s forwards}
+#hint{position:fixed;bottom:clamp(16px,4vh,48px);left:clamp(20px,4vw,52px);z-index:10;pointer-events:none;color:#C8C8C0;font-size:clamp(9px,.85vw,12px);letter-spacing:.12em;text-transform:uppercase;opacity:0;animation:fadeUp 2s ease 2s forwards;transition:opacity .6s}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#brand,#caption,#hint{animation:none;opacity:1}}
+</style>
+</head>
+<body>
+<div id="brand">Linen Press</div>
+<div id="caption">Soft-body tension study<br>Woven linen · Matte ceramic</div>
+<div id="hint">Move cursor to interact</div>
+<canvas id="c"></canvas>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let W,H,dpr,cx,cy;
+const N=65;
+const GRID=[];
+for(let i=0;i<N;i++){GRID[i]=[];for(let j=0;j<N;j++)GRID[i][j]={x:0,y:0,vx:0,vy:0,ox:0,oy:0,pinned:false};}
+
+let plateR=0,plateY=0,plateTargetY=0,plateVY=0;
+let phase='descend';
+let phaseT=0;
+let mouseX=-9999,mouseY=-9999,mouseActive=false;
+let time=0;
+let noiseGrid=null;
+let weaveCanvas=null;
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  cx=W/2;cy=H/2;
+  plateR=Math.min(W,H)*0.22;
+  initGrid();
+  generateNoise();
+  generateWeaveTexture();
+}
+
+function initGrid(){
+  const margin=plateR*0.6;
+  const gw=W+margin*2,gh=H+margin*2;
+  for(let i=0;i<N;i++){
+    for(let j=0;j<N;j++){
+      const p=GRID[i][j];
+      p.ox=-margin+i/(N-1)*gw;
+      p.oy=-margin+j/(N-1)*gh;
+      p.x=p.ox;p.y=p.oy;
+      p.vx=0;p.vy=0;
+      p.pinned=(i===0||i===N-1||j===0||j===N-1);
+    }
+  }
+}
+
+function hash(x,y){
+  let n=Math.sin(x*127.1+y*311.7)*43758.5453;
+  return n-Math.floor(n);
+}
+
+function smoothNoise(x,y,scale){
+  const sx=x/scale,sy=y/scale;
+  const ix=Math.floor(sx),iy=Math.floor(sy);
+  const fx=sx-ix,fy=sy-iy;
+  const ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy);
+  const a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);
+  return a+(b-a)*ux+(c-a)*uy+(d-c-b+a)*ux*uy;
+}
+
+function fbm(x,y,octaves,scale){
+  let val=0,amp=1,freq=1,total=0;
+  for(let i=0;i<octaves;i++){
+    val+=smoothNoise(x*freq,y*freq,scale)*amp;
+    total+=amp;amp*=0.5;freq*=2;
+  }
+  return val/total;
+}
+
+function generateNoise(){
+  noiseGrid=new Float32Array(N*N);
+  for(let i=0;i<N;i++){
+    for(let j=0;j<N;j++){
+      noiseGrid[i*N+j]=fbm(i*7.3,j*5.7,4,1)-0.5;
+    }
+  }
+}
+
+function generateWeaveTexture(){
+  const size=512;
+  weaveCanvas=document.createElement('canvas');
+  weaveCanvas.width=size;weaveCanvas.height=size;
+  const wctx=weaveCanvas.getContext('2d');
+  wctx.fillStyle='#F5F5F0';
+  wctx.fillRect(0,0,size,size);
+  
+  const threadSpacing=6;
+  const threadWidth=1.2;
+  
+  wctx.strokeStyle='#E8E8E2';
+  wctx.lineWidth=threadWidth;
+  for(let y=0;y<size;y+=threadSpacing){
+    wctx.beginPath();
+    for(let x=0;x<size;x+=2){
+      const wobble=Math.sin(x*0.05+y*0.02)*0.8+noise2D(x*0.1,y*0.1)*1.2;
+      if(x===0)wctx.moveTo(x,y+wobble);
+      else wctx.lineTo(x,y+wobble);
+    }
+    wctx.stroke();
+  }
+  wctx.strokeStyle='#EBEBE5';
+  wctx.lineWidth=threadWidth*0.8;
+  for(let x=0;x<size;x+=threadSpacing){
+    wctx.beginPath();
+    for(let y=0;y<size;y+=2){
+      const wobble=Math.sin(y*0.04+x*0.03)*0.6+noise2D(x*0.08+50,y*0.08+50)*1.0;
+      if(y===0)wctx.moveTo(x+wobble,y);
+      else wctx.lineTo(x+wobble,y);
+    }
+    wctx.stroke();
+  }
+  
+  // Cross-hatch at intersections for weave look
+  wctx.fillStyle='rgba(220,220,215,0.15)';
+  for(let y=0;y<size;y+=threadSpacing){
+    for(let x=0;x<size;x+=threadSpacing){
+      const s=threadWidth*0.6;
+      wctx.fillRect(x-s/2+noise2D(x*0.3,y*0.3)*0.5,y-s/2+noise2D(x*0.3+99,y*0.3+99)*0.5,s,s);
+    }
+  }
+}
+
+function noise2D(x,y){
+  return Math.sin(x*12.9898+y*78.233)*0.5+Math.sin(x*5.343+y*13.765)*0.3+Math.sin(x*23.1+y*3.45)*0.2;
+}
+
+function dist(x1,y1,x2,y2){return Math.sqrt((x2-x1)**2+(y2-y1)**2);}
+
+function springConstraint(a,b,rest,stiffness,damping){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const d=Math.sqrt(dx*dx+dy*dy);
+  if(d<0.001)return;
+  const diff=(d-rest)/d*stiffness;
+  const mx=dx*diff*0.5,my=dy*diff*0.5;
+  if(!a.pinned){a.x+=mx;a.y+=my;}
+  if(!b.pinned){b.x-=mx;b.y-=my;}
+}
+
+function simulate(dt){
+  dt=Math.min(dt,0.025);
+  const steps=3;
+  const subDt=dt/steps;
+  
+  for(let s=0;s<steps;s++){
+    // Verlet integration with damping
+    for(let i=0;i<N;i++){
+      for(let j=0;j<N;j++){
+        const p=GRID[i][j];
+        if(p.pinned)continue;
+        
+        const damp=0.92;
+        p.vx*=damp;p.vy*=damp;
+        
+        // Return force toward original position (elasticity)
+        const retStr=0.015;
+        p.vx+=(p.ox-p.x)*retStr;
+        p.vy+=(p.oy-p.y)*retStr;
+        
+        // Plate collision
+        const pdx=p.x-cx,pdy=p.y-plateY;
+        const pdist=Math.sqrt(pdx*pdx+pdy*pdy);
+        const pressDepth=plateR*0.12;
+        
+        if(pdist<plateR&&plateY<H*0.6){
+          const overlap=plateR-pdist;
+          const factor=overlap/plateR;
+          
+          // Push radially outward
+          if(pdist>0.5){
+            const pushStr=pressDepth*factor*factor*0.4;
+            p.vx+=(pdx/pdist)*pushStr;
+            p.vy+=(pdy/pdist)*pushStr;
+          }
+          
+          // Displacement downward effect - fabric bunches up at rim
+          const rimZone=plateR*0.85;
+          const rimDist=Math.abs(pdist-rimZone);
+          if(rimDist<plateR*0.2){
+            const rimFactor=1-rimDist/(plateR*0.2);
+            if(pdist>0.5){
+              p.vx+=(pdx/pdist)*rimFactor*pressDepth*0.15;
+              p.vy+=(pdy/pdist)*rimFactor*pressDepth*0.15;
+            }
+          }
+        }
+        
+        // Mouse interaction
+        if(mouseActive){
+          const mdx=p.x-mouseX,mdy=p.y-mouseY;
+          const mdist=Math.sqrt(mdx*mdx+mdy*mdy);
+          const mouseR=plateR*0.45;
+          if(mdist<mouseR&&mdist>0.5){
+            const mf=1-mdist/mouseR;
+            p.vx+=(mdx/mdist)*mf*0.8;
+            p.vy+=(mdy/mdist)*mf*0.8;
+          }
+        }
+        
+        // Ambient micro-vibration when plate is pressing
+        if(phase==='settled'&&!reducedMotion){
+          const vTime=time*2.5;
+          const ni=i*0.3,nj=j*0.3;
+          const vib=Math.sin(ni+vTime)*Math.cos(nj+vTime*0.7)*0.02;
+          const ni2=Math.cos(ni*1.3-vTime*0.8)*Math.sin(nj*0.9+vTime*1.1)*0.015;
+          p.vx+=vib;
+          p.vy+=ni2;
+        }
+        
+        p.x+=p.vx*subDt*60;
+        p.y+=p.vy*subDt*60;
+      }
+    }
+    
+    // Structural constraints
+    const spacing_x=(W+plateR*1.2)/(N-1);
+    const spacing_y=spacing_x;
+    const stiff=0.4;
+    
+    for(let pass=0;pass<2;pass++){
+      for(let i=0;i<N-1;i++){
+        for(let j=0;j<N;j++){
+          springConstraint(GRID[i][j],GRID[i+1][j],spacing_x,stiff,0);
+        }
+      }
+      for(let i=0;i<N;i++){
+        for(let j=0;j<N-1;j++){
+          springConstraint(GRID[i][j],GRID[i][j+1],spacing_y,stiff,0);
+        }
+      }
+      // Shear/bend constraints
+      for(let i=0;i<N-1;i++){
+        for(let j=0;j<N-1;j++){
+          const diagRest=Math.sqrt(spacing_x*spacing_x+spacing_y*spacing_y);
+          springConstraint(GRID[i][j],GRID[i+1][j+1],diagRest,stiff*0.2,0);
+          springConstraint(GRID[i+1][j],GRID[i][j+1],diagRest,stiff*0.2,0);
+        }
+      }
+    }
+  }
+}
+
+function getDisplacement(i,j){
+  const p=GRID[i][j];
+  const dx=p.x-p.ox,dy=p.y-p.oy;
+  return Math.sqrt(dx*dx+dy*dy);
+}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  
+  // Background
+  ctx.fillStyle='#F5F5F0';
+  ctx.fillRect(0,0,W,H);
+  
+  // Draw linen mesh
+  drawLinen();
+  
+  // Draw shadow under plate
+  if(plateY>-plateR){
+    drawPlateShadow();
+  }
+  
+  // Draw plate
+  if(plateY>-plateR){
+    drawPlate();
+  }
+  
+  // Custom cursor
+  if(mouseActive){
+    drawCursor();
+  }
+}
+
+function drawLinen(){
+  // Weave texture as background pattern
+  if(weaveCanvas){
+    const pat=ctx.createPattern(weaveCanvas,'repeat');
+    ctx.fillStyle=pat;
+    ctx.fillRect(0,0,W,H);
+  }
+  
+  // Draw deformed mesh cells with lighting
+  for(let i=0;i<N-1;i++){
+    for(let j=0;j<N-1;j++){
+      const p0=GRID[i][j];
+      const p1=GRID[i+1][j];
+      const p2=GRID[i+1][j+1];
+      const p3=GRID[i][j+1];
+      
+      const disp=getDisplacement(i,j)+getDisplacement(i+1,j)+getDisplacement(i,j+1)+getDisplacement(i+1,j+1);
+      const avgDisp=disp/4;
+      
+      // Compute local normal approximation from displacement
+      const dr_dx=(getDisplacement(Math.min(i+1,N-1),j)-getDisplacement(i,j));
+      const dr_dy=(getDisplacement(i,Math.min(j+1,N-1))-getDisplacement(i,j));
+      
+      // Light from upper-left (north light)
+      const lightX=-0.5,lightY=-0.7;
+      const nx=-dr_dx*3,ny=-dr_dy*3,nz=1;
+      const nl=Math.sqrt(nx*nx+ny*ny+nz*nz);
+      const dot=(-nx*lightX-ny*lightY+nz*(-0.3))/(nl*Math.sqrt(lightX*lightX+lightY*lightY+0.09));
+      
+      // Compression darkening
+      const compressDark=Math.min(avgDisp*0.008,0.12);
+      
+      // Base color
+      let base=0xF5;
+      let r=base,g=base,b=0xF0;
+      
+      // Apply lighting
+      const lightMod=dot*0.15;
+      r=Math.max(0,Math.min(255,r+lightMod*60-compressDark*200));
+      g=Math.max(0,Math.min(255,g+lightMod*60-compressDark*200));
+      b=Math.max(0,Math.min(255,b+lightMod*55-compressDark*190));
+      
+      // Weave density variation
+      const weaveVar=noiseGrid?noiseGrid[i*N+j]*8:0;
+      r+=weaveVar*0.5;g+=weaveVar*0.5;b+=weaveVar*0.4;
+      
+      ctx.fillStyle=`rgb(${r|0},${g|0},${b|0})`;
+      ctx.beginPath();
+      ctx.moveTo(p0.x,p0.y);
+      ctx.lineTo(p1.x,p1.y);
+      ctx.lineTo(p2.x,p2.y);
+      ctx.lineTo(p3.x,p3.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  
+  // Draw subtle thread lines following deformation
+  ctx.globalAlpha=0.06;
+  ctx.strokeStyle='#C0C0B8';
+  ctx.lineWidth=0.5;
+  for(let i=0;i<N;i+=2){
+    ctx.beginPath();
+    for(let j=0;j<N;j++){
+      const p=GRID[i][j];
+      if(j===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+  }
+  for(let j=0;j<N;j+=2){
+    ctx.beginPath();
+    for(let i=0;i<N;i++){
+      const p=GRID[i][j];
+      if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawPlateShadow(){
+  const shadowOffset=plateR*0.08;
+  const shadowBlur=plateR*0.3;
+  
+  // Multiple shadow layers for softness
+  for(let layer=3;layer>=0;layer--){
+    const expand=layer*shadowBlur*0.15;
+    const alpha=0.03+layer*0.01;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx+shadowOffset*0.5,plateY+shadowOffset+expand*0.3,
+      plateR+expand,plateR*0.92+expand,0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(120,120,115,${alpha})`;
+    ctx.filter=`blur(${shadowBlur*0.3}px)`;
+    ctx.fill();
+    ctx.restore();
+  }
+  
+  // Inner contact shadow (where plate meets fabric)
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(cx,plateY,plateR*0.95,plateR*0.88,0,0,Math.PI*2);
+  const innerGrad=ctx.createRadialGradient(cx,plateY,plateR*0.3,cx,plateY,plateR*0.95);
+  innerGrad.addColorStop(0,'rgba(140,140,135,0)');
+  innerGrad.addColorStop(0.7,'rgba(140,140,135,0.02)');
+  innerGrad.addColorStop(1,'rgba(120,120,115,0.08)');
+  ctx.fillStyle=innerGrad;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPlate(){
+  const px=cx,py=plateY;
+  
+  // Plate body - outer ring
+  ctx.save();
+  
+  // Main plate shape
+  ctx.beginPath();
+  ctx.arc(px,py,plateR,0,Math.PI*2);
+  
+  // Gradient for 3D appearance
+  const grad=ctx.createRadialGradient(px-plateR*0.2,py-plateR*0.25,plateR*0.05,px,py,plateR);
+  grad.addColorStop(0,'#FFFFFF');
+  grad.addColorStop(0.3,'#FEFEFE');
+  grad.addColorStop(0.7,'#F8F8F8');
+  grad.addColorStop(0.85,'#F2F2F2');
+  grad.addColorStop(1,'#EAEAEA');
+  ctx.fillStyle=grad;
+  ctx.fill();
+  
+  // Subtle edge highlight (top-left)
+  ctx.beginPath();
+  ctx.arc(px,py,plateR,0,Math.PI*2);
+  const edgeGrad=ctx.createLinearGradient(px-plateR,py-plateR,px+plateR,py+plateR);
+  edgeGrad.addColorStop(0,'rgba(255,255,255,0.6)');
+  edgeGrad.addColorStop(0.4,'rgba(255,255,255,0)');
+  edgeGrad.addColorStop(0.6,'rgba(255,255,255,0)');
+  edgeGrad.addColorStop(1,'rgba(200,200,200,0.15)');
+  ctx.fillStyle=edgeGrad;
+  ctx.fill();
+  
+  // Rim line (well of the plate)
+  ctx.beginPath();
+  ctx.arc(px,py,plateR*0.78,0,Math.PI*2);
+  ctx.strokeStyle='rgba(200,200,200,0.25)';
+  ctx.lineWidth=1;
+  ctx.stroke();
+  
+  // Second subtle rim
+  ctx.beginPath();
+  ctx.arc(px,py,plateR*0.82,0,Math.PI*2);
+  ctx.strokeStyle='rgba(210,210,210,0.12)';
+  ctx.lineWidth=0.5;
+  ctx.stroke();
+  
+  // Center depression gradient
+  const centerGrad=ctx.createRadialGradient(px,py+plateR*0.02,0,px,py,plateR*0.7);
+  centerGrad.addColorStop(0,'rgba(235,235,235,0.15)');
+  centerGrad.addColorStop(0.5,'rgba(245,245,245,0.05)');
+  centerGrad.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.beginPath();
+  ctx.arc(px,py,plateR*0.78,0,Math.PI*2);
+  ctx.fillStyle=centerGrad;
+  ctx.fill();
+  
+  // Specular highlight
+  ctx.beginPath();
+  ctx.ellipse(px-plateR*0.25,py-plateR*0.3,plateR*0.35,plateR*0.2,-0.3,0,Math.PI*2);
+  const specGrad=ctx.createRadialGradient(px-plateR*0.25,py-plateR*0.3,0,px-plateR*0.25,py-plateR*0.3,plateR*0.35);
+  specGrad.addColorStop(0,'rgba(255,255,255,0.5)');
+  specGrad.addColorStop(0.5,'rgba(255,255,255,0.15)');
+  specGrad.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=specGrad;
+  ctx.fill();
+  
+  // Edge outline
+  ctx.beginPath();
+  ctx.arc(px,py,plateR,0,Math.PI*2);
+  ctx.strokeStyle='rgba(190,190,190,0.2)';
+  ctx.lineWidth=1.5;
+  ctx.stroke();
+  
+  ctx.restore();
+  
+  // Text on plate
+  drawPlateText();
+}
+
+function drawPlateText(){
+  if(plateY<H*0.15)return;
+  const textAlpha=Math.min((plateY-H*0.15)/(H*0.2),1)*0.35;
+  if(textAlpha<=0)return;
+  
+  ctx.save();
+  ctx.globalAlpha=textAlpha;
+  ctx.fillStyle='#999';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  
+  const fontSize=plateR*0.12;
+  ctx.font=`${fontSize}px 'Playfair Display', Georgia, serif`;
+  ctx.fillText('LINEN PRESS',cx,plateY-plateR*0.05);
+  
+  ctx.font=`italic ${fontSize*0.6}px 'Playfair Display', Georgia, serif`;
+  ctx.fillStyle='#AAA';
+  ctx.fillText('tension study',cx,plateY+plateR*0.12);
+  
+  ctx.restore();
+}
+
+function drawCursor(){
+  const cr=plateR*0.18;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(mouseX,mouseY,cr,0,Math.PI*2);
+  ctx.strokeStyle='rgba(180,180,175,0.3)';
+  ctx.lineWidth=1;
+  ctx.setLineDash([3,4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Soft glow
+  const cg=ctx.createRadialGradient(mouseX,mouseY,0,mouseX,mouseY,cr*1.5);
+  cg.addColorStop(0,'rgba(255,255,255,0.1)');
+  cg.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.beginPath();
+  ctx.arc(mouseX,mouseY,cr*1.5,0,Math.PI*2);
+  ctx.fillStyle=cg;
+  ctx.fill();
+  ctx.restore();
+}
+
+// Animation phases
+const PHASE_DESCEND=0;
+const PHASE_PRESS=1;
+const PHASE_SETTLE=2;
+const PHASE_HOLD=3;
+const PHASE_LIFT=4;
+
+function updatePhase(dt){
+  phaseT+=dt;
+  
+  switch(phase){
+    case'descend':
+      plateTargetY=cy;
+      const descendSpeed=H*0.08;
+      plateY+=descendSpeed*dt;
+      if(plateY>=cy){
+        plateY=cy;
+        phase='press';
+        phaseT=0;
+      }
+      break;
+      
+    case'press':
+      // Ease into final position with slight overshoot
+      const pressEase=1-Math.pow(1-Math.min(phaseT/1.5,1),3);
+      plateY=cy+plateR*0.02*pressEase;
+      if(phaseT>2){
+        phase='settled';
+        phaseT=0;
+      }
+      break;
+      
+    case'settled':
+      // Gentle settling oscillation
+      plateY=cy+plateR*0.02+Math.sin(time*1.5)*plateR*0.003*Math.exp(-phaseT*0.3);
+      if(phaseT>5){
+        phase='hold';
+        phaseT=0;
+      }
+      break;
+      
+    case'hold':
+      plateY=cy+plateR*0.02;
+      if(phaseT>3){
+        phase='lift';
+        phaseT=0;
+      }
+      break;
+      
+    case'lift':
+      const liftDur=3;
+      const liftEase=Math.pow(Math.min(phaseT/liftDur,1),2);
+      plateY=cy+plateR*0.02-(cy+plateR*2)*liftEase;
+      if(phaseT>=liftDur){
+        plateY=-plateR*2;
+        phase='descend';
+        phaseT=0;
+        // Reset grid positions gently
+        for(let i=0;i<N;i++){
+          for(let j=0;j<N;j++){
+            const p=GRID[i][j];
+            if(!p.pinned){
+              p.x=p.ox;p.y=p.oy;
+              p.vx=0;p.vy=0;
+            }
+          }
+        }
+      }
+      break;
+  }
+}
+
+let lastTime=0;
+function loop(ts){
+  const dt=Math.min((ts-lastTime)/1000,0.05);
+  lastTime=ts;
+  time+=dt;
+  
+  if(reducedMotion){
+    // Static pose
+    plateY=cy;
+    phase='settled';
+  }else{
+    updatePhase(dt);
+    simulate(dt);
+  }
+  
+  render();
+  requestAnimationFrame(loop);
+}
+
+// Events
+canvas.addEventListener('mousemove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  mouseX=e.clientX-rect.left;
+  mouseY=e.clientY-rect.top;
+  mouseActive=true;
+});
+canvas.addEventListener('mouseleave',()=>{mouseActive=false;});
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  const rect=canvas.getBoundingClientRect();
+  const t=e.touches[0];
+  mouseX=t.clientX-rect.left;
+  mouseY=t.clientY-rect.top;
+  mouseActive=true;
+},{passive:false});
+canvas.addEventListener('touchend',()=>{mouseActive=false;});
+
+window.addEventListener('resize',resize);
+resize();
+
+if(reducedMotion){
+  plateY=cy;
+  document.getElementById('hint').textContent='';
+}
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Tube Ignition Logic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#121212;font-family:'Share Tech Mono',monospace}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4a4a4a;-webkit-user-select:none;user-select:none}
+#circuit{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#main-svg{position:relative;z-index:1;max-width:96vw;display:block}
+#brand{position:absolute;top:clamp(12px,3vw,28px);left:50%;transform:translateX(-50%);font-size:clamp(9px,1.1vw,13px);letter-spacing:.45em;text-transform:uppercase;color:#333;z-index:2;white-space:nowrap;transition:color .8s,text-shadow .8s}
+#brand.lit{color:#ff6b6b55;text-shadow:0 0 12px #ff6b6b33}
+.tube-unlit{fill:none;stroke:#333;stroke-linecap:round;stroke-linejoin:round;transition:stroke .7s ease,opacity .7s ease}
+.tube-lit{fill:none;stroke:url(#neonGrad);stroke-linecap:round;stroke-linejoin:round;filter:url(#glowLit);opacity:0;transition:opacity .08s linear}
+.tube-core{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .08s linear}
+.trace-base{fill:none;stroke:#2a2a2a;stroke-width:1.2;stroke-dasharray:4 6}
+.trace-pulse{fill:none;stroke:#ff6b6b;stroke-width:2.5;stroke-linecap:round;filter:url(#sparkGlow);opacity:0}
+.spark-dot{fill:#fff;filter:url(#sparkGlow);opacity:0;r:4}
+.powered-off .tube-unlit{stroke:#2a2a2a;opacity:.4}
+.powered-off .tube-lit,.powered-off .tube-core{opacity:0!important}
+@keyframes breathe{0%,100%{opacity:.93;transform:scale(1)}50%{opacity:1;transform:scale(1.002)}}
+.breathing{animation:breathe var(--bd,2.5s) ease-in-out infinite;transform-origin:center center}
+@media(prefers-reduced-motion:reduce){
+.breathing{animation:none!important;opacity:1}
+.tube-lit{transition:none!important}
+}
+#controls{position:fixed;bottom:clamp(10px,3vh,30px);z-index:2;display:flex;gap:10px;align-items:center}
+.vbtn{background:none;border:1px solid #333;color:#555;padding:5px 14px;font-family:'Share Tech Mono',monospace;font-size:11px;cursor:pointer;letter-spacing:.15em;text-transform:uppercase;transition:all .3s;border-radius:2px}
+.vbtn:hover,.vbtn.active{border-color:var(--vc,#ff6b6b);color:var(--vc,#ff6b6b);text-shadow:0 0 8px var(--vg,rgba(255,107,107,.3))}
+#hint{position:fixed;bottom:clamp(40px,7vh,60px);font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:#2a2a2a;z-index:2;transition:opacity .5s}
+</style>
+</head>
+<body>
+
+<div id="brand">NEON TUBE IGNITION LOGIC</div>
+
+<svg id="circuit"></svg>
+<svg id="main-svg" viewBox="-30 -30 860 200" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+<stop offset="0%" stop-color="#ff6b6b"/>
+<stop offset="50%" stop-color="#ff8e8e"/>
+<stop offset="100%" stop-color="#ff6b6b"/>
+</linearGradient>
+<filter id="glowLit" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur in="SourceGraphic" stdDeviation="8" result="b1"/>
+<feGaussianBlur in="SourceGraphic" stdDeviation="3" result="b2"/>
+<feMerge><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<filter id="sparkGlow" x="-100%" y="-100%" width="300%" height="300%">
+<feGaussianBlur in="SourceGraphic" stdDeviation="6" result="sb"/>
+<feMerge><feMergeNode in="sb"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<filter id="hoverGlow" x="-60%" y="-60%" width="220%" height="220%">
+<feGaussianBlur in="SourceGraphic" stdDeviation="14" result="hg"/>
+<feGaussianBlur in="SourceGraphic" stdDeviation="5" result="hg2"/>
+<feMerge><feMergeNode in="hg"/><feMergeNode in="hg2"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+</defs>
+<g id="traceGroup"></g>
+<g id="lettersGroup"></g>
+</svg>
+
+<div id="hint">click to toggle power</div>
+<div id="controls">
+<button class="vbtn active" data-v="A" style="--vc:#ff6b6b;--vg:rgba(255,107,107,.3)">Red Gas</button>
+<button class="vbtn" data-v="B" style="--vc:#6bb5ff;--vg:rgba(107,181,255,.3)">Blue Gas</button>
+<button class="vbtn" data-v="C" style="--vc:#f0f0f0;--vg:rgba(240,240,240,.3)">White Gas</button>
+</div>
+
+<script>
+const LETTERS={
+P:{d:"M5,75 L5,5 L35,5 Q55,5 55,22.5 Q55,40 35,40 L5,40",w:60},
+O:{d:"M30,5 C48,5 55,18 55,40 C55,62 48,75 30,75 C12,75 5,62 5,40 C5,18 12,5 30,5 Z",w:60},
+W:{d:"M3,5 L16,75 L30,32 L44,75 L57,5",w:60},
+E:{d:"M48,5 L5,5 L5,40 L38,40 M5,40 L5,75 L48,75",w:53},
+R:{d:"M5,75 L5,5 L35,5 Q55,5 55,22 Q55,40 35,40 L5,40 M30,40 L52,75",w:57},
+I:{d:"M20,5 L20,75",w:40},
+G:{d:"M52,18 Q52,5 30,5 Q8,5 8,40 Q8,75 30,75 Q52,75 52,58 L52,42 L32,42",w:60},
+N:{d:"M5,75 L5,5 L50,75 L50,5",w:55},
+T:{d:"M0,5 L50,5 M25,5 L25,75",w:50},
+S:{d:"M45,15 Q45,5 27,5 Q8,5 8,20 Q8,35 27,38 Q45,42 45,57 Q45,75 27,75 Q8,75 8,65",w:53},
+Y:{d:"M3,5 L25,40 L47,5 M25,40 L25,75",w:50},
+A:{d:"M3,75 L27,5 L51,75 M14,50 L40,50",w:54},
+F:{d:"M48,5 L5,5 L5,75 M5,40 L38,40",w:53},
+U:{d:"M5,5 L5,58 Q5,75 27,75 Q50,75 50,58 L50,5",w:55},
+C:{d:"M50,15 Q50,5 28,5 Q5,5 5,40 Q5,75 28,75 Q50,75 50,65",w:55},
+L:{d:"M5,5 L5,75 L48,75",w:53},
+H:{d:"M5,5 L5,75 M50,5 L50,75 M5,40 L50,40",w:55},
+O2:{d:"",w:60}
+};
+LETTERS.O2=LETTERS.O;
+
+const WORDS={A:"POWER",B:"IGNITE",C:"FOCUS"};
+const PALETTES={
+A:{primary:"#ff6b6b",secondary:"#ff8e8e",warm:"#ffb0b0"},
+B:{primary:"#6bb5ff",secondary:"#8ecfff",warm:"#b0dcff"},
+C:{primary:"#f0f0f0",secondary:"#ffffff",warm:"#ffffff"}
+};
+
+let currentVariant='A';
+let isPowered=true;
+let letterData=[];
+let animFrameId=null;
+let microFlickerTimer=null;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const svg=document.getElementById('main-svg');
+const lettersGroup=document.getElementById('lettersGroup');
+const traceGroup=document.getElementById('traceGroup');
+const brand=document.getElementById('brand');
+const circuitSvg=document.getElementById('circuit');
+
+function buildWord(word){
+lettersGroup.innerHTML='';
+traceGroup.innerHTML='';
+letterData=[];
+const chars=[...word];
+let totalWidth=0;
+const gap=22;
+chars.forEach(c=>{totalWidth+=(LETTERS[c]?.w||50)+gap});
+totalWidth-=gap;
+const startX=(800-totalWidth)/2;
+let cx=startX;
+
+// Circuit trace background
+const traceY=40;
+const tStart=cx-60;
+const tEnd=cx+totalWidth+60;
+const baseTrace=document.createElementNS("http://www.w3.org/2000/svg","line");
+baseTrace.setAttribute("x1",tStart);baseTrace.setAttribute("y1",traceY+50);
+baseTrace.setAttribute("x2",tEnd);baseTrace.setAttribute("y2",traceY+50);
+baseTrace.classList.add("trace-base");
+traceGroup.appendChild(baseTrace);
+
+const pulseTrace=document.createElementNS("http://www.w3.org/2000/svg","line");
+pulseTrace.setAttribute("x1",tStart);pulseTrace.setAttribute("y1",traceY+50);
+pulseTrace.setAttribute("x2",tEnd);pulseTrace.setAttribute("y2",traceY+50);
+pulseTrace.classList.add("trace-pulse");
+traceGroup.appendChild(pulseTrace);
+
+const sparkDot=document.createElementNS("http://www.w3.org/2000/svg","circle");
+sparkDot.classList.add("spark-dot");
+sparkDot.setAttribute("cy",traceY+50);
+traceGroup.appendChild(sparkDot);
+
+const pal=PALETTES[currentVariant];
+document.querySelector('#neonGrad stop:first-child').setAttribute('stop-color',pal.primary);
+document.querySelector('#neonGrad stop:nth-child(2)').setAttribute('stop-color',pal.secondary);
+document.querySelector('#neonGrad stop:last-child').setAttribute('stop-color',pal.primary);
+
+chars.forEach((c,i)=>{
+const info=LETTERS[c]||LETTERS.P;
+const lx=cx;
+const g=document.createElementNS("http://www.w3.org/2000/svg","g");
+g.style.cursor='pointer';
+
+const unlit=document.createElementNS("http://www.w3.org/2000/svg","path");
+unlit.setAttribute("d",info.d);
+unlit.setAttribute("stroke-width","10");
+unlit.classList.add("tube-unlit");
+g.appendChild(unlit);
+
+const lit=document.createElementNS("http://www.w3.org/2000/svg","path");
+lit.setAttribute("d",info.d);
+lit.setAttribute("stroke-width","10");
+lit.classList.add("tube-lit");
+g.appendChild(lit);
+
+const core=document.createElementNS("http://www.w3.org/2000/svg","path");
+core.setAttribute("d",info.d);
+core.setAttribute("stroke-width","3");
+core.classList.add("tube-core");
+g.appendChild(core);
+
+// Invisible hit area
+const hit=document.createElementNS("http://www.w3.org/2000/svg","rect");
+hit.setAttribute("x",lx-5);hit.setAttribute("y",-5);
+hit.setAttribute("width",info.w+10);hit.setAttribute("height",90);
+hit.setAttribute("fill","transparent");
+g.appendChild(hit);
+
+g.setAttribute("transform",`translate(${lx},0)`);
+lettersGroup.appendChild(g);
+
+letterData.push({
+char:c,g,unlit,lit,core,
+x:lx,w:info.w,centerX:lx+info.w/2,
+state:'dark',lit:false,index:i
+});
+cx+=info.w+gap;
+});
+
+return{tStart,tEnd,pulseTrace,sparkDot,totalWidth,startX};
+}
+
+function ignitionSequence(traceInfo){
+if(animFrameId)cancelAnimationFrame(animFrameId);
+clearTimeout(microFlickerTimer);
+
+const{tStart,tEnd,pulseTrace,sparkDot}=traceInfo;
+const traceY=90;
+letterData.forEach(ld=>{
+ld.state='dark';ld.lit=false;
+ld.lit.style.opacity='0';
+ld.core.style.opacity='0';
+ld.g.classList.remove('breathing');
+});
+
+if(reducedMotion){
+letterData.forEach(ld=>igniteLetterInstant(ld));
+pulseTrace.style.opacity='0';
+sparkDot.style.opacity='0';
+startAmbient();
+brand.classList.add('lit');
+return;
+}
+
+const traceLen=tEnd-tStart;
+const travelDuration=letterData.length*250+600;
+const startTime=performance.now();
+
+function animateSpark(now){
+const elapsed=now-startTime;
+const progress=Math.min(elapsed/travelDuration,1);
+const sparkX=tStart+progress*traceLen;
+
+sparkDot.setAttribute("cx",sparkX);
+sparkDot.style.opacity=progress<1?'1':'0';
+
+// Pulse the trace up to spark position
+const dashLen=sparkX-tStart;
+pulseTrace.style.strokeDasharray=dashLen+' '+traceLen;
+pulseTrace.style.strokeDashoffset='0';
+pulseTrace.style.opacity=progress<1?'0.6':'0';
+
+// Check if spark reached each letter
+letterData.forEach(ld=>{
+if(ld.state==='dark'&&sparkX>=ld.centerX-10){
+triggerFlicker(ld);
+}
+});
+
+if(progress<1){
+animFrameId=requestAnimationFrame(animateSpark);
+}else{
+// Fade out trace pulse
+setTimeout(()=>{pulseTrace.style.opacity='0'},300);
+startAmbient();
+brand.classList.add('lit');
+}
+}
+animFrameId=requestAnimationFrame(animateSpark);
+}
+
+function triggerFlicker(ld){
+if(!isPowered)return;
+ld.state='flickering';
+const flickerPattern=[
+{delay:0,op:0.1},{delay:70,op:0.8},{delay:140,op:0.1},
+{delay:200,op:0.5},{delay:260,op:0.15},{delay:310,op:0.9},{delay:370,op:0.3}
+];
+const extra=Math.random()>0.5?[{delay:420,op:0.7}]:[];
+const pattern=[...flickerPattern,...extra];
+
+pattern.forEach(f=>{
+setTimeout(()=>{
+if(!isPowered)return;
+ld.lit.style.opacity=f.op;
+ld.core.style.opacity=f.op*0.5;
+},f.delay);
+});
+
+const lockTime=pattern[pattern.length-1].delay+50;
+setTimeout(()=>{
+if(!isPowered)return;
+ld.lit.style.opacity='1';
+ld.core.style.opacity='0.85';
+ld.state='lit';ld.lit=true;
+const bd=2+Math.random()*1.5;
+ld.g.style.setProperty('--bd',bd+'s');
+ld.g.classList.add('breathing');
+},lockTime);
+}
+
+function igniteLetterInstant(ld){
+ld.lit.style.opacity='1';
+ld.core.style.opacity='0.85';
+ld.state='lit';ld.lit=true;
+ld.g.classList.add('breathing');
+}
+
+function startAmbient(){
+scheduleMicroFlicker();
+}
+
+function scheduleMicroFlicker(){
+if(!isPowered)return;
+const delay=4000+Math.random()*4000;
+microFlickerTimer=setTimeout(()=>{
+if(!isPowered)return;
+const litLetters=letterData.filter(l=>l.state==='lit');
+if(litLetters.length>0){
+const pick=litLetters[Math.floor(Math.random()*litLetters.length)];
+microFlicker(pick);
+}
+scheduleMicroFlicker();
+},delay);
+}
+
+function microFlicker(ld){
+const seq=[{d:0,o:0.6},{d:60,o:0.95},{d:120,o:0.5},{d:180,o:1}];
+seq.forEach(s=>{
+setTimeout(()=>{
+if(!isPowered)return;
+ld.lit.style.opacity=s.o;
+ld.core.style.opacity=s.o*0.85;
+},s.d);
+});
+}
+
+function powerOff(){
+isPowered=false;
+clearTimeout(microFlickerTimer);
+if(animFrameId)cancelAnimationFrame(animFrameId);
+brand.classList.remove('lit');
+letterData.forEach(ld=>{
+ld.g.classList.remove('breathing');
+ld.lit.style.transition='opacity 1s ease';
+ld.core.style.transition='opacity 1s ease';
+ld.lit.style.opacity='0';
+ld.core.style.opacity='0';
+ld.unlit.style.stroke='#2a2a2a';
+ld.unlit.style.opacity='0.4';
+ld.state='off';ld.lit=false;
+});
+document.querySelector('.trace-pulse').style.opacity='0';
+document.querySelector('.spark-dot').style.opacity='0';
+}
+
+function powerOn(){
+isPowered=true;
+letterData.forEach(ld=>{
+ld.lit.style.transition='opacity .08s linear';
+ld.core.style.transition='opacity .08s linear';
+ld.unlit.style.stroke='#333';
+ld.unlit.style.opacity='1';
+});
+const traceInfo=buildWord(WORDS[currentVariant]);
+ignitionSequence(traceInfo);
+}
+
+// Hover interaction
+svg.addEventListener('mousemove',e=>{
+if(!isPowered)return;
+const rect=svg.getBoundingClientRect();
+const vbW=860,vbH=200;
+const scaleX=vbW/rect.width;
+const mx=(e.clientX-rect.left)*scaleX-30;
+
+letterData.forEach(ld=>{
+const dist=Math.abs(mx-ld.centerX);
+if(dist<ld.w&&ld.lit){
+ld.lit.setAttribute('filter','url(#hoverGlow)');
+const pal=PALETTES[currentVariant];
+ld.lit.style.stroke=pal.warm;
+}else if(ld.lit){
+ld.lit.setAttribute('filter','url(#glowLit)');
+ld.lit.style.stroke='url(#neonGrad)';
+}
+});
+});
+
+svg.addEventListener('mouseleave',()=>{
+letterData.forEach(ld=>{
+if(ld.lit){
+ld.lit.setAttribute('filter','url(#glowLit)');
+ld.lit.style.stroke='url(#neonGrad)';
+}
+});
+});
+
+// Click to toggle
+svg.addEventListener('click',()=>{
+if(isPowered)powerOff();else powerOn();
+});
+
+// Variant buttons
+document.querySelectorAll('.vbtn').forEach(btn=>{
+btn.addEventListener('click',e=>{
+e.stopPropagation();
+const v=btn.dataset.v;
+if(v===currentVariant)return;
+currentVariant=v;
+document.querySelectorAll('.vbtn').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+if(isPowered)powerOn();
+});
+});
+
+// Background circuit traces (ambient decoration)
+function drawBgCircuits(){
+const w=window.innerWidth,h=window.innerHeight;
+circuitSvg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+circuitSvg.innerHTML='';
+const count=12;
+for(let i=0;i<count;i++){
+const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+const sy=Math.random()*h;
+const sx=Math.random()*w*0.3;
+const ex=sx+100+Math.random()*300;
+const my=sy+(Math.random()-0.5)*80;
+path.setAttribute("d",`M${sx},${sy} L${(sx+ex)/2},${my} L${ex},${sy+(Math.random()-0.5)*40}`);
+path.setAttribute("fill","none");
+path.setAttribute("stroke","#1e1e1e");
+path.setAttribute("stroke-width","0.8");
+circuitSvg.appendChild(path);
+}
+// Add some dots at intersections
+for(let i=0;i<8;i++){
+const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");
+dot.setAttribute("cx",Math.random()*w);
+dot.setAttribute("cy",Math.random()*h);
+dot.setAttribute("r","1.5");
+dot.setAttribute("fill","#222");
+circuitSvg.appendChild(dot);
+}
+}
+
+// Init
+function init(){
+drawBgCircuits();
+window.addEventListener('resize',drawBgCircuits);
+const traceInfo=buildWord(WORDS[currentVariant]);
+setTimeout(()=>ignitionSequence(traceInfo),500);
+}
+
+init();
+</script>
+</body>
+</html>

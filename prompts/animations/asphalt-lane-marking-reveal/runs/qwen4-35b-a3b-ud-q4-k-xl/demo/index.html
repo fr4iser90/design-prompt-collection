@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Asphalt Lane Marking Reveal</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #3a3a3a;
+  }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 1400px;
+  }
+
+  /* Asphalt texture via SVG filter */
+  .asphalt-bg {
+    position: absolute;
+    inset: 0;
+    background: #4A4A4A;
+  }
+
+  .asphalt-bg svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Main animation SVG */
+  .anim-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Text styling */
+  .reveal-text {
+    font-family: 'Montserrat', 'Arial Black', sans-serif;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .yellow-line { animation: none !important; stroke-dashoffset: 0 !important; }
+    .text-mask rect { animation: none !important; }
+    .heat-haze { animation: none !important; }
+  }
+
+  @media (max-width: 768px) {
+    .reveal-text {
+      font-size: 28px !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <!-- Asphalt Background Texture -->
+  <div class="asphalt-bg">
+    <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+      <defs>
+        <filter id="asphaltNoise" x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" seed="15" stitchTiles="stitch" result="noise"/>
+          <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise"/>
+          <feComponentTransfer in="grayNoise" result="darkNoise">
+            <feFuncR type="linear" slope="0.15" intercept="0.25"/>
+            <feFuncG type="linear" slope="0.15" intercept="0.25"/>
+            <feFuncB type="linear" slope="0.15" intercept="0.25"/>
+          </feComponentTransfer>
+          <feBlend in="SourceGraphic" in2="darkNoise" mode="multiply"/>
+        </filter>
+        <filter id="gritOverlay" x="0%" y="0%" width="100%" height="100%">
+          <feTurbulence type="turbulence" baseFrequency="1.5" numOctaves="3" seed="42" result="grit"/>
+          <feColorMatrix type="saturate" values="0" in="grit" result="grayGrit"/>
+          <feComponentTransfer in="grayGrit" result="subtleGrit">
+            <feFuncR type="linear" slope="0.08" intercept="0.02"/>
+            <feFuncG type="linear" slope="0.08" intercept="0.02"/>
+            <feFuncB type="linear" slope="0.08" intercept="0.02"/>
+          </feComponentTransfer>
+          <feBlend in="SourceGraphic" in2="subtleGrit" mode="overlay"/>
+        </filter>
+      </defs>
+      <rect width="100%" height="100%" fill="#4A4A4A" filter="url(#asphaltNoise)"/>
+      <rect width="100%" height="100%" fill="transparent" filter="url(#gritOverlay)" opacity="0.5"/>
+    </svg>
+  </div>
+
+  <!-- Main Animation Layer -->
+  <svg class="anim-svg" viewBox="0 0 1200 630" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Rough edge filter for paint line -->
+      <filter id="roughEdge" x="-5%" y="-20%" width="110%" height="140%">
+        <feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="4" seed="3" result="turbulence"/>
+        <feDisplacementMap in="SourceGraphic" in2="turbulence" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+
+      <!-- Heat haze filter -->
+      <filter id="heatHaze" x="-2%" y="-30%" width="104%" height="160%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.02 0.06" numOctaves="2" result="hazeNoise" seed="1">
+          <animate attributeName="seed" values="1;5;10;15;20;1" dur="4s" repeatCount="indefinite"/>
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="hazeNoise" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+
+      <!-- Ink soak blur-to-sharp for text -->
+      <filter id="inkSoak" x="-5%" y="-5%" width="110%" height="110%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="0" result="soakBlur">
+          <animate attributeName="stdDeviation" values="3;1.5;0" dur="0.6s" begin="0.3s" fill="freeze"/>
+        </feGaussianBlur>
+      </filter>
+
+      <!-- Mask for yellow line drawing -->
+      <mask id="lineMask">
+        <rect width="1200" height="630" fill="black"/>
+        <line class="mask-line" x1="-50" y1="340" x2="1250" y2="340" stroke="white" stroke-width="14"
+              stroke-dasharray="1300" stroke-dashoffset="1300" stroke-linecap="round">
+          <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.2s" fill="freeze" 
+                   calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        </line>
+      </mask>
+
+      <!-- Mask for text reveal synchronized with line -->
+      <mask id="textRevealMask">
+        <rect width="1200" height="630" fill="black"/>
+        <rect class="reveal-rect" x="-10" y="260" width="0" height="160" fill="white" rx="2">
+          <animate attributeName="width" from="0" to="1220" dur="2.2s" fill="freeze"
+                   calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        </rect>
+      </mask>
+
+      <!-- Paint texture overlay mask -->
+      <mask id="paintTextureMask">
+        <rect width="1200" height="630" fill="white"/>
+        <rect width="1200" height="630" filter="url(#paintGrain)" opacity="0.3"/>
+      </mask>
+
+      <filter id="paintGrain">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" seed="7"/>
+        <feColorMatrix type="saturate" values="0"/>
+        <feComponentTransfer>
+          <feFuncR type="discrete" tableValues="0.7 0.85 1"/>
+          <feFuncG type="discrete" tableValues="0.7 0.85 1"/>
+          <feFuncB type="discrete" tableValues="0.7 0.85 1"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+
+    <!-- Yellow paint line with rough edges -->
+    <g filter="url(#roughEdge)">
+      <g filter="url(#heatHaze)">
+        <line class="yellow-line" x1="-50" y1="340" x2="1250" y2="340" 
+              stroke="#FCC419" stroke-width="12" stroke-linecap="butt"
+              stroke-dasharray="1300" stroke-dashoffset="1300">
+          <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.2s" fill="freeze"
+                   calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        </line>
+        <!-- Paint thickness variation - secondary thinner line -->
+        <line x1="-50" y1="340" x2="1250" y2="340" 
+              stroke="#E8B517" stroke-width="8" stroke-linecap="butt" opacity="0.4"
+              stroke-dasharray="1300" stroke-dashoffset="1300">
+          <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.2s" fill="freeze"
+                   calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        </line>
+      </g>
+    </g>
+
+    <!-- Shadow under the line for depth -->
+    <g filter="url(#roughEdge)" opacity="0.3">
+      <line x1="-50" y1="346" x2="1250" y2="346" 
+            stroke="#2B2B2B" stroke-width="12" stroke-linecap="butt"
+            stroke-dasharray="1300" stroke-dashoffset="1300">
+        <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.2s" fill="freeze"
+                 calcMode="spline" keySplines="0.2 0 0.8 1"/>
+      </line>
+    </g>
+
+    <!-- White text revealed by the line passing over it -->
+    <g mask="url(#textRevealMask)" filter="url(#inkSoak)">
+      <text class="reveal-text" x="600" y="355" text-anchor="middle" dominant-baseline="middle"
+            fill="#FFFFFF" font-size="52" style="font-family:'Montserrat','Arial Black',sans-serif; font-weight:900;">
+        ROAD AHEAD
+      </text>
+    </g>
+
+    <!-- Secondary decorative lane markings -->
+    <g filter="url(#roughEdge)" opacity="0.6">
+      <!-- Top dashed line -->
+      <line x1="0" y1="120" x2="1200" y2="120" stroke="#FCC419" stroke-width="6" 
+            stroke-dasharray="40 30" stroke-dashoffset="1300">
+        <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.8s" fill="freeze"
+                 calcMode="spline" keySplines="0.15 0 0.85 1"/>
+      </line>
+      <!-- Bottom dashed line -->
+      <line x1="0" y1="540" x2="1200" y2="540" stroke="#FCC419" stroke-width="6"
+            stroke-dasharray="40 30" stroke-dashoffset="1300">
+        <animate attributeName="stroke-dashoffset" from="1300" to="0" dur="2.8s" fill="freeze"
+                 calcMode="spline" keySplines="0.15 0 0.85 1"/>
+      </line>
+    </g>
+
+    <!-- Paint spray particles at the leading edge -->
+    <g class="spray-particles" opacity="0">
+      <circle cx="0" cy="335" r="1.5" fill="#FCC419" opacity="0.6">
+        <animate attributeName="cx" values="0;1200" dur="2.2s" fill="freeze" calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        <animate attributeName="opacity" values="0;0.8;0.6;0.3" dur="2.2s" fill="freeze"/>
+      </circle>
+      <circle cx="0" cy="345" r="1" fill="#FCC419" opacity="0.5">
+        <animate attributeName="cx" values="0;1200" dur="2.2s" fill="freeze" calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        <animate attributeName="cy" values="345;348;342;346" dur="2.2s" fill="freeze"/>
+        <animate attributeName="opacity" values="0;0.7;0.4;0.2" dur="2.2s" fill="freeze"/>
+      </circle>
+      <circle cx="0" cy="338" r="2" fill="#FCC419" opacity="0.4">
+        <animate attributeName="cx" values="0;1200" dur="2.2s" fill="freeze" calcMode="spline" keySplines="0.2 0 0.8 1"/>
+        <animate attributeName="opacity" values="0;0.6;0.3;0.1" dur="2.2s" fill="freeze"/>
+      </circle>
+      <animate attributeName="opacity" from="0" to="1" dur="0.3s" fill="freeze"/>
+    </g>
+  </svg>
+</div>
+
+<script>
+  // Handle reduced motion preference
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  
+  if (prefersReducedMotion) {
+    // Show everything immediately without animation
+    document.querySelectorAll('animate').forEach(el => el.remove());
+    document.querySelectorAll('[stroke-dashoffset]').forEach(el => {
+      el.setAttribute('stroke-dashoffset', '0');
+    });
+    document.querySelector('.spray-particles')?.setAttribute('opacity', '0');
+  }
+
+  // Add subtle continuous vibration to simulate road surface
+  let time = 0;
+  function vibrate() {
+    if (prefersReducedMotion) return;
+    time += 0.02;
+    const scene = document.querySelector('.scene');
+    const offsetX = Math.sin(time * 2.3) * 0.3;
+    const offsetY = Math.cos(time * 1.7) * 0.2;
+    scene.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+    requestAnimationFrame(vibrate);
+  }
+  vibrate();
+</script>
+
+</body>
+</html>

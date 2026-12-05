@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emulsion Breakpoint Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#1A1A1E;--surface:#222226;--border:#333338;--text:#F5F5F0;--text-dim:#8A8A8E;--gold:#D4AF37;--sage:#8C9E7A;--white-phase:#F5F5F0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;display:flex;flex-direction:column}
+header{text-align:center;padding:12px 16px 8px;flex-shrink:0;border-bottom:1px solid var(--border)}
+header h1{font-size:clamp(14px,2.2vw,22px);font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--text)}
+header p{font-size:clamp(9px,1.1vw,11px);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);margin-top:2px;font-weight:300}
+.app{display:flex;flex:1;overflow:hidden;min-height:0}
+.canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:12px;position:relative;min-width:0}
+canvas#sim{border-radius:50%;display:block;max-width:100%;max-height:100%}
+.panel{width:260px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);padding:24px 20px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.stability-block{text-align:center;padding:16px 0;border-bottom:1px solid var(--border)}
+.stability-label{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;font-weight:500}
+.stability-value{font-family:'JetBrains Mono',monospace;font-size:42px;font-weight:300;line-height:1;transition:color .6s}
+.stability-state{font-size:10px;letter-spacing:.15em;text-transform:uppercase;margin-top:6px;font-weight:500;transition:color .4s}
+.control-group{display:flex;flex-direction:column;gap:6px}
+.control-header{display:flex;justify-content:space-between;align-items:baseline}
+.control-label{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--text-dim);font-weight:500}
+.control-val{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--gold);font-weight:400}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:var(--border);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:var(--gold);cursor:pointer;border:2px solid var(--bg);box-shadow:0 0 6px rgba(212,175,55,.3)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--gold);cursor:pointer;border:2px solid var(--bg);box-shadow:0 0 6px rgba(212,175,55,.3)}
+.capacity-bar{height:3px;background:var(--border);border-radius:2px;margin-top:4px;overflow:hidden}
+.capacity-fill{height:100%;border-radius:2px;transition:width .3s,background .3s}
+.info-text{font-size:10px;line-height:1.6;color:var(--text-dim);font-weight:300;margin-top:auto;padding-top:16px;border-top:1px solid var(--border)}
+.legend{display:flex;gap:16px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim)}
+.legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+@media(max-width:768px){
+.app{flex-direction:column}
+.panel{width:100%;flex-direction:row;flex-wrap:wrap;gap:12px;padding:12px 16px;border-left:none;border-top:1px solid var(--border);align-items:flex-start}
+.stability-block{flex:1 1 100%;padding:8px 0;display:flex;align-items:center;gap:16px;justify-content:center}
+.stability-value{font-size:28px}
+.control-group{flex:1 1 45%;min-width:140px}
+.info-text{flex:1 1 100%;margin-top:0;padding-top:8px}
+.legend{flex:1 1 100%}
+.canvas-wrap{padding:8px}
+header{padding:8px 12px 6px}
+}
+@media(prefers-reduced-motion:reduce){
+.stability-value,.stability-state,.capacity-fill{transition:none!important}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>Emulsion Breakpoint Visualizer</h1>
+<p>Fluid Dynamics of Culinary Emulsification</p>
+</header>
+<div class="app">
+<div class="canvas-wrap">
+<canvas id="sim"></canvas>
+</div>
+<div class="panel">
+<div class="stability-block">
+<div style="flex:1">
+<div class="stability-label">Stability Index</div>
+<div class="stability-value" id="stabVal">100</div>
+</div>
+<div>
+<div class="stability-state" id="stabState">Stable</div>
+</div>
+</div>
+<div class="control-group">
+<div class="control-header">
+<span class="control-label">Agitation Speed</span>
+<span class="control-val" id="agitVal">70 RPM</span>
+</div>
+<input type="range" id="agitation" min="0" max="100" value="70">
+</div>
+<div class="control-group">
+<div class="control-header">
+<span class="control-label">Fat Ratio</span>
+<span class="control-val" id="fatVal">50%</span>
+</div>
+<input type="range" id="fatRatio" min="10" max="90" value="50">
+</div>
+<div class="control-group">
+<div class="control-header">
+<span class="control-label">Capacity Margin</span>
+<span class="control-val" id="capVal">+20</span>
+</div>
+<div class="capacity-bar"><div class="capacity-fill" id="capFill" style="width:70%;background:var(--sage)"></div></div>
+</div>
+<div class="legend">
+<div class="legend-item"><div class="legend-dot" style="background:#D4AF37"></div>Oil Phase</div>
+<div class="legend-item"><div class="legend-dot" style="background:#F5F5F0"></div>Aqueous Phase</div>
+<div class="legend-item"><div class="legend-dot" style="background:#8C9E7A"></div>Emulsion</div>
+</div>
+<div class="info-text">Adjust agitation and fat ratio to find the emulsion breakpoint. Below critical agitation for the given fat load, droplets coalesce and phases separate.</div>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('sim');
+const ctx=canvas.getContext('2d');
+const wrap=canvas.parentElement;
+
+let dpr=Math.min(window.devicePixelRatio||1,2);
+let bowlR, cx, cy;
+
+function resize(){
+const w=wrap.clientWidth-24, h=wrap.clientHeight-24;
+const size=Math.min(w,h);
+canvas.style.width=size+'px';
+canvas.style.height=size+'px';
+canvas.width=size*dpr;
+canvas.height=size*dpr;
+ctx.setTransform(dpr,0,0,dpr,0,0);
+cx=size/2; cy=size/2;
+bowlR=size/2-8;
+}
+resize();
+window.addEventListener('resize',resize);
+
+// State
+let agitation=70, fatRatio=50;
+let stability=100, displayStability=100;
+let brokenness=0; // 0=stable, 1=fully broken
+let globalAngle=0;
+let entrancePhase=1; // 1->0 over first 2 seconds
+let startTime=performance.now();
+
+// Particles
+const NUM=220;
+const particles=[];
+
+function initParticles(){
+particles.length=0;
+for(let i=0;i<NUM;i++){
+const isOil=i<Math.round(NUM*fatRatio/100);
+const angle=Math.random()*Math.PI*2;
+const r=Math.random()*bowlR*0.7;
+particles.push({
+x:cx+Math.cos(angle)*r*entrancePhase,
+y:cy+Math.sin(angle)*r*entrancePhase,
+vx:0, vy:0,
+baseRadius:isOil?2.5+Math.random()*2:2+Math.random()*1.8,
+radius:isOil?2.5+Math.random()*2:2+Math.random()*1.8,
+isOil:isOil,
+orbitAngle:angle,
+orbitSpeed:(0.3+Math.random()*0.4)*(Math.random()>0.5?1:-1),
+orbitRadius:r,
+jitterX:0, jitterY:0,
+phase:Math.random()*Math.PI*2,
+layerTarget:0 // -1 = bottom (aqueous), 1 = top (oil) when broken
+});
+}
+}
+initParticles();
+
+function updateParticleTypes(){
+const oilCount=Math.round(NUM*fatRatio/100);
+let currentOil=0;
+for(const p of particles){
+if(p.isOil)currentOil++;
+}
+// Gradually adjust if needed
+if(currentOil<oilCount){
+for(const p of particles){
+if(!p.isOil && currentOil<oilCount){
+p.isOil=true;
+p.baseRadius=2.5+Math.random()*2;
+currentOil++;
+}
+}
+}else if(currentOil>oilCount){
+for(let i=particles.length-1;i>=0&&currentOil>oilCount;i--){
+if(particles[i].isOil){
+particles[i].isOil=false;
+particles[i].baseRadius=2+Math.random()*1.8;
+currentOil--;
+}
+}
+}
+}
+
+// Controls
+const agitSlider=document.getElementById('agitation');
+const fatSlider=document.getElementById('fatRatio');
+const agitValEl=document.getElementById('agitVal');
+const fatValEl=document.getElementById('fatVal');
+const stabValEl=document.getElementById('stabVal');
+const stabStateEl=document.getElementById('stabState');
+const capValEl=document.getElementById('capVal');
+const capFillEl=document.getElementById('capFill');
+
+agitSlider.addEventListener('input',e=>{agitation=+e.target.value});
+fatSlider.addEventListener('input',e=>{fatRatio=+e.target.value;updateParticleTypes()});
+
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function computeStability(){
+const capacity=agitation*1.2;
+const demand=fatRatio*1.1;
+const margin=capacity-demand;
+return Math.max(0,Math.min(100,50+margin));
+}
+
+function lerp(a,b,t){return a+(b-a)*t}
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,v))}
+
+function hexToRgb(h){
+const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);
+return[r,g,b];
+}
+function rgbStr(r,g,b,a){return`rgba(${r|0},${g|0},${b|0},${a})`}
+
+const GOLD=hexToRgb('#D4AF37');
+const SAGE=hexToRgb('#8C9E7A');
+const WHITE=hexToRgb('#F5F5F0');
+const DARK=hexToRgb('#2C2C2C');
+
+function drawBowl(){
+// Bowl shadow/glow
+const grad=ctx.createRadialGradient(cx,cy,bowlR*0.1,cx,cy,bowlR+15);
+grad.addColorStop(0,'rgba(44,44,44,0)');
+grad.addColorStop(0.85,'rgba(44,44,44,0)');
+grad.addColorStop(1,'rgba(10,10,12,0.8)');
+ctx.fillStyle=grad;
+ctx.fillRect(0,0,canvas.width/dpr,canvas.height/dpr);
+
+// Bowl interior
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR,0,Math.PI*2);
+ctx.clip();
+
+const innerGrad=ctx.createRadialGradient(cx-bowlR*0.2,cy-bowlR*0.2,bowlR*0.1,cx,cy,bowlR);
+innerGrad.addColorStop(0,'#353538');
+innerGrad.addColorStop(0.7,'#2A2A2D');
+innerGrad.addColorStop(1,'#1E1E21');
+ctx.fillStyle=innerGrad;
+ctx.fill();
+ctx.restore();
+
+// Bowl rim
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR,0,Math.PI*2);
+ctx.strokeStyle='rgba(80,80,85,0.5)';
+ctx.lineWidth=2;
+ctx.stroke();
+
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR+1,0,Math.PI*2);
+ctx.strokeStyle='rgba(20,20,22,0.8)';
+ctx.lineWidth=1;
+ctx.stroke();
+}
+
+function drawBrokenLayers(t){
+if(brokenness<0.1)return;
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR-1,0,Math.PI*2);
+ctx.clip();
+
+const alpha=brokenness*0.7;
+const splitY=cy;
+const wave=Math.sin(t*0.001)*3*brokenness;
+
+// Oil layer on top
+const oilGrad=ctx.createLinearGradient(cx,splitY-bowlR,cx,splitY+wave);
+oilGrad.addColorStop(0,rgbStr(GOLD[0],GOLD[1],GOLD[2],alpha*0.3));
+oilGrad.addColorStop(0.5,rgbStr(GOLD[0],GOLD[1],GOLD[2],alpha*0.5));
+oilGrad.addColorStop(1,rgbStr(GOLD[0],GOLD[1],GOLD[2],alpha*0.15));
+ctx.fillStyle=oilGrad;
+ctx.beginPath();
+ctx.moveTo(cx-bowlR,splitY+wave);
+for(let x=-bowlR;x<=bowlR;x+=2){
+const yOff=Math.sin(x*0.03+t*0.002)*2*brokenness;
+ctx.lineTo(cx+x,splitY+wave+yOff);
+}
+ctx.lineTo(cx+bowlR,splitY-bowlR);
+ctx.lineTo(cx-bowlR,splitY-bowlR);
+ctx.closePath();
+ctx.fill();
+
+// Aqueous layer on bottom
+const aqGrad=ctx.createLinearGradient(cx,splitY+wave,cx,splitY+bowlR);
+aqGrad.addColorStop(0,rgbStr(WHITE[0],WHITE[1],WHITE[2],alpha*0.1));
+aqGrad.addColorStop(0.5,rgbStr(WHITE[0],WHITE[1],WHITE[2],alpha*0.2));
+aqGrad.addColorStop(1,rgbStr(WHITE[0],WHITE[1],WHITE[2],alpha*0.12));
+ctx.fillStyle=aqGrad;
+ctx.beginPath();
+ctx.moveTo(cx-bowlR,splitY+wave);
+for(let x=-bowlR;x<=bowlR;x+=2){
+const yOff=Math.sin(x*0.03+t*0.002)*2*brokenness;
+ctx.lineTo(cx+x,splitY+wave+yOff);
+}
+ctx.lineTo(cx+bowlR,splitY+bowlR);
+ctx.lineTo(cx-bowlR,splitY+bowlR);
+ctx.closePath();
+ctx.fill();
+
+// Interface line
+ctx.beginPath();
+ctx.moveTo(cx-bowlR,splitY+wave);
+for(let x=-bowlR;x<=bowlR;x+=2){
+const yOff=Math.sin(x*0.03+t*0.002)*2*brokenness;
+ctx.lineTo(cx+x,splitY+wave+yOff);
+}
+ctx.strokeStyle=rgbStr(180,170,140,alpha*0.4);
+ctx.lineWidth=1.5;
+ctx.stroke();
+
+// Oily sheen effect
+for(let i=0;i<5;i++){
+const sx=cx+Math.sin(t*0.0005+i*1.3)*bowlR*0.5;
+const sy=splitY-bowlR*0.3+Math.cos(t*0.0007+i*0.9)*bowlR*0.2;
+const sr=15+Math.sin(t*0.001+i)*8;
+const sheen=ctx.createRadialGradient(sx,sy,0,sx,sy,sr);
+sheen.addColorStop(0,rgbStr(220,200,120,alpha*0.15));
+sheen.addColorStop(1,rgbStr(220,200,120,0));
+ctx.fillStyle=sheen;
+ctx.beginPath();
+ctx.arc(sx,sy,sr,0,Math.PI*2);
+ctx.fill();
+}
+
+ctx.restore();
+}
+
+function drawEmulsionBase(t){
+if(brokenness>0.9)return;
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR-1,0,Math.PI*2);
+ctx.clip();
+
+const alpha=(1-brokenness)*0.6;
+const grad=ctx.createRadialGradient(cx,cy,0,cx,cy,bowlR);
+const mixR=lerp(SAGE[0],DARK[0],0.3);
+const mixG=lerp(SAGE[1],DARK[1],0.3);
+const mixB=lerp(SAGE[2],DARK[2],0.3);
+grad.addColorStop(0,rgbStr(mixR+20,mixG+15,mixB+10,alpha));
+grad.addColorStop(0.6,rgbStr(mixR,mixG,mixB,alpha*0.8));
+grad.addColorStop(1,rgbStr(mixR-10,mixG-10,mixB-5,alpha*0.3));
+ctx.fillStyle=grad;
+ctx.fill();
+
+// Swirl pattern
+ctx.globalAlpha=alpha*0.3;
+for(let i=0;i<3;i++){
+const a=globalAngle*(0.5+i*0.3)+i*2.1;
+ctx.beginPath();
+for(let j=0;j<80;j++){
+const frac=j/80;
+const r=frac*bowlR*0.85;
+const angle=a+frac*Math.PI*3;
+const x=cx+Math.cos(angle)*r;
+const y=cy+Math.sin(angle)*r;
+if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+}
+ctx.strokeStyle=rgbStr(SAGE[0]+30,SAGE[1]+20,SAGE[2]+10,0.3);
+ctx.lineWidth=2-i*0.5;
+ctx.stroke();
+}
+ctx.globalAlpha=1;
+ctx.restore();
+}
+
+function update(dt,t){
+const elapsed=t-startTime;
+entrancePhase=clamp(elapsed/2000,0,1);
+const easedEntrance=1-Math.pow(1-entrancePhase,3);
+
+const targetStab=computeStability();
+stability=lerp(stability,targetStab,dt*0.002);
+displayStability=lerp(displayStability,stability,dt*0.005);
+
+const targetBroken=1-clamp(stability/50,0,1);
+brokenness=lerp(brokenness,targetBroken,dt*0.001);
+
+const speedMult=reducedMotion?0.2:1;
+globalAngle+=agitation*0.00003*dt*speedMult;
+
+const effectiveAgit=agitation/100;
+const targetSizeScale=lerp(0.5,3.5,brokenness);
+const jitterAmt=effectiveAgit*2*speedMult;
+const separationForce=brokenness*0.15;
+
+for(const p of particles){
+if(reducedMotion){
+// Minimal motion
+const pullStrength=0.01;
+const targetX=cx+Math.cos(p.orbitAngle+p.orbitRadius*0.01)*p.orbitRadius*easedEntrance;
+const targetY=cy+Math.sin(p.orbitAngle+p.orbitRadius*0.01)*p.orbitRadius*easedEntrance;
+p.vx+=(targetX-p.x)*pullStrength;
+p.vy+=(targetY-p.y)*pullStrength;
+p.vx*=0.9;p.vy*=0.9;
+}else{
+// Orbital force
+p.orbitAngle+=p.orbitSpeed*effectiveAgit*0.008*dt*0.06;
+
+const orbitR=p.orbitRadius*easedEntrance;
+const targetX=cx+Math.cos(p.orbitAngle)*orbitR;
+const targetY=cy+Math.sin(p.orbitAngle)*orbitR;
+
+// Vortex swirl
+const dx=p.x-cx, dy=p.y-cy;
+const dist=Math.sqrt(dx*dx+dy*dy)+0.1;
+const tangentX=-dy/dist;
+const tangentY=dx/dist;
+const vortexStrength=effectiveAgit*0.04*speedMult;
+
+p.vx+=(targetX-p.x)*0.02+vortexStrength*tangentX;
+p.vy+=(targetY-p.y)*0.02+vortexStrength*tangentY;
+
+// Jitter
+p.jitterX+=(Math.random()-0.5)*jitterAmt*0.5;
+p.jitterY+=(Math.random()-0.5)*jitterAmt*0.5;
+p.jitterX*=0.9;p.jitterY*=0.9;
+p.vx+=p.jitterX*0.1;
+p.vy+=p.jitterY*0.1;
+
+// Layer separation when broken
+if(brokenness>0.1){
+if(p.isOil){
+p.vy-=separationForce*brokenness;
+}else{
+p.vy+=separationForce*brokenness*0.7;
+}
+}
+
+// Particle repulsion when large (coalescence prevention in stable state)
+if(brokenness<0.5){
+for(const q of particles){
+if(q===p)continue;
+const rdx=p.x-q.x, rdy=p.y-q.y;
+const rd=rdx*rdx+rdy*rdy;
+const minD=(p.radius+q.radius)*1.5;
+if(rd<minD*minD&&rd>0.1){
+const f=0.05/minD;
+const d=Math.sqrt(rd);
+p.vx+=rdx/d*f;p.vy+=rdy/d*f;
+}
+}
+}
+}
+
+// Damping
+const damp=lerp(0.96,0.92,brokenness);
+p.vx*=damp;p.vy*=damp;
+
+p.x+=p.vx;p.y+=p.vy;
+
+// Contain within bowl
+const pdx=p.x-cx,pdy=p.y-cy;
+const pdist=Math.sqrt(pdx*pdx+pdy*pdy);
+const maxR=bowlR-p.radius-4;
+if(pdist>maxR){
+const nx=pdx/pdist,ny=pdy/pdist;
+p.x=cx+nx*maxR;
+p.y=cy+ny*maxR;
+p.vx-=nx*0.3;p.vy-=ny*0.3;
+}
+
+// Radius based on brokenness
+p.radius=lerp(p.baseRadius*0.6,p.baseRadius*2.5,brokenness)*lerp(0.7,1,effectiveAgit*0.5+0.5);
+p.radius=lerp(p.radius,p.baseRadius*0.4,(1-brokenness)*effectiveAgit*0.3);
+}
+}
+
+function drawParticles(t){
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx,cy,bowlR-1,0,Math.PI*2);
+ctx.clip();
+
+const sorted=[...particles].sort((a,b)=>a.radius-b.radius);
+
+for(const p of sorted){
+const stableColor=SAGE;
+const oilColor=GOLD;
+const aqColor=WHITE;
+
+let r,g,b,a;
+if(p.isOil){
+r=lerp(stableColor[0],oilColor[0],brokenness);
+g=lerp(stableColor[1],oilColor[1],brokenness);
+b=lerp(stableColor[2],oilColor[2],brokenness);
+a=lerp(0.5,0.75,brokenness);
+}else{
+r=lerp(stableColor[0]+20,aqColor[0],brokenness);
+g=lerp(stableColor[1]+15,aqColor[1],brokenness);
+b=lerp(stableColor[2]+10,aqColor[2],brokenness);
+a=lerp(0.35,0.55,brokenness);
+}
+
+// Entrance fade
+a*=easedEntrance;
+
+// Glow for larger/broken particles
+if(p.radius>3){
+const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.radius*2);
+glow.addColorStop(0,rgbStr(r,g,b,a*0.3));
+glow.addColorStop(1,rgbStr(r,g,b,0));
+ctx.fillStyle=glow;
+ctx.beginPath();
+ctx.arc(p.x,p.y,p.radius*2,0,Math.PI*2);
+ctx.fill();
+}
+
+// Main particle with gradient
+const pg=ctx.createRadialGradient(p.x-p.radius*0.25,p.y-p.radius*0.25,0,p.x,p.y,p.radius);
+pg.addColorStop(0,rgbStr(Math.min(255,r+40),Math.min(255,g+35),Math.min(255,b+25),a));
+pg.addColorStop(0.7,rgbStr(r,g,b,a*0.9));
+pg.addColorStop(1,rgbStr(r*0.8,g*0.8,b*0.8,a*0.5));
+ctx.fillStyle=pg;
+ctx.beginPath();
+ctx.arc(p.x,p.y,p.radius,0,Math.PI*2);
+ctx.fill();
+
+// Specular highlight
+if(p.radius>1.5){
+ctx.beginPath();
+ctx.arc(p.x-p.radius*0.3,p.y-p.radius*0.3,p.radius*0.3,0,Math.PI*2);
+ctx.fillStyle=rgbStr(255,255,255,a*0.25);
+ctx.fill();
+}
+}
+ctx.restore();
+}
+
+function drawVignette(){
+const grad=ctx.createRadialGradient(cx,cy,bowlR*0.5,cx,cy,bowlR+20);
+grad.addColorStop(0,'rgba(26,26,30,0)');
+grad.addColorStop(0.8,'rgba(26,26,30,0)');
+grad.addColorStop(1,'rgba(26,26,30,1)');
+ctx.fillStyle=grad;
+ctx.fillRect(0,0,canvas.width/dpr,canvas.height/dpr);
+}
+
+function updateUI(){
+const sv=Math.round(displayStability);
+stabValEl.textContent=sv;
+
+let stateText,color;
+if(sv>65){stateText='STABLE';color='#8C9E7A'}
+else if(sv>35){stateText='TRANSITIONING';color='#D4AF37'}
+else{stateText='BROKEN';color='#C45B3E'}
+stabStateEl.textContent=stateText;
+stabStateEl.style.color=color;
+stabValEl.style.color=color;
+
+agitValEl.textContent=agitation+' RPM';
+fatValEl.textContent=fatRatio+'%';
+
+const capacity=agitation*1.2;
+const demand=fatRatio*1.1;
+const margin=Math.round(capacity-demand);
+capValEl.textContent=(margin>=0?'+':'')+margin;
+const pct=clamp(50+margin*1.5,0,100);
+capFillEl.style.width=pct+'%';
+capFillEl.style.background=margin>10?'#8C9E7A':margin>0?'#D4AF37':'#C45B3E';
+}
+
+let lastTime=performance.now();
+function loop(now){
+const dt=Math.min(now-lastTime,50);
+lastTime=now;
+
+update(dt,now);
+
+ctx.clearRect(0,0,canvas.width/dpr,canvas.height/dpr);
+drawBowl();
+drawEmulsionBase(now);
+drawBrokenLayers(now);
+drawParticles(now);
+drawVignette();
+updateUI();
+
+requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

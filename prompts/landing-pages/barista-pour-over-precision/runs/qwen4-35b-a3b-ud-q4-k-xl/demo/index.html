@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vessel & Flow — Pour-Over Precision</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --charcoal: #1A1A1A;
+  --white: #FFFFFF;
+  --brass: #D4AF37;
+  --water-light: rgba(174, 194, 210, 0.15);
+  --water-mid: rgba(140, 170, 195, 0.25);
+  --grey-line: rgba(255,255,255,0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--charcoal);
+  color: var(--white);
+  font-family: 'Montserrat', sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Ambient Ripple Canvas ── */
+#ripple-canvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+/* ── Navigation ── */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 40px;
+  backdrop-filter: blur(12px);
+  background: rgba(26,26,26,0.7);
+  border-bottom: 1px solid var(--grey-line);
+  transition: background 0.4s;
+}
+
+.nav-brand {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.nav-links {
+  display: flex;
+  gap: 32px;
+  list-style: none;
+}
+
+.nav-links a {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 300;
+  color: rgba(255,255,255,0.5);
+  text-decoration: none;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  transition: color 0.3s;
+}
+
+.nav-links a:hover { color: var(--brass); }
+
+/* ── Hero Section ── */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  padding: 120px 20px 80px;
+}
+
+.hero-title {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+  font-size: clamp(42px, 8vw, 96px);
+  letter-spacing: -1px;
+  line-height: 1.05;
+  text-align: center;
+  margin-bottom: 8px;
+  opacity: 0;
+  animation: fadeUp 1.2s ease forwards 0.3s;
+}
+
+.hero-title .brand-name {
+  display: block;
+  font-weight: 600;
+  color: var(--brass);
+  font-size: clamp(48px, 9vw, 110px);
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.hero-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(11px, 1.4vw, 14px);
+  font-weight: 300;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  text-align: center;
+  margin-top: 16px;
+  opacity: 0;
+  animation: fadeUp 1.2s ease forwards 0.8s;
+}
+
+/* ── Dripper SVG Animation ── */
+.dripper-container {
+  position: relative;
+  width: 320px;
+  height: 420px;
+  margin: 60px auto 0;
+  opacity: 0;
+  animation: fadeIn 1s ease forwards 1.2s;
+}
+
+.dripper-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.dripper-line {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 1.5;
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: drawLine 3s ease forwards 1.5s;
+}
+
+.dripper-brass {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  stroke-dasharray: 800;
+  stroke-dashoffset: 800;
+  animation: drawLine 2.5s ease forwards 2s;
+}
+
+.water-fill {
+  fill: url(#waterGradient);
+  opacity: 0;
+  animation: waterRise 2s ease forwards 3.5s;
+}
+
+.drip-particle {
+  fill: rgba(174, 194, 210, 0.6);
+  opacity: 0;
+}
+
+@keyframes drawLine {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes waterRise {
+  0% { opacity: 0; clip-path: inset(100% 0 0 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Scroll Indicator ── */
+.scroll-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  animation: fadeIn 1s ease forwards 4s;
+}
+
+.scroll-hint span {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.25);
+}
+
+.scroll-line {
+  width: 1px;
+  height: 40px;
+  background: linear-gradient(to bottom, var(--brass), transparent);
+  animation: scrollPulse 2s ease-in-out infinite;
+}
+
+@keyframes scrollPulse {
+  0%, 100% { opacity: 0.3; transform: scaleY(0.6); }
+  50% { opacity: 1; transform: scaleY(1); }
+}
+
+/* ── Section Shared ── */
+section {
+  position: relative;
+  z-index: 1;
+  padding: 120px 40px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.section-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: var(--brass);
+  margin-bottom: 12px;
+}
+
+.section-heading {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+  font-size: clamp(28px, 4vw, 48px);
+  line-height: 1.2;
+  margin-bottom: 60px;
+  max-width: 600px;
+}
+
+/* ── Specs Interactive Diagram ── */
+.specs-section {
+  border-top: 1px solid var(--grey-line);
+}
+
+.specs-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 80px;
+  align-items: start;
+}
+
+.diagram-panel {
+  position: sticky;
+  top: 120px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.exploded-svg {
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+}
+
+.exploded-part {
+  cursor: pointer;
+  transition: all 0.4s ease;
+}
+
+.exploded-part .part-stroke {
+  fill: none;
+  stroke: rgba(255,255,255,0.3);
+  stroke-width: 1.5;
+  transition: stroke 0.4s, filter 0.4s;
+}
+
+.exploded-part.active .part-stroke,
+.exploded-part:hover .part-stroke {
+  stroke: var(--brass);
+  filter: drop-shadow(0 0 8px rgba(212,175,55,0.4));
+}
+
+.exploded-part .part-fill {
+  fill: rgba(255,255,255,0.02);
+  transition: fill 0.4s;
+}
+
+.exploded-part.active .part-fill,
+.exploded-part:hover .part-fill {
+  fill: rgba(212,175,55,0.06);
+}
+
+.part-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  fill: rgba(255,255,255,0.25);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  transition: fill 0.4s;
+}
+
+.exploded-part.active .part-label,
+.exploded-part:hover .part-label {
+  fill: var(--brass);
+}
+
+.spec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.spec-item {
+  padding: 28px 32px;
+  border: 1px solid var(--grey-line);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.4s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.spec-item::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0;
+  width: 2px; height: 100%;
+  background: var(--brass);
+  transform: scaleY(0);
+  transition: transform 0.4s ease;
+}
+
+.spec-item.active::before,
+.spec-item:hover::before {
+  transform: scaleY(1);
+}
+
+.spec-item.active,
+.spec-item:hover {
+  border-color: rgba(212,175,55,0.15);
+  background: rgba(212,175,55,0.02);
+}
+
+.spec-item-header {
+  display: flex;
+  justify-content: between;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.spec-item-name {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 500;
+  font-size: 16px;
+  letter-spacing: 1px;
+  flex: 1;
+}
+
+.spec-item-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--brass);
+  white-space: nowrap;
+}
+
+.spec-item-detail {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 300;
+  color: rgba(255,255,255,0.35);
+  line-height: 1.7;
+  letter-spacing: 0.5px;
+}
+
+.spec-material {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 4px 12px;
+  border: 1px solid rgba(212,175,55,0.2);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--brass);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: all 0.4s ease 0.1s;
+}
+
+.spec-item.active .spec-material,
+.spec-item:hover .spec-material {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Recipe Section ── */
+.recipe-section {
+  border-top: 1px solid var(--grey-line);
+}
+
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+
+.recipe-step {
+  padding: 40px 28px;
+  border: 1px solid var(--grey-line);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.5s;
+}
+
+.recipe-step.in-view {
+  border-color: rgba(212,175,55,0.1);
+}
+
+.step-number {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 48px;
+  font-weight: 300;
+  color: rgba(255,255,255,0.04);
+  line-height: 1;
+  margin-bottom: 24px;
+  transition: color 0.5s;
+}
+
+.recipe-step.in-view .step-number {
+  color: rgba(212,175,55,0.15);
+}
+
+.step-time {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--brass);
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+}
+
+.step-title {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 500;
+  font-size: 15px;
+  margin-bottom: 12px;
+  letter-spacing: 1px;
+}
+
+.step-desc {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 300;
+  color: rgba(255,255,255,0.3);
+  line-height: 1.8;
+}
+
+.progress-bar {
+  position: absolute;
+  bottom: 0; left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brass), rgba(212,175,55,0.2));
+  width: 0%;
+  transition: width 1.5s ease;
+}
+
+.recipe-step.in-view .progress-bar {
+  width: 100%;
+}
+
+/* ── Parameters Strip ── */
+.params-strip {
+  display: flex;
+  justify-content: center;
+  gap: 60px;
+  padding: 80px 40px;
+  border-top: 1px solid var(--grey-line);
+  border-bottom: 1px solid var(--grey-line);
+  position: relative;
+  z-index: 1;
+  flex-wrap: wrap;
+}
+
+.param {
+  text-align: center;
+}
+
+.param-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 300;
+  color: var(--white);
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.param-unit {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--brass);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+/* ── Footer ── */
+footer {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 80px 40px;
+  border-top: 1px solid var(--grey-line);
+}
+
+.footer-brand {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--brass);
+  margin-bottom: 16px;
+}
+
+.footer-note {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: rgba(255,255,255,0.2);
+  letter-spacing: 3px;
+}
+
+/* ── Reveal on Scroll ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Mobile ── */
+@media (max-width: 900px) {
+  nav { padding: 16px 20px; }
+  .nav-links { display: none; }
+  
+  section { padding: 80px 20px; }
+  
+  .specs-layout {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  
+  .diagram-panel {
+    position: relative;
+    top: 0;
+  }
+  
+  .recipe-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  
+  .params-strip {
+    gap: 30px;
+    padding: 60px 20px;
+  }
+  
+  .dripper-container {
+    width: 240px;
+    height: 320px;
+  }
+}
+
+@media (max-width: 560px) {
+  .recipe-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .hero-title .brand-name {
+    letter-spacing: 3px;
+  }
+}
+</style>
+</head>
+<body>
+
+<canvas id="ripple-canvas"></canvas>
+
+<nav>
+  <div class="nav-brand">Vessel & Flow</div>
+  <ul class="nav-links">
+    <li><a href="#specs">Specs</a></li>
+    <li><a href="#recipe">Recipe</a></li>
+  </ul>
+</nav>
+
+<!-- ════════ HERO ════════ -->
+<section class="hero">
+  <h1 class="hero-title">
+    <span class="brand-name">Vessel & Flow</span>
+    The Perfect Pour
+  </h1>
+  <p class="hero-sub">Pour-Over Precision Engineered</p>
+
+  <div class="dripper-container">
+    <svg class="dripper-svg" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="waterGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="rgba(174,194,210,0.05)" />
+          <stop offset="100%" stop-color="rgba(140,170,195,0.15)" />
+        </linearGradient>
+        <clipPath id="dripperClip">
+          <polygon points="80,100 240,100 190,280 130,280" />
+        </clipPath>
+      </defs>
+      
+      <!-- Dripper cone outline -->
+      <polygon class="dripper-line" points="80,100 240,100 190,280 130,280" />
+      
+      <!-- Rim / Brass band -->
+      <line class="dripper-brass" x1="75" y1="100" x2="245" y2="100" />
+      <ellipse class="dripper-brass" cx="160" cy="100" rx="85" ry="8" />
+      
+      <!-- Interior spiral ridges -->
+      <path class="dripper-line" d="M110,140 Q160,150 210,140" style="animation-delay: 2.3s;" />
+      <path class="dripper-line" d="M120,175 Q160,185 200,175" style="animation-delay: 2.5s;" />
+      <path class="dripper-line" d="M128,210 Q160,218 192,210" style="animation-delay: 2.7s;" />
+      <path class="dripper-line" d="M133,245 Q160,252 187,245" style="animation-delay: 2.9s;" />
+      
+      <!-- Base / collar -->
+      <rect class="dripper-line" x="125" y="280" width="70" height="20" rx="2" style="animation-delay: 3.1s;" />
+      
+      <!-- Server outline below -->
+      <path class="dripper-line" d="M100,320 Q100,400 160,400 Q220,400 220,320" style="animation-delay: 3.3s;" />
+      <line class="dripper-line" x1="100" y1="320" x2="220" y2="320" style="animation-delay: 3.3s;" />
+      
+      <!-- Water fill inside dripper -->
+      <g clip-path="url(#dripperClip)">
+        <rect class="water-fill" x="80" y="100" width="160" height="180" />
+      </g>
+      
+      <!-- Drip drops -->
+      <circle class="drip-particle" cx="160" cy="305" r="2.5" id="drop1" />
+      <circle class="drip-particle" cx="158" cy="310" r="2" id="drop2" />
+    </svg>
+  </div>
+
+  <div class="scroll-hint">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- ════════ PARAMS STRIP ════════ -->
+<div class="params-strip reveal">
+  <div class="param">
+    <div class="param-value">92°C</div>
+    <div class="param-unit">Temperature</div>
+  </div>
+  <div class="param">
+    <div class="param-value">1:16</div>
+    <div class="param-unit">Ratio</div>
+  </div>
+  <div class="param">
+    <div class="param-value">3:30</div>
+    <div class="param-unit">Total Time</div>
+  </div>
+  <div class="param">
+    <div class="param-value">20g</div>
+    <div class="param-unit">Dose</div>
+  </div>
+  <div class="param">
+    <div class="param-value">320g</div>
+    <div class="param-unit">Yield</div>
+  </div>
+</div>
+
+<!-- ════════ SPECS SECTION ════════ -->
+<section class="specs-section" id="specs">
+  <div class="reveal">
+    <div class="section-label">01 — Equipment</div>
+    <h2 class="section-heading">Engineered for extraction precision.</h2>
+  </div>
+
+  <div class="specs-layout">
+    <div class="diagram-panel reveal">
+      <svg class="exploded-svg" viewBox="0 0 400 500" xmlns="http://www.w3.org/2000/svg">
+        <!-- KETTLE -->
+        <g class="exploded-part" data-part="kettle">
+          <path class="part-stroke" d="M120,30 Q120,10 200,10 Q280,10 280,30 L280,50 Q280,60 270,65 L250,75 Q240,80 240,90 L240,95 Q240,100 235,100 L165,100 Q160,100 160,95 L160,90 Q160,80 150,75 L130,65 Q120,60 120,50 Z" />
+          <path class="part-fill" d="M120,30 Q120,10 200,10 Q280,10 280,30 L280,50 Q280,60 270,65 L250,75 Q240,80 240,90 L240,95 Q240,100 235,100 L165,100 Q160,100 160,95 L160,90 Q160,80 150,75 L130,65 Q120,60 120,50 Z" />
+          <!-- Spout -->
+          <path class="part-stroke" d="M280,40 L310,25 L312,28 L283,45" />
+          <!-- Handle -->
+          <path class="part-stroke" d="M120,35 Q90,35 85,55 Q80,75 100,85 L120,55" />
+          <text class="part-label" x="200" y="60" text-anchor="middle">Kettle</text>
+        </g>
+
+        <!-- FILTER -->
+        <g class="exploded-part" data-part="filter">
+          <path class="part-stroke" d="M130,150 L200,130 L270,150 L220,220 L180,220 Z" />
+          <path class="part-fill" d="M130,150 L200,130 L270,150 L220,220 L180,220 Z" />
+          <!-- Filter texture lines -->
+          <line class="part-stroke" x1="160" y1="155" x2="175" y2="210" style="stroke-dasharray: 3 4;" />
+          <line class="part-stroke" x1="200" y1="140" x2="200" y2="215" style="stroke-dasharray: 3 4;" />
+          <line class="part-stroke" x1="240" y1="155" x2="225" y2="210" style="stroke-dasharray: 3 4;" />
+          <text class="part-label" x="200" y="185" text-anchor="middle">Filter</text>
+        </g>
+
+        <!-- DRIPPER -->
+        <g class="exploded-part" data-part="dripper">
+          <polygon class="part-stroke" points="120,270 280,270 235,380 165,380" />
+          <polygon class="part-fill" points="120,270 280,270 235,380 165,380" />
+          <!-- Spiral ridges -->
+          <path class="part-stroke" d="M140,295 Q200,305 260,295" />
+          <path class="part-stroke" d="M150,320 Q200,328 250,320" />
+          <path class="part-stroke" d="M158,345 Q200,352 242,345" />
+          <!-- Brass rim -->
+          <line class="part-stroke" x1="115" y1="270" x2="285" y2="270" style="stroke-width: 2.5;" />
+          <!-- Base opening -->
+          <rect class="part-stroke" x="163" y="380" width="74" height="12" rx="1" />
+          <text class="part-label" x="200" y="335" text-anchor="middle">Dripper</text>
+        </g>
+
+        <!-- SERVER -->
+        <g class="exploded-part" data-part="server">
+          <path class="part-stroke" d="M130,420 Q120,420 115,430 L110,470 Q108,490 130,490 L270,490 Q292,490 290,470 L285,430 Q280,420 270,420 Z" />
+          <path class="part-fill" d="M130,420 Q120,420 115,430 L110,470 Q108,490 130,490 L270,490 Q292,490 290,470 L285,430 Q280,420 270,420 Z" />
+          <!-- Measurement marks -->
+          <line class="part-stroke" x1="120" y1="445" x2="135" y2="445" style="stroke-dasharray: 2 3;" />
+          <line class="part-stroke" x1="118" y1="460" x2="133" y2="460" style="stroke-dasharray: 2 3;" />
+          <line class="part-stroke" x1="116" y1="475" x2="131" y2="475" style="stroke-dasharray: 2 3;" />
+          <text class="part-label" x="200" y="462" text-anchor="middle">Server</text>
+        </g>
+
+        <!-- Connection dotted lines -->
+        <line x1="200" y1="100" x2="200" y2="130" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4" />
+        <line x1="200" y1="220" x2="200" y2="270" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4" />
+        <line x1="200" y1="392" x2="200" y2="420" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4" />
+      </svg>
+    </div>
+
+    <div class="spec-list reveal">
+      <div class="spec-item" data-target="kettle">
+        <div class="spec-item-header">
+          <span class="spec-item-name">Gooseneck Kettle</span>
+          <span class="spec-item-value">±1°C</span>
+        </div>
+        <div class="spec-item-detail">Precision temperature control with PID. Counterbalanced handle for controlled pour rate of 3–5 g/s.</div>
+        <span class="spec-material">Brushed Stainless Steel · 1L</span>
+      </div>
+
+      <div class="spec-item" data-target="filter">
+        <div class="spec-item-header">
+          <span class="spec-item-name">Conical Filter</span>
+          <span class="spec-item-value">0.1mm</span>
+        </div>
+        <div class="spec-item-detail">Ultra-thin bonded paper. Triple-fold geometry maximizes surface contact and ensures even extraction flow.</div>
+        <span class="spec-material">Unbleached Abaca Pulp</span>
+      </div>
+
+      <div class="spec-item" data-target="dripper">
+        <div class="spec-item-header">
+          <span class="spec-item-name">Precision Dripper</span>
+          <span class="spec-item-value">60°</span>
+        </div>
+        <div class="spec-item-detail">Spiral ribbing creates air channel for consistent degassing. 60° cone angle optimizes water-coffee contact time.</div>
+        <span class="spec-material">Borosilicate Glass · Brass Band</span>
+      </div>
+
+      <div class="spec-item" data-target="server">
+        <div class="spec-item-header">
+          <span class="spec-item-name">Brew Server</span>
+          <span class="spec-item-value">600ml</span>
+        </div>
+        <div class="spec-item-detail">Heat-resistant carafe with calibrated volume markings. Narrow base concentrates heat retention at the core.</div>
+        <span class="spec-material">Borosilicate Glass · Silicone Sleeve</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ RECIPE SECTION ════════ -->
+<section class="recipe-section" id="recipe">
+  <div class="reveal">
+    <div class="section-label">02 — Protocol</div>
+    <h2 class="section-heading">The four-minute method.</h2>
+  </div>
+
+  <div class="recipe-grid reveal">
+    <div class="recipe-step">
+      <div class="step-number">01</div>
+      <div class="step-time">0:00 – 0:45</div>
+      <div class="step-title">Bloom</div>
+      <div class="step-desc">Pour 60g water in concentric circles. Allow CO₂ to escape. Grounds will expand and crack.</div>
+      <div class="progress-bar"></div>
+    </div>
+    <div class="recipe-step">
+      <div class="step-number">02</div>
+      <div class="step-time">0:45 – 1:30</div>
+      <div class="step-title">First Pour</div>
+      <div class="step-desc">Pour to 150g total weight. Slow spiral from center outward. Maintain bed levelness.</div>
+      <div class="progress-bar"></div>
+    </div>
+    <div class="recipe-step">
+      <div class="step-number">03</div>
+      <div class="step-time">1:30 – 2:30</div>
+      <div class="step-title">Second Pour</div>
+      <div class="step-desc">Pour to 250g. Slightly faster rate. Keep water level constant above the bed.</div>
+      <div class="progress-bar"></div>
+    </div>
+    <div class="recipe-step">
+      <div class="step-number">04</div>
+      <div class="step-time">2:30 – 3:30</div>
+      <div class="step-title">Final Pour & Draw</div>
+      <div class="step-desc">Pour to 320g. Allow full drawdown. Flat bed indicates even extraction.</div>
+      <div class="progress-bar"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ FOOTER ════════ -->
+<footer>
+  <div class="footer-brand">Vessel & Flow</div>
+  <div class="footer-note">Precision Pour-Over Equipment · Est. 2024</div>
+</footer>
+
+<script>
+// ── Ambient Ripple Background ──
+(function() {
+  const canvas = document.getElementById('ripple-canvas');
+  const ctx = canvas.getContext('2d');
+  let w, h, time = 0;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function drawRipples() {
+    ctx.clearRect(0, 0, w, h);
+    
+    if (reducedMotion) return;
+
+    const numRipples = 3;
+    for (let i = 0; i < numRipples; i++) {
+      const cx = w * (0.3 + i * 0.2);
+      const cy = h * (0.4 + Math.sin(time * 0.0003 + i) * 0.1);
+      const maxR = 200 + i * 80;
+      
+      for (let r = 0; r < 3; r++) {
+        const radius = ((time * 0.02 + r * 70 + i * 50) % maxR);
+        const alpha = (1 - radius / maxR) * 0.03;
+        
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(174, 194, 210, ${alpha})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Subtle horizontal wave lines
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 4) {
+      const y = h * 0.5 + Math.sin(x * 0.003 + time * 0.001) * 30 
+                + Math.sin(x * 0.007 + time * 0.0015) * 15;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(174, 194, 210, 0.015)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    time++;
+    requestAnimationFrame(drawRipples);
+  }
+  
+  if (!reducedMotion) {
+    drawRipples();
+  }
+})();
+
+// ── Drip Animation ──
+(function() {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+  
+  const drop1 = document.getElementById('drop1');
+  const drop2 = document.getElementById('drop2');
+  if (!drop1) return;
+
+  let t = 0;
+  function animateDrip() {
+    t += 0.015;
+    const cycle = t % 2;
+    
+    if (cycle < 0.8) {
+      const p = cycle / 0.8;
+      const y = 305 + p * 90;
+      const scale = 1 - p * 0.3;
+      drop1.setAttribute('cy', y);
+      drop1.setAttribute('r', 2.5 * scale);
+      drop1.style.opacity = p < 0.7 ? 0.6 : 0.6 * (1 - (p - 0.7) / 0.3);
+    } else {
+      drop1.style.opacity = 0;
+    }
+
+    if (cycle > 0.5 && cycle < 1.3) {
+      const p = (cycle - 0.5) / 0.8;
+      const y = 305 + p * 90;
+      drop2.setAttribute('cy', y);
+      drop2.style.opacity = p < 0.7 ? 0.4 : 0.4 * (1 - (p - 0.7) / 0.3);
+    } else {
+      drop2.style.opacity = 0;
+    }
+
+    requestAnimationFrame(animateDrip);
+  }
+  setTimeout(animateDrip, 4000);
+})();
+
+// ── Spec ↔ Diagram Interaction ──
+document.querySelectorAll('.spec-item').forEach(item => {
+  item.addEventListener('mouseenter', () => activatePart(item.dataset.target));
+  item.addEventListener('mouseleave', () => deactivateAll());
+  item.addEventListener('click', () => {
+    const wasActive = item.classList.contains('active');
+    deactivateAll();
+    if (!wasActive) activatePart(item.dataset.target);
+  });
+});
+
+document.querySelectorAll('.exploded-part').forEach(part => {
+  part.addEventListener('mouseenter', () => {
+    const key = part.dataset.part;
+    highlightSpec(key);
+  });
+  part.addEventListener('mouseleave', () => {
+    deactivateAll();
+  });
+});
+
+function activatePart(key) {
+  deactivateAll();
+  const diagramPart = document.querySelector(`.exploded-part[data-part="${key}"]`);
+  const specItem = document.querySelector(`.spec-item[data-target="${key}"]`);
+  if (diagramPart) diagramPart.classList.add('active');
+  if (specItem) specItem.classList.add('active');
+}
+
+function highlightSpec(key) {
+  deactivateAll();
+  const diagramPart = document.querySelector(`.exploded-part[data-part="${key}"]`);
+  const specItem = document.querySelector(`.spec-item[data-target="${key}"]`);
+  if (diagramPart) diagramPart.classList.add('active');
+  if (specItem) specItem.classList.add('active');
+}
+
+function deactivateAll() {
+  document.querySelectorAll('.exploded-part').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.spec-item').forEach(s => s.classList.remove('active'));
+}
+
+// ── Scroll Reveal ──
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// ── Recipe Step Progress on Scroll ──
+const stepObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('in-view');
+    }
+  });
+}, { threshold: 0.3 });
+
+document.querySelectorAll('.recipe-step').forEach(el => stepObserver.observe(el));
+</script>
+</body>
+</html>

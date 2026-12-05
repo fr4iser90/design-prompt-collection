@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concrete Pour Vibration Settle</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Roboto+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1a1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .container {
+    position: relative;
+    width: 90vmin;
+    max-width: 800px;
+    aspect-ratio: 4/3;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+
+  .brand-overlay {
+    position: absolute;
+    bottom: -40px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: #666;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'Roboto Mono', monospace;
+  }
+
+  @media (max-width: 600px) {
+    .container {
+      width: 95vw;
+      aspect-ratio: 1/1;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <canvas id="c"></canvas>
+  <div class="brand-overlay">Concrete Pour · Vibration Settle</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  W = canvas.width = rect.width * devicePixelRatio;
+  H = canvas.height = rect.height * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+}
+resize();
+window.addEventListener('resize', resize);
+
+const wW = () => W / devicePixelRatio;
+const wH = () => H / devicePixelRatio;
+
+// Animation timing
+const TOTAL_DURATION = 4500; // ms
+let startTime = null;
+let phase = 0; // 0=agitation, 1=settle, 2=curing
+
+// Bubbles
+class Bubble {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.r = Math.random() * 3 + 1.5;
+    this.speed = Math.random() * 0.8 + 0.3;
+    this.wobble = Math.random() * Math.PI * 2;
+    this.alive = true;
+    this.opacity = 0.7 + Math.random() * 0.3;
+    this.popTime = 0;
+  }
+  
+  update(dt, surfaceY) {
+    if (!this.alive) return;
+    this.y -= this.speed * dt * 0.06;
+    this.wobble += dt * 0.005;
+    this.x += Math.sin(this.wobble) * 0.3;
+    
+    if (this.y <= surfaceY) {
+      this.popTime += dt;
+      if (this.popTime > 100) {
+        this.alive = false;
+      }
+    }
+  }
+  
+  draw(ctx) {
+    if (!this.alive) return;
+    let alpha = this.opacity;
+    let r = this.r;
+    
+    if (this.popTime > 0) {
+      let t = this.popTime / 100;
+      alpha *= (1 - t);
+      r *= (1 + t * 0.5);
+    }
+    
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.fill();
+    
+    // Highlight
+    ctx.beginPath();
+    ctx.arc(this.x - r * 0.3, this.y - r * 0.3, r * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.5})`;
+    ctx.fill();
+  }
+}
+
+// Dust particles
+class Dust {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.r = Math.random() * 1.2 + 0.3;
+    this.vx = (Math.random() - 0.5) * 0.2;
+    this.vy = Math.random() * 0.1 + 0.05;
+    this.opacity = Math.random() * 0.4 + 0.1;
+    this.life = 1;
+  }
+  
+  update(dt) {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= dt * 0.0003;
+  }
+  
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(180, 175, 165, ${this.opacity * this.life})`;
+    ctx.fill();
+  }
+}
+
+let bubbles = [];
+let dusts = [];
+let rebarVibrations = [0, 0];
+
+// Formwork dimensions
+function getFormwork() {
+  const cw = wW();
+  const ch = wH();
+  const margin = cw * 0.12;
+  return {
+    x: margin,
+    y: ch * 0.15,
+    w: cw - margin * 2,
+    h: ch * 0.7,
+    wallThickness: cw * 0.025
+  };
+}
+
+// Concrete lumps for initial rough surface
+let lumps = [];
+function initLumps(formX, formW, surfaceY) {
+  lumps = [];
+  const count = 15;
+  for (let i = 0; i < count; i++) {
+    lumps.push({
+      x: formX + Math.random() * formW,
+      baseY: surfaceY - Math.random() * 15,
+      radius: Math.random() * 20 + 10,
+      amplitude: Math.random() * 8 + 4,
+      phase: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.003 + 0.001
+    });
+  }
+}
+
+// Noise function for texture
+function noise(x, y) {
+  const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+// Draw wood grain texture
+function drawWoodGrain(ctx, x, y, w, h, isVertical) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  
+  const baseColor = '#d4c5a9';
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(x, y, w, h);
+  
+  // Grain lines
+  const grainCount = isVertical ? Math.floor(w / 3) : Math.floor(h / 3);
+  for (let i = 0; i < grainCount; i++) {
+    const shade = Math.random() * 0.15;
+    ctx.strokeStyle = `rgba(160, 140, 110, ${shade})`;
+    ctx.lineWidth = Math.random() * 2 + 0.5;
+    ctx.beginPath();
+    
+    if (isVertical) {
+      const gx = x + (i / grainCount) * w;
+      ctx.moveTo(gx, y);
+      for (let gy = y; gy < y + h; gy += 5) {
+        ctx.lineTo(gx + Math.sin(gy * 0.05) * 2, gy);
+      }
+    } else {
+      const gy = y + (i / grainCount) * h;
+      ctx.moveTo(x, gy);
+      for (let gx = x; gx < x + w; gx += 5) {
+        ctx.lineTo(gx, gy + Math.sin(gx * 0.05) * 2);
+      }
+    }
+    ctx.stroke();
+  }
+  
+  // Wood edge shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  if (isVertical) {
+    ctx.fillRect(x, y, 2, h);
+    ctx.fillRect(x + w - 2, y, 2, h);
+  } else {
+    ctx.fillRect(x, y, w, 2);
+    ctx.fillRect(x, y + h - 2, w, 2);
+  }
+  
+  ctx.restore();
+}
+
+// Main render
+function render(timestamp) {
+  if (!startTime) {
+    startTime = timestamp;
+    const fw = getFormwork();
+    initLumps(fw.x + fw.wallThickness, fw.w - fw.wallThickness * 2, fw.y + fw.h * 0.3);
+  }
+  
+  const elapsed = timestamp - startTime;
+  const loopTime = elapsed % TOTAL_DURATION;
+  const t = loopTime / TOTAL_DURATION; // 0 to 1
+  
+  // Reset on loop
+  if (elapsed > 0 && loopTime < 20) {
+    bubbles = [];
+    dusts = [];
+    const fw = getFormwork();
+    initLumps(fw.x + fw.wallThickness, fw.w - fw.wallThickness * 2, fw.y + fw.h * 0.3);
+  }
+  
+  const cw = wW();
+  const ch = wH();
+  
+  // Clear
+  ctx.clearRect(0, 0, cw, ch);
+  
+  // Background
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillRect(0, 0, cw, ch);
+  
+  // Subtle overhead light gradient
+  const lightGrad = ctx.createRadialGradient(cw/2, 0, 0, cw/2, ch/2, ch);
+  lightGrad.addColorStop(0, 'rgba(60,60,60,0.3)');
+  lightGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = lightGrad;
+  ctx.fillRect(0, 0, cw, ch);
+  
+  const fw = getFormwork();
+  const wallT = fw.wallThickness;
+  
+  // Phase determination
+  if (loopTime < 1500) phase = 0;
+  else if (loopTime < 2500) phase = 1;
+  else phase = 2;
+  
+  // Phase progress
+  let vibrationIntensity = 0;
+  let settleProgress = 0;
+  let cureProgress = 0;
+  
+  if (phase === 0) {
+    vibrationIntensity = 1;
+  } else if (phase === 1) {
+    vibrationIntensity = 1 - (loopTime - 1500) / 1000;
+    settleProgress = (loopTime - 1500) / 1000;
+  } else {
+    cureProgress = (loopTime - 2500) / 2000;
+  }
+  
+  // Inner dimensions
+  const innerX = fw.x + wallT;
+  const innerY = fw.y + wallT;
+  const innerW = fw.w - wallT * 2;
+  const innerH = fw.h - wallT * 2;
+  
+  // Concrete level (drops slightly as air escapes)
+  const concreteTop = innerY + innerH * 0.25 + settleProgress * 8 + cureProgress * 2;
+  const concreteBottom = innerY + innerH;
+  
+  // Draw formwork back walls (behind concrete)
+  // Bottom wall
+  drawWoodGrain(ctx, fw.x, fw.y + fw.h - wallT, fw.w, wallT, false);
+  // Left wall
+  drawWoodGrain(ctx, fw.x, fw.y, wallT, fw.h, true);
+  // Right wall
+  drawWoodGrain(ctx, fw.x + fw.w - wallT, fw.y, wallT, fw.h, true);
+  // Top wall
+  drawWoodGrain(ctx, fw.x, fw.y, fw.w, wallT, false);
+  
+  // Concrete body
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(innerX, concreteTop, innerW, concreteBottom - concreteTop);
+  ctx.clip();
+  
+  // Base concrete color
+  const baseGrey = phase === 2 ? 
+    `rgb(${140 - cureProgress * 10}, ${140 - cureProgress * 10}, ${140 - cureProgress * 8})` : 
+    '#8c8c8c';
+  ctx.fillStyle = baseGrey;
+  ctx.fillRect(innerX, concreteTop, innerW, concreteBottom - concreteTop);
+  
+  // Aggregate texture (noise)
+  const textureStep = 4;
+  for (let px = innerX; px < innerX + innerW; px += textureStep) {
+    for (let py = concreteTop; py < concreteBottom; py += textureStep) {
+      const n = noise(px * 0.1, py * 0.1);
+      if (n > 0.7) {
+        ctx.fillStyle = `rgba(89, 89, 89, ${(n - 0.7) * 0.5})`;
+        ctx.fillRect(px, py, textureStep, textureStep);
+      } else if (n < 0.2) {
+        ctx.fillStyle = `rgba(160, 158, 155, ${(0.2 - n) * 0.3})`;
+        ctx.fillRect(px, py, textureStep, textureStep);
+      }
+    }
+  }
+  
+  // Lumpy surface during agitation/settling
+  if (settleProgress < 1 || phase === 0) {
+    const lumpFade = phase === 0 ? 1 : 1 - settleProgress;
+    
+    lumps.forEach(lump => {
+      const vibOffset = Math.sin(timestamp * 0.02 + lump.phase) * vibrationIntensity * lump.amplitude;
+      const lumpY = lump.baseY + vibOffset;
+      
+      const grad = ctx.createRadialGradient(lump.x, lumpY, 0, lump.x, lumpY, lump.radius);
+      grad.addColorStop(0, `rgba(89, 89, 89, ${0.4 * lumpFade})`);
+      grad.addColorStop(1, 'rgba(89, 89, 89, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(lump.x, lumpY, lump.radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  
+  // Wet sheen (specular highlights)
+  if (phase < 2 || cureProgress < 0.8) {
+    const sheenOpacity = phase < 2 ? 0.3 : 0.3 * (1 - cureProgress);
+    const sheenGrad = ctx.createLinearGradient(innerX, concreteTop, innerX + innerW * 0.7, concreteTop + 50);
+    sheenGrad.addColorStop(0, `rgba(255, 255, 255, ${sheenOpacity * 0.1})`);
+    sheenGrad.addColorStop(0.3, `rgba(255, 255, 255, ${sheenOpacity * 0.4})`);
+    sheenGrad.addColorStop(0.5, `rgba(255, 255, 255, ${sheenOpacity * 0.2})`);
+    sheenGrad.addColorStop(1, `rgba(255, 255, 255, 0)`);
+    ctx.fillStyle = sheenGrad;
+    ctx.fillRect(innerX, concreteTop, innerW, 60);
+  }
+  
+  // Dust layer in curing phase
+  if (phase === 2) {
+    ctx.fillStyle = `rgba(180, 175, 165, ${cureProgress * 0.15})`;
+    ctx.fillRect(innerX, concreteTop, innerW, concreteBottom - concreteTop);
+  }
+  
+  ctx.restore();
+  
+  // Surface edge (meniscus)
+  ctx.beginPath();
+  ctx.moveTo(innerX, concreteTop);
+  
+  // Wavy surface during vibration
+  if (vibrationIntensity > 0.1) {
+    const rod1X = innerX + innerW * 0.33;
+    const rod2X = innerX + innerW * 0.67;
+    
+    for (let px = innerX; px <= innerX + innerW; px += 2) {
+      let wave = 0;
+      
+      // Ripple from rod 1
+      const dist1 = Math.abs(px - rod1X);
+      wave += Math.sin(dist1 * 0.1 - timestamp * 0.015) * 3 * vibrationIntensity * Math.exp(-dist1 * 0.005);
+      
+      // Ripple from rod 2
+      const dist2 = Math.abs(px - rod2X);
+      wave += Math.sin(dist2 * 0.1 - timestamp * 0.015) * 3 * vibrationIntensity * Math.exp(-dist2 * 0.005);
+      
+      ctx.lineTo(px, concreteTop + wave);
+    }
+  } else {
+    // Smooth surface with slight residual settling
+    for (let px = innerX; px <= innerX + innerW; px += 2) {
+      const microWave = Math.sin(px * 0.05) * (1 - settleProgress) * 2;
+      ctx.lineTo(px, concreteTop + microWave);
+    }
+  }
+  
+  ctx.lineTo(innerX + innerW, concreteBottom);
+  ctx.lineTo(innerX, concreteBottom);
+  ctx.closePath();
+  
+  // Re-draw surface line
+  ctx.strokeStyle = `rgba(120, 118, 115, ${0.5 + cureProgress * 0.3})`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  // Rebar rods
+  const rodWidth = 6;
+  const rod1X = innerX + innerW * 0.33;
+  const rod2X = innerX + innerW * 0.67;
+  const rodTop = fw.y - 15;
+  const rodBottom = concreteBottom - 20;
+  
+  [rod1X, rod2X].forEach((rx, idx) => {
+    const vibX = Math.sin(timestamp * 0.05 + idx * Math.PI) * vibrationIntensity * 1.5;
+    const actualX = rx + vibX;
+    
+    // Motion blur effect during vibration
+    if (vibrationIntensity > 0.3) {
+      for (let blur = -2; blur <= 2; blur++) {
+        const blurX = rx + Math.sin(timestamp * 0.05 + idx * Math.PI + blur * 0.5) * vibrationIntensity * 2;
+        ctx.fillStyle = `rgba(40, 40, 40, ${0.1})`;
+        ctx.fillRect(blurX - rodWidth/2, rodTop, rodWidth, rodBottom - rodTop);
+      }
+    }
+    
+    // Rod body
+    const rodGrad = ctx.createLinearGradient(actualX - rodWidth/2, 0, actualX + rodWidth/2, 0);
+    rodGrad.addColorStop(0, '#1a1a1a');
+    rodGrad.addColorStop(0.3, '#3a3a3a');
+    rodGrad.addColorStop(0.5, '#4a4a4a');
+    rodGrad.addColorStop(0.7, '#3a3a3a');
+    rodGrad.addColorStop(1, '#1a1a1a');
+    ctx.fillStyle = rodGrad;
+    ctx.fillRect(actualX - rodWidth/2, rodTop, rodWidth, rodBottom - rodTop);
+    
+    // Rod highlight
+    ctx.fillStyle = 'rgba(100, 100, 100, 0.3)';
+    ctx.fillRect(actualX - 1, rodTop, 2, rodBottom - rodTop);
+    
+    // Rod top cap
+    ctx.beginPath();
+    ctx.arc(actualX, rodTop, rodWidth/2 + 1, 0, Math.PI * 2);
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(actualX, rodTop, rodWidth/2 - 1, 0, Math.PI * 2);
+    ctx.fillStyle = '#444';
+    ctx.fill();
+  });
+  
+  // Spawn bubbles during agitation and early settling
+  if (phase <= 1 && Math.random() < (phase === 0 ? 0.3 : 0.1)) {
+    const spawnRod = Math.random() > 0.5 ? rod1X : rod2X;
+    const spawnX = spawnRod + (Math.random() - 0.5) * 40;
+    const spawnY = concreteBottom - Math.random() * 30;
+    if (spawnX > innerX && spawnX < innerX + innerW) {
+      bubbles.push(new Bubble(spawnX, spawnY));
+    }
+  }
+  
+  // Update and draw bubbles
+  bubbles = bubbles.filter(b => b.alive);
+  bubbles.forEach(b => {
+    b.update(16, concreteTop);
+    b.draw(ctx);
+  });
+  
+  // Spawn dust during curing
+  if (phase === 2 && Math.random() < 0.15) {
+    const dx = innerX + Math.random() * innerW;
+    const dy = concreteTop - 30 - Math.random() * 20;
+    dusts.push(new Dust(dx, dy));
+  }
+  
+  // Update and draw dust
+  dusts = dusts.filter(d => d.life > 0);
+  dusts.forEach(d => {
+    d.update(16);
+    d.draw(ctx);
+  });
+  
+  // Formwork front edges (drawn last for depth)
+  // Shadow inside formwork
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+  ctx.fillRect(innerX, innerY, innerW, wallT * 0.5); // top shadow
+  ctx.fillRect(innerX, innerY, wallT * 0.3, innerH); // left shadow
+  
+  // Wood corner joints
+  const jointSize = wallT * 0.8;
+  ctx.fillStyle = '#c4b599';
+  ctx.fillRect(fw.x, fw.y, jointSize, jointSize);
+  ctx.fillRect(fw.x + fw.w - jointSize, fw.y, jointSize, jointSize);
+  ctx.fillRect(fw.x, fw.y + fw.h - jointSize, jointSize, jointSize);
+  ctx.fillRect(fw.x + fw.w - jointSize, fw.y + fw.h - jointSize, jointSize, jointSize);
+  
+  // Joint shadows
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  ctx.fillRect(fw.x, fw.y, jointSize, 2);
+  ctx.fillRect(fw.x, fw.y, 2, jointSize);
+  
+  // Phase indicator (subtle)
+  const phaseLabels = ['VIBRATING', 'SETTLING', 'CURING'];
+  const phaseColors = ['#ff6b35', '#ffa62b', '#7cb518'];
+  
+  ctx.font = `${Math.max(10, cw * 0.015)}px 'Roboto Mono', monospace`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = phaseColors[phase];
+  ctx.globalAlpha = 0.6;
+  ctx.fillText(phaseLabels[phase], fw.x + fw.w, fw.y + fw.h + 25);
+  ctx.globalAlpha = 1;
+  
+  // Progress bar
+  const pbX = fw.x;
+  const pbY = fw.y + fw.h + 15;
+  const pbW = fw.w;
+  const pbH = 3;
+  
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(pbX, pbY, pbW, pbH);
+  
+  ctx.fillStyle = phaseColors[phase];
+  ctx.fillRect(pbX, pbY, pbW * t, pbH);
+  
+  requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>
+
+</body>
+</html>

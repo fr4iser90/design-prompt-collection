@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Tube Flicker Wiring</title>
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #050505;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Ambient background glow layers */
+  .ambient-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 3s ease;
+  }
+  .ambient-glow.active { opacity: 1; }
+
+  .ambient-glow::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 140%;
+    height: 140%;
+    background: radial-gradient(ellipse at 50% 50%, rgba(255,0,85,0.06) 0%, rgba(0,255,255,0.03) 30%, transparent 70%);
+  }
+
+  .ambient-glow::after {
+    content: '';
+    position: absolute;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80%;
+    height: 60%;
+    background: radial-gradient(ellipse, rgba(255,0,85,0.08) 0%, transparent 60%);
+    animation: ambientPulse 4s ease-in-out infinite alternate;
+  }
+
+  @keyframes ambientPulse {
+    0% { opacity: 0.5; }
+    100% { opacity: 1; }
+  }
+
+  /* Subtle brick wall texture */
+  .wall-texture {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    opacity: 0.03;
+    background-image: 
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 24px,
+        rgba(255,255,255,0.03) 24px,
+        rgba(255,255,255,0.03) 25px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent: 48px,
+        rgba(255,255,255,0.02) 48px,
+        rgba(255,255,255,0.02) 50px
+      );
+    pointer-events: none;
+  }
+
+  .sign-container {
+    position: relative;
+    z-index: 10;
+    perspective: 1200px;
+    padding: 2rem;
+  }
+
+  .sign-mount {
+    transform: rotateX(2deg) rotateY(-1deg);
+    transform-style: preserve-3d;
+    position: relative;
+  }
+
+  /* Mounting bracket hints */
+  .mount-bracket {
+    position: absolute;
+    width: 3px;
+    height: 30px;
+    background: linear-gradient(to bottom, #1a1a1a, #0d0d0d);
+    border-radius: 1px;
+    z-index: -1;
+  }
+  .mount-bracket.top-left { top: -15px; left: 15%; }
+  .mount-bracket.top-right { top: -15px; right: 15%; }
+  .mount-bracket.bottom-left { bottom: -15px; left: 20%; }
+  .mount-bracket.bottom-right { bottom: -15px; right: 20%; }
+
+  /* SVG Sign */
+  .neon-sign-svg {
+    display: block;
+    max-width: 90vw;
+    height: auto;
+  }
+
+  /* Wire paths */
+  .wire {
+    fill: none;
+    stroke: #1a1a1a;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    opacity: 0.6;
+  }
+
+  .wire-powered {
+    stroke: #2a1520;
+    transition: stroke 2s ease;
+  }
+
+  /* Unlit tube base */
+  .tube-base {
+    fill: none;
+    stroke: #333333;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Lit neon tube */
+  .tube-lit {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: url(#neonGlow);
+  }
+
+  .tube-lit.pink {
+    stroke: #ff0055;
+  }
+
+  .tube-lit.cyan {
+    stroke: #00ffff;
+  }
+
+  /* Inner bright core */
+  .tube-core {
+    fill: none;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+  }
+
+  .tube-core.pink {
+    stroke: #ffaacc;
+  }
+
+  .tube-core.cyan {
+    stroke: #ccffff;
+  }
+
+  .letter-group { cursor: pointer; }
+  .letter-group:hover .tube-lit {
+    filter: url(#neonGlowIntense);
+  }
+
+  /* Reflection surface hint */
+  .reflection {
+    position: absolute;
+    bottom: -60px;
+    left: 10%;
+    right: 10%;
+    height: 50px;
+    background: linear-gradient(to bottom, rgba(255,0,85,0.04), transparent);
+    filter: blur(15px);
+    opacity: 0;
+    transition: opacity 2s ease;
+    pointer-events: none;
+  }
+  .reflection.active { opacity: 1; }
+
+  /* Brand subtitle */
+  .brand-subtitle {
+    text-align: center;
+    margin-top: 2.5rem;
+    font-family: 'Pacifico', cursive;
+    font-size: 0.9rem;
+    color: #00ffff;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 2s ease 3s;
+    text-shadow: 0 0 10px rgba(0,255,255,0.5), 0 0 30px rgba(0,255,255,0.2);
+  }
+  .brand-subtitle.active { opacity: 0.7; }
+
+  /* Power switch */
+  .power-switch {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    z-index: 100;
+    width: 50px;
+    height: 26px;
+    background: #1a1a1a;
+    border-radius: 13px;
+    cursor: pointer;
+    border: 1px solid #2a2a2a;
+    transition: background 0.3s;
+  }
+  .power-switch.on { background: #1a0a10; border-color: #ff005544; }
+  .power-switch .switch-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    background: #333;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+  }
+  .power-switch.on .switch-knob {
+    left: 27px;
+    background: #ff0055;
+    box-shadow: 0 0 8px rgba(255,0,85,0.6);
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .ambient-glow::after { animation: none; }
+    .tube-lit { animation: none !important; }
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 768px) {
+    .sign-mount {
+      transform: rotateX(0deg) rotateY(0deg);
+    }
+    .neon-sign-svg {
+      max-width: 95vw;
+    }
+    .power-switch {
+      bottom: 1rem;
+      right: 1rem;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient-glow" id="ambientGlow"></div>
+<div class="wall-texture"></div>
+
+<div class="sign-container">
+  <div class="sign-mount" id="signMount">
+    <div class="mount-bracket top-left"></div>
+    <div class="mount-bracket top-right"></div>
+    <div class="mount-bracket bottom-left"></div>
+    <div class="mount-bracket bottom-right"></div>
+
+    <svg class="neon-sign-svg" viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- Standard neon glow filter -->
+        <filter id="neonGlow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur1"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur2"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="blur3"/>
+          <feMerge>
+            <feMergeNode in="blur3"/>
+            <feMergeNode in="blur2"/>
+            <feMergeNode in="blur1"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+
+        <!-- Intense glow for hover -->
+        <filter id="neonGlowIntense" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur1"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur2"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="blur3"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="40" result="blur4"/>
+          <feMerge>
+            <feMergeNode in="blur4"/>
+            <feMergeNode in="blur3"/>
+            <feMergeNode in="blur2"/>
+            <feMergeNode in="blur1"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+
+        <!-- Core glow (bright inner) -->
+        <filter id="coreGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+
+      <!-- Wiring connections -->
+      <g id="wiringGroup" opacity="0">
+        <path class="wire" d="M 45,260 Q 45,280 60,280 L 740,280 Q 755,280 755,260" />
+        <path class="wire" d="M 80,250 L 80,280" />
+        <path class="wire" d="M 175,245 L 175,280" />
+        <path class="wire" d="M 270,245 L 270,280" />
+        <path class="wire" d="M 370,245 L 370,280" />
+        <path class="wire" d="M 470,245 L 470,280" />
+        <path class="wire" d="M 560,245 L 560,280" />
+        <path class="wire" d="M 650,245 L 650,280" />
+        <path class="wire" d="M 730,250 L 730,280" />
+        <!-- Transformer box -->
+        <rect x="350" y="275" width="40" height="15" rx="2" fill="#111" stroke="#222" stroke-width="1"/>
+        <text x="370" y="286" text-anchor="middle" fill="#333" font-size="7" font-family="monospace">TX</text>
+      </g>
+
+      <!-- Letters will be injected by JS -->
+      <g id="lettersGroup"></g>
+    </svg>
+
+    <div class="reflection" id="reflection"></div>
+  </div>
+
+  <div class="brand-subtitle" id="subtitle">✦ Neon Tube Flicker Wiring ✦</div>
+</div>
+
+<!-- Power Switch -->
+<div class="power-switch" id="powerSwitch" title="Toggle Power">
+  <div class="switch-knob"></div>
+</div>
+
+<script>
+(function() {
+  const WORD = "NEON";
+  const COLORS = ['pink', 'cyan', 'pink', 'cyan'];
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  // Letter path definitions - hand-crafted neon tube style paths
+  // Each letter is designed as a continuous tube path
+  const letterPaths = {
+    'N': {
+      base: "M 10,200 L 10,40 L 90,200 L 90,40",
+      width: 100,
+      offsetX: 0
+    },
+    'E': {
+      base: "M 80,40 L 10,40 L 10,120 L 60,120 M 10,120 L 10,200 L 80,200",
+      width: 90,
+      offsetX: 0
+    },
+    'O': {
+      base: "M 50,35 C 85,35 95,65 95,120 C 95,175 85,205 50,205 C 15,205 5,175 5,120 C 5,65 15,35 50,35 Z",
+      width: 100,
+      offsetX: 0
+    }
+  };
+
+  // Build the letters
+  const lettersGroup = document.getElementById('lettersGroup');
+  const letterSpacing = 170;
+  const startX = (800 - (WORD.length * letterSpacing)) / 2 + 30;
+
+  const letterElements = [];
+
+  for (let i = 0; i < WORD.length; i++) {
+    const char = WORD[i];
+    const pathData = letterPaths[char].base;
+    const colorClass = COLORS[i % COLORS.length];
+    const xOff = startX + i * letterSpacing;
+
+    const group = document.createElementNS(svgNS, 'g');
+    group.classList.add('letter-group');
+    group.setAttribute('data-index', i);
+    group.setAttribute('data-color', colorClass);
+    group.style.transformOrigin = `${xOff + 50}px 120px`;
+
+    // Base (unlit) tube
+    const basePath = document.createElementNS(svgNS, 'path');
+    basePath.classList.add('tube-base');
+    basePath.setAttribute('d', pathData);
+    basePath.setAttribute('transform', `translate(${xOff}, 0)`);
+
+    // Lit tube overlay
+    const litPath = document.createElementNS(svgNS, 'path');
+    litPath.classList.add('tube-lit', colorClass);
+    litPath.setAttribute('d', pathData);
+    litPath.setAttribute('transform', `translate(${xOff}, 0)`);
+    litPath.style.opacity = '0';
+
+    // Calculate total length for dash animation
+    group.appendChild(basePath);
+    group.appendChild(litPath);
+
+    // Core bright line (appears after ignition)
+    const corePath = document.createElementNS(svgNS, 'path');
+    corePath.classList.add('tube-core', colorClass);
+    corePath.setAttribute('d', pathData);
+    corePath.setAttribute('transform', `translate(${xOff}, 0)`);
+    corePath.setAttribute('filter', 'url(#coreGlow)');
+    group.appendChild(corePath);
+
+    lettersGroup.appendChild(group);
+
+    letterElements.push({
+      group,
+      basePath,
+      litPath,
+      corePath,
+      colorClass,
+      index: i
+    });
+  }
+
+  // After DOM insertion, calculate and set up dash arrays
+  requestAnimationFrame(() => {
+    letterElements.forEach((el, idx) => {
+      const length = el.litPath.getTotalLength();
+      el.totalLength = length;
+
+      // Set initial state: fully hidden via dashoffset
+      [el.litPath, el.corePath].forEach(path => {
+        path.style.strokeDasharray = length;
+        path.style.strokeDashoffset = length;
+      });
+    });
+  });
+
+  // State
+  let isPowered = false;
+  let flickerIntervals = [];
+  let ambientPulseInterval = null;
+  let ignitedLetters = new Set();
+
+  const powerSwitch = document.getElementById('powerSwitch');
+  const ambientGlow = document.getElementById('ambientGlow');
+  const reflection = document.getElementById('reflection');
+  const wiringGroup = document.getElementById('wiringGroup');
+  const subtitle = document.getElementById('subtitle');
+
+  // --- IGNITION SEQUENCE ---
+  function igniteSign() {
+    if (isPowered) return;
+    isPowered = true;
+    powerSwitch.classList.add('on');
+    ambientGlow.classList.add('active');
+    reflection.classList.add('active');
+    subtitle.classList.add('active');
+
+    // Show wiring with delay
+    setTimeout(() => {
+      wiringGroup.style.transition = 'opacity 1s ease';
+      wiringGroup.setAttribute('opacity', '1');
+      document.querySelectorAll('.wire').forEach(w => w.classList.add('wire-powered'));
+    }, 200);
+
+    // Ignite letters one by one with electrical feel
+    letterElements.forEach((el, idx) => {
+      const delay = 400 + idx * 350 + Math.random() * 150;
+
+      // Pre-flicker stutter before main ignition
+      setTimeout(() => {
+        microFlicker(el, 2);
+      }, delay - 100);
+
+      setTimeout(() => {
+        igniteLetter(el);
+      }, delay);
+    });
+
+    // Start ambient behaviors after all letters lit
+    const totalIgnitionTime = 400 + letterElements.length * 350 + 500;
+    setTimeout(() => {
+      startAmbientPulse();
+      startRandomFlickers();
+    }, totalIgnitionTime);
+  }
+
+  function extinguishSign() {
+    isPowered = false;
+    powerSwitch.classList.remove('on');
+    ambientGlow.classList.remove('active');
+    reflection.classList.remove('active');
+    subtitle.classList.remove('active');
+
+    // Clear all intervals
+    flickerIntervals.forEach(id => clearInterval(id));
+    flickerIntervals = [];
+    if (ambientPulseInterval) {
+      clearInterval(ambientPulseInterval);
+      ambientPulseInterval = null;
+    }
+
+    wiringGroup.setAttribute('opacity', '0');
+    document.querySelectorAll('.wire').forEach(w => w.classList.remove('wire-powered'));
+
+    // Extinguish each letter with a quick fade
+    letterElements.forEach((el, idx) => {
+      el.litPath.style.transition = 'opacity 0.15s ease';
+      el.litPath.style.opacity = '0';
+      el.corePath.style.transition = 'opacity 0.15s ease';
+      el.corePath.style.opacity = '0';
+      el.group.style.filter = '';
+    });
+
+    ignitedLetters.clear();
+  }
+
+  function igniteLetter(el) {
+    const { litPath, corePath, totalLength } = el;
+
+    litPath.style.transition = 'none';
+    corePath.style.transition = 'none';
+    litPath.style.opacity = '1';
+
+    // Animate the stroke filling in
+    const duration = 600 + Math.random() * 300;
+    const startTime = performance.now();
+
+    function animateFill(currentTime) {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+
+      // Ease with slight overshoot for electrical feel
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const offset = totalLength * (1 - eased);
+
+      litPath.style.strokeDashoffset = offset;
+      corePath.style.strokeDashoffset = offset;
+
+      // Core appears near end
+      if (progress > 0.7) {
+        corePath.style.opacity = ((progress - 0.7) / 0.3) * 0.8;
+      }
+
+      if (progress < 1) {
+        requestAnimationFrame(animateFill);
+      } else {
+        litPath.style.strokeDashoffset = '0';
+        corePath.style.strokeDashoffset = '0';
+        corePath.style.opacity = '0.8';
+        ignitedLetters.add(el.index);
+
+        // Small post-ignition flicker
+        setTimeout(() => microFlicker(el, 1), 100 + Math.random() * 200);
+      }
+    }
+
+    requestAnimationFrame(animateFill);
+  }
+
+  function microFlicker(el, count) {
+    let remaining = count;
+
+    function doFlick() {
+      if (!isPowered || remaining <= 0) return;
+
+      const dimDuration = 30 + Math.random() * 50;
+      const gapDuration = 30 + Math.random() * 80;
+
+      el.litPath.style.transition = `opacity ${dimDuration}ms ease`;
+      el.corePath.style.transition = `opacity ${dimDuration}ms ease`;
+      el.litPath.style.opacity = String(0.1 + Math.random() * 0.2);
+      el.corePath.style.opacity = '0';
+
+      setTimeout(() => {
+        el.litPath.style.transition = `opacity ${dimDuration}ms ease`;
+        el.corePath.style.transition = `opacity ${dimDuration}ms ease`;
+        el.litPath.style.opacity = '1';
+        el.corePath.style.opacity = '0.8';
+        remaining--;
+        if (remaining > 0) {
+          setTimeout(doFlick, gapDuration);
+        }
+      }, dimDuration + gapDuration);
+    }
+
+    doFlick();
+  }
+
+  function startAmbientPulse() {
+    let phase = 0;
+
+    function pulse() {
+      if (!isPowered) return;
+      phase += 0.02;
+
+      letterElements.forEach((el, idx) => {
+        if (!ignitedLetters.has(idx)) return;
+
+        // Each letter pulses slightly out of phase
+        const offset = idx * 0.7;
+        const intensity = 0.92 + 0.08 * Math.sin(phase + offset);
+
+        // Subtle brightness variation through opacity
+        if (!el._flickering) {
+          el.litPath.style.transition = 'opacity 0.3s ease';
+          el.litPath.style.opacity = String(intensity);
+        }
+      });
+
+      ambientPulseInterval = requestAnimationFrame(pulse);
+    }
+
+    if (typeof ambientPulseInterval === 'number') {
+      cancelAnimationFrame(ambientPulseInterval);
+    }
+    pulse();
+  }
+
+  function startRandomFlickers() {
+    function scheduleFlicker() {
+      if (!isPowered) return;
+
+      // Random interval between 1.5 and 6 seconds
+      const nextDelay = 1500 + Math.random() * 4500;
+
+      const timeoutId = setTimeout(() => {
+        if (!isPowered) return;
+
+        // Pick a random letter to flicker
+        const idx = Math.floor(Math.random() * letterElements.length);
+        const el = letterElements[idx];
+
+        if (ignitedLetters.has(idx)) {
+          intenseFlicker(el);
+        }
+
+        scheduleFlicker();
+      }, nextDelay);
+
+      flickerIntervals.push(timeoutId);
+    }
+
+    scheduleFlicker();
+  }
+
+  function intenseFlicker(el) {
+    el._flickering = true;
+
+    const flickerCount = 2 + Math.floor(Math.random() * 5);
+    let count = 0;
+
+    function doFlick() {
+      if (!isPowered || count >= flickerCount) {
+        // Restore
+        el.litPath.style.transition = 'opacity 0.1s ease';
+        el.corePath.style.transition = 'opacity 0.1s ease';
+        el.litPath.style.opacity = '1';
+        el.corePath.style.opacity = '0.8';
+        el._flickering = false;
+        return;
+      }
+
+      const dropTo = 0.05 + Math.random() * 0.25;
+      const dropDur = 20 + Math.random() * 40;
+      const holdDur = 20 + Math.random() * 60;
+
+      el.litPath.style.transition = `opacity ${dropDur}ms step-end`;
+      el.corePath.style.transition = `opacity ${dropDur}ms step-end`;
+      el.litPath.style.opacity = String(dropTo);
+      el.corePath.style.opacity = '0';
+
+      setTimeout(() => {
+        el.litPath.style.transition = `opacity ${dropDur}ms ease`;
+        el.corePath.style.transition = `opacity ${dropDur}ms ease`;
+        el.litPath.style.opacity = '1';
+        el.corePath.style.opacity = '0.8';
+        count++;
+
+        setTimeout(doFlick, holdDur + Math.random() * 80);
+      }, holdDur);
+    }
+
+    doFlick();
+  }
+
+  // Hover interaction
+  letterElements.forEach(el => {
+    el.group.addEventListener('mouseenter', () => {
+      if (!isPowered || !ignitedLetters.has(el.index)) return;
+      intenseFlicker(el);
+    });
+  });
+
+  // Power switch toggle
+  powerSwitch.addEventListener('click', () => {
+    if (isPowered) {
+      extinguishSign();
+    } else {
+      igniteSign();
+    }
+  });
+
+  // Auto-start ignition after a short delay
+  setTimeout(() => {
+    igniteSign();
+  }, 800);
+
+})();
+</script>
+
+</body>
+</html>

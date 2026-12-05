@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hammered Tin Hull</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #2b3035;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+#canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+.brand-title {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #7a8b99;
+  font-size: clamp(1.2rem, 3vw, 2.4rem);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: fadeIn 2s ease-out 0.5s forwards;
+  pointer-events: none;
+  text-shadow: 0 2px 20px rgba(122, 139, 153, 0.3);
+}
+
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-title { animation: none; opacity: 1; }
+}
+</style>
+</head>
+<body>
+<div class="brand-title">Hammered Tin Hull</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth * devicePixelRatio;
+  H = canvas.height = window.innerHeight * devicePixelRatio;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Mesh setup - a grid representing the tin sheet
+const COLS = 60;
+const ROWS = 40;
+const mesh = [];
+const originalMesh = [];
+
+// Initialize flat mesh with slight irregularity
+for (let r = 0; r <= ROWS; r++) {
+  mesh[r] = [];
+  originalMesh[r] = [];
+  for (let c = 0; c <= COLS; c++) {
+    const x = (c / COLS - 0.5) * 2;
+    const y = (r / ROWS - 0.5) * 2;
+    // Slight natural unevenness
+    const noise = (Math.sin(c * 3.7 + r * 2.3) * 0.002 + Math.cos(c * 1.9 - r * 4.1) * 0.001);
+    mesh[r][c] = { x, y, z: noise, vz: 0 };
+    originalMesh[r][c] = { x, y, z: noise };
+  }
+}
+
+// Hammer state
+const hammer = {
+  x: 0, y: 0, z: 1.5,
+  targetZ: 0.1,
+  striking: false,
+  phase: 'idle', // idle, descend, strike, retract, pause
+  timer: 0,
+  pauseDuration: 60,
+  strikeCount: 0
+};
+
+// Strike points - pre-planned pattern that builds a hull shape
+const strikePoints = [];
+function generateStrikePattern() {
+  // Create a pattern that will form a curved hull shape
+  // Multiple passes building up curvature
+  const patterns = [
+    // Center strikes first
+    { count: 8, radius: 0.15, startAngle: 0 },
+    // Ring around center
+    { count: 12, radius: 0.35, startAngle: 0 },
+    // Outer ring
+    { count: 16, radius: 0.55, startAngle: 0.1 },
+    // Fill in gaps
+    { count: 10, radius: 0.25, startAngle: 0.3 },
+    { count: 14, radius: 0.45, startAngle: 0.5 },
+    // Edge work
+    { count: 20, radius: 0.7, startAngle: 0 },
+    // Final shaping
+    { count: 8, radius: 0.3, startAngle: 0.7 },
+    { count: 12, radius: 0.5, startAngle: 0.2 },
+  ];
+
+  let idx = 0;
+  for (const p of patterns) {
+    for (let i = 0; i < p.count; i++) {
+      const angle = p.startAngle + (i / p.count) * Math.PI * 2;
+      const r = p.radius + (Math.random() - 0.5) * 0.05;
+      strikePoints.push({
+        x: Math.cos(angle) * r,
+        y: Math.sin(angle) * r,
+        force: 0.03 + Math.random() * 0.02,
+        radius: 0.08 + Math.random() * 0.04
+      });
+    }
+  }
+}
+generateStrikePattern();
+
+// Lighting
+const lightDir = normalize(0.3, -0.5, 1.0);
+const ambientColor = [0.15, 0.17, 0.2];
+
+function normalize(x, y, z) {
+  const len = Math.sqrt(x*x + y*y + z*z);
+  return { x: x/len, y: y/len, z: z/len };
+}
+
+function applyStrike(px, py, force, radius) {
+  // Deform mesh at strike point
+  for (let r = 0; r <= ROWS; r++) {
+    for (let c = 0; c <= COLS; c++) {
+      const dx = mesh[r][c].x - px;
+      const dy = mesh[r][c].y - py;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      
+      if (dist < radius * 2.5) {
+        // Falloff - stronger impact closer to center
+        const falloff = Math.exp(-dist * dist / (radius * radius));
+        
+        // Push down (dent)
+        mesh[r][c].vz -= force * falloff * 2;
+        
+        // Material displacement - push material outward and slightly up at edges
+        const edgeFalloff = Math.exp(-(dist - radius) * (dist - radius) / (radius * radius * 0.5));
+        if (dist > radius * 0.5 && dist < radius * 2) {
+          mesh[r][c].vz += force * edgeFalloff * 0.3;
+        }
+      }
+    }
+  }
+  
+  // Global curvature effect - as more strikes happen, sheet curves
+  const progress = hammer.strikeCount / strikePoints.length;
+  const globalCurve = progress * 0.15;
+  
+  for (let r = 0; r <= ROWS; r++) {
+    for (let c = 0; c <= COLS; c++) {
+      const dx = mesh[r][c].x;
+      const dy = mesh[r][c].y;
+      const distFromCenter = Math.sqrt(dx*dx + dy*dy);
+      // Convex hull shape - edges curve up
+      const targetZ = distFromCenter * distFromCenter * globalCurve;
+      mesh[r][c].z += (targetZ - mesh[r][c].z) * 0.01;
+    }
+  }
+}
+
+function updatePhysics() {
+  const damping = 0.85;
+  const springiness = 0.3;
+  
+  // Spring forces between vertices for smooth deformation
+  for (let r = 0; r <= ROWS; r++) {
+    for (let c = 0; c <= COLS; c++) {
+      let avgZ = 0;
+      let count = 0;
+      
+      // Average of neighbors
+      if (r > 0) { avgZ += mesh[r-1][c].z; count++; }
+      if (r < ROWS) { avgZ += mesh[r+1][c].z; count++; }
+      if (c > 0) { avgZ += mesh[r][c-1].z; count++; }
+      if (c < COLS) { avgZ += mesh[r][c+1].z; count++; }
+      
+      avgZ /= count;
+      
+      // Spring toward average (smoothing)
+      const diff = avgZ - mesh[r][c].z;
+      mesh[r][c].vz += diff * springiness * 0.1;
+      
+      // Damping
+      mesh[r][c].vz *= damping;
+      
+      // Apply velocity
+      mesh[r][c].z += mesh[r][c].vz;
+    }
+  }
+}
+
+function project(x, y, z) {
+  // Simple perspective projection
+  const scale = 3.5;
+  const fov = 2.0;
+  const viewZ = z + 3;
+  const px = (x / viewZ) * fov * scale + W/2;
+  const py = (y / viewZ) * fov * scale + H/2;
+  return { x: px, y: py, scale: fov * scale / viewZ };
+}
+
+function computeNormal(r, c) {
+  // Compute normal from neighboring vertices
+  const dr = Math.min(r + 1, ROWS);
+  const dc = Math.min(c + 1, COLS);
+  
+  const v1 = { x: mesh[dr][c].x - mesh[r][c].x, y: mesh[dr][c].y - mesh[r][c].y, z: mesh[dr][c].z - mesh[r][c].z };
+  const v2 = { x: mesh[r][dc].x - mesh[r][c].x, y: mesh[r][dc].y - mesh[r][c].y, z: mesh[r][dc].z - mesh[r][c].z };
+  
+  // Cross product
+  const nx = v1.y * v2.z - v1.z * v2.y;
+  const ny = v1.z * v2.x - v1.x * v2.z;
+  const nz = v1.x * v2.y - v1.y * v2.x;
+  
+  const len = Math.sqrt(nx*nx + ny*ny + nz*nz);
+  if (len === 0) return { x: 0, y: 0, z: 1 };
+  return { x: nx/len, y: ny/len, z: nz/len };
+}
+
+function render() {
+  ctx.fillStyle = '#2b3035';
+  ctx.fillRect(0, 0, W, H);
+  
+  // Draw mesh as filled quads
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p00 = project(mesh[r][c].x, mesh[r][c].y, mesh[r][c].z);
+      const p10 = project(mesh[r][c+1].x, mesh[r][c+1].y, mesh[r][c+1].z);
+      const p11 = project(mesh[r+1][c+1].x, mesh[r+1][c+1].y, mesh[r+1][c+1].z);
+      const p01 = project(mesh[r+1][c].x, mesh[r+1][c].y, mesh[r+1][c].z);
+      
+      // Compute lighting
+      const normal = computeNormal(r, c);
+      const ndotl = normal.x * lightDir.x + normal.y * lightDir.y + normal.z * lightDir.z;
+      const diffuse = Math.max(0, ndotl);
+      
+      // Soft diffused reflection
+      const halfVec = normalize(lightDir.x, lightDir.y, lightDir.z + 1);
+      const specNdotH = Math.max(0, normal.x * halfVec.x + normal.y * halfVec.y + normal.z * halfVec.z);
+      const specular = Math.pow(specNdotH, 8) * 0.15; // Broad, soft specular
+      
+      // Work-hardened areas are slightly brighter
+      const displacement = Math.abs(mesh[r][c].z - originalMesh[r][c].z);
+      const workHardening = Math.min(displacement * 5, 0.1);
+      
+      // Base tin color
+      const baseR = 0.48 + workHardening * 0.5;
+      const baseG = 0.55 + workHardening * 0.5;
+      const baseB = 0.6 + workHardening * 0.5;
+      
+      // Combine lighting
+      const light = ambientColor[0] + diffuse * 0.6 + specular + workHardening;
+      const lightG = ambientColor[1] + diffuse * 0.6 + specular + workHardening;
+      const lightB = ambientColor[2] + diffuse * 0.65 + specular + workHardening;
+      
+      const red = Math.min(255, Math.floor(baseR * light * 255));
+      const green = Math.min(255, Math.floor(baseG * lightG * 255));
+      const blue = Math.min(255, Math.floor(baseB * lightB * 255));
+      
+      ctx.fillStyle = `rgb(${red},${green},${blue})`;
+      ctx.beginPath();
+      ctx.moveTo(p00.x, p00.y);
+      ctx.lineTo(p10.x, p10.y);
+      ctx.lineTo(p11.x, p11.y);
+      ctx.lineTo(p01.x, p01.y);
+      ctx.closePath();
+      ctx.fill();
+      
+      // Subtle edge lines for facet definition
+      if (displacement > 0.005) {
+        ctx.strokeStyle = `rgba(${red+20},${green+20},${blue+20}, 0.3)`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+  
+  // Draw hammer when visible
+  if (hammer.phase !== 'idle' || hammer.z < 1.2) {
+    drawHammer();
+  }
+}
+
+function drawHammer() {
+  const hx = hammer.x;
+  const hy = hammer.y;
+  const hz = hammer.z;
+  
+  const p = project(hx, hy, hz);
+  const pTip = project(hx, hy, hz - 0.15);
+  
+  const size = p.scale * 40;
+  
+  // Hammer head (rectangular)
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  
+  // Shadow on surface
+  const shadowP = project(hx, hy, 0);
+  ctx.restore();
+  
+  // Handle
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x + size * 0.3, p.y - size * 2.5);
+  ctx.strokeStyle = '#5a4a3a';
+  ctx.lineWidth = size * 0.15;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  
+  // Hammer head
+  ctx.fillStyle = '#4a4a50';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, size * 0.4, size * 0.25, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Metallic highlight on hammer
+  const grad = ctx.createRadialGradient(p.x - size*0.1, p.y - size*0.05, 0, p.x, p.y, size*0.4);
+  grad.addColorStop(0, 'rgba(180, 185, 190, 0.4)');
+  grad.addColorStop(1, 'rgba(60, 65, 70, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, size * 0.4, size * 0.25, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function pickNextStrikePoint() {
+  if (hammer.strikeCount >= strikePoints.length) {
+    // Reset after completion - or just stop
+    hammer.strikeCount = 0;
+    // Could reset mesh here for looping
+  }
+  
+  const point = strikePoints[hammer.strikeCount % strikePoints.length];
+  return point;
+}
+
+let currentTarget = null;
+
+function updateHammer() {
+  hammer.timer++;
+  
+  switch (hammer.phase) {
+    case 'idle':
+      if (!currentTarget) {
+        currentTarget = pickNextStrikePoint();
+      }
+      // Move toward next target
+      const dx = currentTarget.x - hammer.x;
+      const dy = currentTarget.y - hammer.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      
+      if (dist > 0.02) {
+        hammer.x += dx * 0.05;
+        hammer.y += dy * 0.05;
+      } else {
+        hammer.phase = 'descend';
+        hammer.timer = 0;
+      }
+      break;
+      
+    case 'descend':
+      hammer.z -= 0.08;
+      if (hammer.z <= 0.05) {
+        hammer.z = 0.05;
+        hammer.phase = 'strike';
+        hammer.timer = 0;
+        // Apply deformation!
+        applyStrike(currentTarget.x, currentTarget.y, currentTarget.force, currentTarget.radius);
+        hammer.strikeCount++;
+      }
+      break;
+      
+    case 'strike':
+      if (hammer.timer > 3) {
+        hammer.phase = 'retract';
+        hammer.timer = 0;
+      }
+      break;
+      
+    case 'retract':
+      hammer.z += 0.06;
+      if (hammer.z >= 1.0) {
+        hammer.z = 1.0;
+        hammer.phase = 'pause';
+        hammer.timer = 0;
+      }
+      break;
+      
+    case 'pause':
+      if (hammer.timer > 20 + Math.random() * 30) {
+        hammer.phase = 'idle';
+        currentTarget = null;
+      }
+      break;
+  }
+}
+
+// Animation loop
+let lastTime = 0;
+let accumulator = 0;
+const timestep = 1000 / 60;
+
+function animate(time) {
+  const delta = time - lastTime;
+  lastTime = time;
+  accumulator += delta;
+  
+  while (accumulator >= timestep) {
+    updateHammer();
+    updatePhysics();
+    accumulator -= timestep;
+  }
+  
+  render();
+  requestAnimationFrame(animate);
+}
+
+// Check reduced motion preference
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+if (prefersReducedMotion) {
+  // Show final state immediately
+  for (let i = 0; i < strikePoints.length; i++) {
+    const p = strikePoints[i];
+    applyStrike(p.x, p.y, p.force, p.radius);
+    hammer.strikeCount++;
+  }
+  // Run physics to settle
+  for (let i = 0; i < 200; i++) updatePhysics();
+  render();
+} else {
+  requestAnimationFrame(animate);
+}
+</script>
+</body>
+</html>

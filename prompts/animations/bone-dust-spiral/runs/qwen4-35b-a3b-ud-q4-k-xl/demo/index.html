@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bone Dust Spiral</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=JetBrains+Mono:wght@300&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#d8d2c5;width:100vw;height:100vh}
+canvas#bg,canvas#fg{position:fixed;top:0;left:0;width:100%;height:100%}
+canvas#bg{z-index:0}
+canvas#fg{z-index:1}
+.brand{position:fixed;z-index:10;pointer-events:none;font-family:'Cinzel',serif;color:#5d5751;letter-spacing:.12em;text-transform:uppercase;line-height:1.1}
+.label{position:fixed;z-index:10;pointer-events:none;font-family:'JetBrains Mono',monospace;color:#a89f91;font-size:10px;letter-spacing:.15em;text-transform:lowercase}
+@media(min-width:769px){
+  .brand{left:5vw;top:50%;transform:translateY(-50%);font-size:clamp(28px,4vw,64px);max-width:30vw}
+  .label{left:5vw;bottom:8vh;font-size:11px}
+}
+@media(max-width:768px){
+  .brand{left:6vw;top:6vh;font-size:clamp(22px,6vw,40px);max-width:70vw}
+  .label{left:6vw;bottom:4vh}
+}
+@media(prefers-reduced-motion:reduce){
+  .brand,.label{opacity:1!important;transform:none!important}
+}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="fg"></canvas>
+<div class="brand">Bone Dust Spiral</div>
+<div class="label">thermal updraft · particle study</div>
+<script>
+(function(){
+const bgCanvas=document.getElementById('bg');
+const fgCanvas=document.getElementById('fg');
+const bgCtx=bgCanvas.getContext('2d');
+const ctx=fgCanvas.getContext('2d');
+
+let W,H,dpr;
+let mouse={x:-9999,y:-9999,active:false};
+let time=0;
+let entrancePhase=true;
+let entranceTimer=0;
+const ENTRANCE_DURATION=2.5;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const COLORS=[
+  {r:230,g:226,b:216},// bone white #e6e2d8
+  {r:196,g:183,b:166},// light clay #c4b7a6
+  {r:168,g:159,b:145},// warm grey #a89f91
+  {r:93,g:87,b:81},   // dark stone #5d5751
+];
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;
+  H=window.innerHeight;
+  bgCanvas.width=W*dpr;bgCanvas.height=H*dpr;
+  fgCanvas.width=W*dpr;fgCanvas.height=H*dpr;
+  bgCtx.scale(dpr,dpr);
+  ctx.scale(dpr,dpr);
+  drawBackground();
+  updateSpiralCenter();
+}
+
+let spiralCX,spiralCY,spiralRadius;
+function updateSpiralCenter(){
+  if(W<=768){
+    spiralCX=W*0.6;
+    spiralCY=H*0.6;
+    spiralRadius=Math.min(W,H)*0.25;
+  }else{
+    spiralCX=W*0.55;
+    spiralCY=H*0.5;
+    spiralRadius=Math.min(W,H)*0.2;
+  }
+}
+
+function drawBackground(){
+  const g=bgCtx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#e6e2d8');
+  g.addColorStop(0.4,'#d8d2c5');
+  g.addColorStop(0.7,'#c4b7a6');
+  g.addColorStop(1,'#b0a594');
+  bgCtx.fillStyle=g;
+  bgCtx.fillRect(0,0,W,H);
+  // subtle dune shapes
+  bgCtx.globalAlpha=0.15;
+  for(let i=0;i<5;i++){
+    bgCtx.beginPath();
+    const yBase=H*(0.5+i*0.1);
+    bgCtx.moveTo(-10,yBase+30);
+    for(let x=-10;x<=W+10;x+=2){
+      const wave=Math.sin(x*0.003+i*1.5)*20+Math.sin(x*0.007+i*0.8)*10+Math.cos(x*0.001+i*2)*30;
+      bgCtx.lineTo(x,yBase+wave);
+    }
+    bgCtx.lineTo(W+10,H+10);
+    bgCtx.lineTo(-10,H+10);
+    bgCtx.closePath();
+    bgCtx.fillStyle=i%2===0?'#c4b7a6':'#a89f91';
+    bgCtx.fill();
+  }
+  bgCtx.globalAlpha=1;
+  // grain texture
+  const imageData=bgCtx.getImageData(0,0,W*dpr,H*dpr);
+  const data=imageData.data;
+  for(let i=0;i<data.length;i+=4){
+    const noise=(Math.random()-0.5)*12;
+    data[i]+=noise;data[i+1]+=noise;data[i+2]+=noise;
+  }
+  bgCtx.putImageData(imageData,0,0);
+}
+
+// Particle shard shape generator - creates jagged micro-shard paths
+function generateShardVertices(sides,size){
+  const verts=[];
+  for(let i=0;i<sides;i++){
+    const angle=(i/sides)*Math.PI*2+(Math.random()-0.5)*0.8;
+    const r=size*(0.4+Math.random()*0.6);
+    verts.push({x:Math.cos(angle)*r,y:Math.sin(angle)*r});
+  }
+  return verts;
+}
+
+class Particle{
+  constructor(){this.reset(true);}
+  reset(initial){
+    const angle=Math.random()*Math.PI*2;
+    const dist=spiralRadius*(0.1+Math.random()*0.9);
+    this.baseAngle=angle;
+    this.orbitRadius=dist;
+    this.y=initial?H+Math.random()*H*0.3:H+20+Math.random()*100;
+    this.startY=this.y;
+    this.x=spiralCX+Math.cos(angle)*dist;
+    this.vy=-(0.3+Math.random()*1.2);
+    this.vx=0;
+    this.size=0.5+Math.random()*2.5;
+    this.depth=0.3+Math.random()*0.7;// parallax factor
+    this.rotation=Math.random()*Math.PI*2;
+    this.rotSpeed=(Math.random()-0.5)*0.15;
+    this.spiralSpeed=0.008+Math.random()*0.025;
+    this.life=1;
+    this.maxLife=300+Math.random()*500;
+    this.age=initial?-Math.random()*200:0;
+    this.colorIdx=Math.floor(Math.random()*COLORS.length);
+    this.flashTimer=Math.random()*100;
+    this.turbulenceX=0;
+    this.turbulenceY=0;
+    this.clumpOffsetX=(Math.random()-0.5)*3;
+    this.clumpOffsetY=(Math.random()-0.5)*3;
+    // shard shape
+    this.shardType=Math.floor(Math.random()*3);
+    this.shardVerts=generateShardVertices(3+Math.floor(Math.random()*3),1);
+    this.wobble=Math.random()*Math.PI*2;
+    this.wobbleSpeed=0.02+Math.random()*0.05;
+    this.wobbleAmp=0.3+Math.random()*1.5;
+  }
+  update(dt){
+    this.age++;
+    if(this.age<0)return;
+    // spiral motion
+    this.baseAngle+=this.spiralSpeed*dt;
+    this.wobble+=this.wobbleSpeed*dt;
+    // radius oscillation - clumping effect
+    const currentRadius=this.orbitRadius*(0.7+0.3*Math.sin(this.wobble));
+    // target position on spiral
+    const targetX=spiralCX+Math.cos(this.baseAngle)*currentRadius+this.clumpOffsetX;
+    // rise
+    const speedMult=this.depth<0.5?0.7:1.2;// smaller depth = larger particle = slower
+    this.y+=this.vy*speedMult*dt;
+    // gravity (subtle)
+    this.vy-=0.001*dt;
+    // wind turbulence
+    this.turbulenceX+=(Math.random()-0.5)*0.1*dt;
+    this.turbulenceY+=(Math.random()-0.5)*0.05*dt;
+    this.turbulenceX*=0.98;
+    this.turbulenceY*=0.98;
+    this.x=targetX+this.turbulenceX;
+    // mouse interaction - windbreak deflection
+    if(mouse.active){
+      const dx=this.x-mouse.x;
+      const dy=this.y-mouse.y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const influence=Math.max(0,1-dist/150);
+      if(influence>0){
+        const force=influence*3;
+        // push away and create swirl around cursor
+        this.x+=dx/dist*force*dt;
+        this.y+=dy/dist*force*0.3*dt;
+        this.baseAngle+=influence*0.05*dt*(dx>0?1:-1);
+      }
+    }
+    // rotation / tumbling
+    this.rotation+=this.rotSpeed*dt;
+    // flash when catching light
+    this.flashTimer+=dt;
+    // life decay
+    this.age+=dt;
+    if(this.y<-20||this.age>this.maxLife){
+      this.life-=0.02*dt;
+      if(this.life<=0)this.reset(false);
+    }
+    if(this.y<-50)this.reset(false);
+    // fade in at start
+    let fadeIn=Math.min(1,this.age/60);
+    // fade out near top
+    let fadeOut=this.y<H*0.1?this.y/(H*0.1):1;
+    this.displayAlpha=fadeIn*fadeOut*this.life;
+  }
+  draw(ctx){
+    if(this.age<0||this.displayAlpha<=0)return;
+    const s=this.size*this.depth;
+    if(s<0.3)return;
+    // lighting simulation based on rotation angle
+    const lightAngle=this.rotation%(Math.PI*2);
+    const lightFactor=Math.cos(lightAngle)*0.5+0.5;// 0 to 1
+    // interpolate color based on light
+    const brightIdx=lightFactor>0.6?0:lightFactor>0.3?1:2;
+    const darkIdx=brightIdx===0?1:brightIdx===1?2:3;
+    const t=lightFactor;
+    const c1=COLORS[brightIdx];
+    const c2=COLORS[darkIdx];
+    const r=Math.round(c1.r*t+c2.r*(1-t));
+    const g=Math.round(c1.g*t+c2.g*(1-t));
+    const b=Math.round(c1.b*t+c2.b*(1-t));
+    // flash effect - brief white highlight
+    let flash=0;
+    const flashCycle=Math.sin(this.flashTimer*0.05);
+    if(flashCycle>0.95&&lightFactor>0.7){
+      flash=(flashCycle-0.95)*20;
+    }
+    const alpha=this.displayAlpha*(0.6+lightFactor*0.4);
+    ctx.save();
+    ctx.translate(this.x,this.y);
+    ctx.rotate(this.rotation);
+    ctx.globalAlpha=Math.min(1,alpha);
+    // draw jagged shard
+    ctx.beginPath();
+    const verts=this.shardVerts;
+    const scale=s;
+    ctx.moveTo(verts[0].x*scale,verts[0].y*scale);
+    for(let i=1;i<verts.length;i++){
+      ctx.lineTo(verts[i].x*scale,verts[i].y*scale);
+    }
+    ctx.closePath();
+    if(flash>0){
+      ctx.fillStyle=`rgba(${Math.min(255,r+60)},${Math.min(255,g+60)},${Math.min(255,b+60)},1)`;
+    }else{
+      ctx.fillStyle=`rgb(${r},${g},${b})`;
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Create particles
+const PARTICLE_COUNT=reducedMotion?800:(W<=768?1500:3000);
+let particles=[];
+
+function initParticles(){
+  particles=[];
+  for(let i=0;i<PARTICLE_COUNT;i++){
+    particles.push(new Particle());
+  }
+}
+
+// Ground dust layer - settled particles that get kicked up
+class GroundDust{
+  constructor(){
+    this.x=Math.random()*W;
+    this.y=H-Math.random()*30;
+    this.size=0.5+Math.random()*1.5;
+    this.kicked=false;
+    this.alpha=0.2+Math.random()*0.3;
+  }
+}
+let groundDust=[];
+
+function initGroundDust(){
+  groundDust=[];
+  const count=Math.floor(W*0.3);
+  for(let i=0;i<count;i++){
+    groundDust.push(new GroundDust());
+  }
+}
+
+// Wind gust visualization - subtle horizontal streaks
+class WindStreak{
+  constructor(){this.reset();}
+  reset(){
+    this.x=-50-Math.random()*200;
+    this.y=H*0.2+Math.random()*H*0.6;
+    this.speed=2+Math.random()*4;
+    this.length=30+Math.random()*80;
+    this.alpha=0.02+Math.random()*0.04;
+    this.life=1;
+  }
+  update(dt){
+    this.x+=this.speed*dt;
+    this.life-=0.003*dt;
+    if(this.x>W+100||this.life<=0)this.reset();
+  }
+  draw(ctx){
+    ctx.save();
+    ctx.globalAlpha=this.alpha*this.life;
+    ctx.strokeStyle='#c4b7a6';
+    ctx.lineWidth=0.5;
+    ctx.beginPath();
+    ctx.moveTo(this.x,this.y);
+    ctx.lineTo(this.x+this.length,this.y+Math.sin(this.x*0.01)*3);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+let windStreaks=[];
+for(let i=0;i<15;i++)windStreaks.push(new WindStreak());
+
+// Vortex core glow
+function drawVortexCore(ctx){
+  const gradient=ctx.createRadialGradient(spiralCX,spiralCY,0,spiralCX,spiralCY,spiralRadius*1.5);
+  gradient.addColorStop(0,'rgba(230,226,216,0.06)');
+  gradient.addColorStop(0.5,'rgba(196,183,166,0.03)');
+  gradient.addColorStop(1,'rgba(216,210,197,0)');
+  ctx.fillStyle=gradient;
+  ctx.fillRect(0,0,W,H);
+}
+
+// Heat shimmer lines near the vortex
+function drawHeatShimmer(ctx,t){
+  ctx.save();
+  ctx.globalAlpha=0.015;
+  ctx.strokeStyle='#e6e2d8';
+  ctx.lineWidth=1;
+  for(let i=0;i<8;i++){
+    ctx.beginPath();
+    const baseX=spiralCX+(Math.random()-0.5)*spiralRadius*2;
+    const baseY=H-i*H/8;
+    for(let x=baseX-40;x<baseX+40;x+=2){
+      const y=baseY+Math.sin(x*0.05+t*0.02+i)*5+Math.sin(x*0.02+t*0.01)*3;
+      if(x===baseX-40)ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+let lastTime=performance.now();
+let fps=60;
+
+function animate(now){
+  const rawDt=(now-lastTime)/16.667;// normalize to ~60fps
+  const dt=Math.min(rawDt,3);// cap delta
+  lastTime=now;
+  time++;
+  
+  if(!reducedMotion){
+    // Entrance phase
+    if(entrancePhase){
+      entranceTimer+=rawDt;
+      if(entranceTimer>ENTRANCE_DURATION*60/16.667){
+        entrancePhase=false;
+      }
+    }
+    
+    ctx.clearRect(0,0,W,H);
+    
+    // Draw atmospheric elements
+    drawVortexCore(ctx);
+    
+    // Wind streaks
+    for(const ws of windStreaks){
+      ws.update(dt);
+      ws.draw(ctx);
+    }
+    
+    // Heat shimmer
+    if(time%3===0)drawHeatShimmer(ctx,time);
+    
+    // Update and draw particles
+    // Sort by depth for proper layering (far first)
+    // Skip full sort every frame for performance - do it occasionally
+    if(time%60===0){
+      particles.sort((a,b)=>a.depth-b.depth);
+    }
+    
+    for(const p of particles){
+      p.update(dt);
+      p.draw(ctx);
+    }
+    
+    // Ground dust line
+    ctx.save();
+    ctx.globalAlpha=0.15;
+    const groundGrad=ctx.createLinearGradient(0,H-40,0,H);
+    groundGrad.addColorStop(0,'rgba(196,183,166,0)');
+    groundGrad.addColorStop(1,'rgba(168,159,145,0.3)');
+    ctx.fillStyle=groundGrad;
+    ctx.fillRect(0,H-40,W,40);
+    ctx.restore();
+    
+    // Scattered ground particles
+    ctx.save();
+    for(let i=0;i<groundDust.length;i+=3){
+      const gd=groundDust[i];
+      ctx.globalAlpha=gd.alpha*(0.5+0.5*Math.sin(time*0.01+i));
+      ctx.fillStyle='#a89f91';
+      ctx.fillRect(gd.x,gd.y,gd.size,gd.size*0.5);
+    }
+    ctx.restore();
+  }else{
+    // Reduced motion - static scattered particles
+    ctx.clearRect(0,0,W,H);
+    ctx.save();
+    for(let i=0;i<particles.length;i++){
+      const p=particles[i];
+      ctx.globalAlpha=0.3*p.depth;
+      ctx.fillStyle='#a89f91';
+      ctx.fillRect(p.x,p.y,p.size,p.size*0.6);
+    }
+    ctx.restore();
+  }
+  
+  requestAnimationFrame(animate);
+}
+
+// Event listeners
+window.addEventListener('resize',()=>{
+  resize();
+  initParticles();
+  initGroundDust();
+});
+
+fgCanvas.addEventListener('mousemove',(e)=>{
+  mouse.x=e.clientX;
+  mouse.y=e.clientY;
+  mouse.active=true;
+});
+fgCanvas.addEventListener('mouseleave',()=>{mouse.active=false;});
+fgCanvas.addEventListener('touchmove',(e)=>{
+  e.preventDefault();
+  mouse.x=e.touches[0].clientX;
+  mouse.y=e.touches[0].clientY;
+  mouse.active=true;
+},{passive:false});
+fgCanvas.addEventListener('touchend',()=>{mouse.active=false;});
+
+// Init
+resize();
+initParticles();
+initGroundDust();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

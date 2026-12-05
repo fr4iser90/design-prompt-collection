@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resonant Vowel Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:wght,CASL,wght@300..1000,0..1&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0a;font-family:'Recursive',sans-serif}
+canvas#mainCanvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block}
+#ui-overlay{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+#freq-readout{position:fixed;bottom:16px;right:20px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#555;letter-spacing:.5px;line-height:1.6;text-align:right;opacity:0;transition:opacity .6s ease}
+#freq-readout.visible{opacity:1}
+#freq-readout span{color:#ff4d00}
+#mic-btn{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);pointer-events:all;background:transparent;border:1px solid #333;color:#e0e0e0;font-family:'JetBrains Mono',monospace;font-size:12px;padding:10px 28px;cursor:pointer;letter-spacing:1px;text-transform:uppercase;transition:all .3s ease;border-radius:2px;z-index:20}
+#mic-btn:hover{border-color:#ff4d00;color:#ff4d00}
+#mic-btn.active{border-color:#ff4d00;color:#ff4d00;background:rgba(255,77,0,.08)}
+#pulse-hint{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:10px;color:#444;letter-spacing:.5px;opacity:0;transition:opacity .4s ease;pointer-events:none}
+#pulse-hint.visible{opacity:1}
+#audio-desc{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media(prefers-reduced-motion){
+  #reduced-motion-note{position:fixed;top:10px;left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:10px;color:#444;z-index:30}
+}
+</style>
+</head>
+<body>
+<canvas id="mainCanvas"></canvas>
+<div id="ui-overlay">
+  <div id="freq-readout">
+    LOW <span id="r-low">0</span> Hz<br>
+    MID <span id="r-mid">0</span> Hz<br>
+    HIGH <span id="r-high">0</span> Hz<br>
+    RMS <span id="r-rms">0</span> dB
+  </div>
+  <button id="mic-btn">Enable Microphone</button>
+  <div id="pulse-hint">tap anywhere to pulse</div>
+</div>
+<div id="audio-desc" role="status" aria-live="polite">Audio visualization active. Typography responds to sound frequencies.</div>
+
+<script>
+// ─── CONFIG ──────────────────────────────────────────
+const WORD = "RESONANCE";
+const BG = "#0a0a0a";
+const FG = "#e0e0e0";
+const ACCENT = "#ff4d00";
+const SPRING_STIFFNESS = 0.08;
+const SPRING_DAMPING = 0.82;
+const MICRO_JITTER = 0.5;
+const FFT_SIZE = 2048;
+const SMOOTHING = 0.8;
+
+// ─── STATE ───────────────────────────────────────────
+let canvas, ctx, W, H, dpr;
+let audioCtx, analyser, dataArray, freqData, micStream;
+let micActive = false;
+let letters = [];
+let time = 0;
+let touchPulse = 0;
+let prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let entranceProgress = 0;
+let entranceStartTime = 0;
+let allEntranceDone = false;
+
+// Frequency bands
+let bands = { low: 0, mid: 0, high: 0, rms: 0 };
+let smoothBands = { low: 0, mid: 0, high: 0, rms: 0 };
+
+// ─── LETTER CLASS ────────────────────────────────────
+class Letter {
+  constructor(char, index, total) {
+    this.char = char;
+    this.index = index;
+    this.total = total;
+    // Spring state for each property
+    this.scaleX = { value: 1, velocity: 0, target: 1 };
+    this.scaleY = { value: 1, velocity: 0, target: 1 };
+    this.weight = { value: 400, velocity: 0, target: 400 };
+    this.yOffset = { value: 0, velocity: 0, target: 0 };
+    this.fracture = { value: 0, velocity: 0, target: 0 };
+    this.glowIntensity = { value: 0, velocity: 0, target: 0 };
+    this.opacity = { value: 0, velocity: 0, target: 1 };
+    this.strokeOnly = { value: 1, velocity: 0, target: 0 }; // entrance effect
+
+    // Base position (calculated on resize)
+    this.baseX = 0;
+    this.baseY = 0;
+    this.fontSize = 0;
+
+    // Entrance delay
+    this.entranceDelay = index * 0.08;
+    this.entered = false;
+  }
+
+  springUpdate(spring, stiffness, damping) {
+    const force = (spring.target - spring.value) * stiffness;
+    spring.velocity += force;
+    spring.velocity *= damping;
+    spring.value += spring.velocity;
+    if (Math.abs(spring.velocity) < 0.0001 && Math.abs(spring.target - spring.value) < 0.0001) {
+      spring.value = spring.target;
+      spring.velocity = 0;
+    }
+  }
+
+  update(dt, t) {
+    // Entrance animation
+    const elapsed = t - entranceStartTime - this.entranceDelay;
+    if (!this.entered) {
+      if (elapsed > 0) {
+        this.opacity.target = 1;
+        this.strokeOnly.target = 0;
+        if (elapsed > 0.6) this.entered = true;
+      } else {
+        return;
+      }
+    }
+
+    // Micro-jitter (potential energy)
+    if (!prefersReducedMotion) {
+      const jx = Math.sin(t * 3.7 + this.index * 1.3) * MICRO_JITTER;
+      const jy = Math.cos(t * 2.9 + this.index * 0.7) * MICRO_JITTER;
+      this.yOffset.target += jy * 0.01;
+    }
+
+    // Touch pulse effect
+    if (touchPulse > 0) {
+      const dist = Math.abs(this.index - (WORD.length - 1) / 2) / ((WORD.length - 1) / 2);
+      const pulseForce = touchPulse * (1 - dist * 0.5);
+      this.scaleX.target += pulseForce * 0.3;
+      this.weight.target += pulseForce * 200;
+      this.glowIntensity.target = Math.max(this.glowIntensity.target, pulseForce * 0.8);
+    }
+
+    // Spring physics
+    const st = prefersReducedMotion ? 1 : SPRING_STIFFNESS;
+    const sd = prefersReducedMotion ? 0.5 : SPRING_DAMPING;
+    this.springUpdate(this.scaleX, st, sd);
+    this.springUpdate(this.scaleY, st, sd);
+    this.springUpdate(this.weight, st, sd);
+    this.springUpdate(this.yOffset, st, sd);
+    this.springUpdate(this.fracture, st, sd);
+    this.springUpdate(this.glowIntensity, st, sd);
+    this.springUpdate(this.opacity, st, sd);
+    this.springUpdate(this.strokeOnly, st, sd);
+  }
+
+  applyAudio(bands) {
+    // Reset targets (will be overridden by audio or return to rest)
+    this.scaleX.target = 1;
+    this.scaleY.target = 1;
+    this.weight.target = 400;
+    this.yOffset.target = 0;
+    this.fracture.target = 0;
+    this.glowIntensity.target = 0;
+
+    if (!micActive && touchPulse <= 0) return;
+
+    // Low freq → horizontal expand + weight
+    const lowFactor = bands.low;
+    this.scaleX.target += lowFactor * 0.4;
+    this.weight.target += lowFactor * 600;
+
+    // Mid freq → vertical warp (sine wave along baseline)
+    const midFactor = bands.mid;
+    const phase = (this.index / this.total) * Math.PI * 2;
+    this.yOffset.target += Math.sin(phase + time * 4) * midFactor * 30;
+    this.scaleY.target += midFactor * 0.2;
+
+    // High freq → fracture / thin strokes
+    const highFactor = bands.high;
+    this.fracture.target += highFactor * 1.0;
+    this.scaleY.target -= highFactor * 0.15;
+
+    // Glow from overall intensity
+    this.glowIntensity.target = Math.max(
+      this.glowIntensity.target,
+      (lowFactor + midFactor + highFactor) / 3
+    );
+  }
+
+  draw(ctx, t) {
+    if (this.opacity.value < 0.01) return;
+
+    const w = Math.round(Math.max(300, Math.min(1000, this.weight.value)));
+    const sx = this.scaleX.value;
+    const sy = this.scaleY.value;
+    const yo = this.yOffset.value;
+    const frac = this.fracture.value;
+    const glow = this.glowIntensity.value;
+    const alpha = this.opacity.value;
+    const strokeMode = this.strokeOnly.value;
+
+    ctx.save();
+    ctx.translate(this.baseX, this.baseY + yo);
+    ctx.scale(sx, sy);
+    ctx.globalAlpha = alpha;
+
+    const fontSize = this.fontSize;
+    ctx.font = `${w} ${fontSize}px 'Recursive'`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (strokeMode > 0.5) {
+      // Entrance: thin stroke state
+      ctx.strokeStyle = FG;
+      ctx.lineWidth = 1;
+      ctx.strokeText(this.char, 0, 0);
+    } else {
+      // Fracture effect: split into shards
+      if (frac > 0.1) {
+        const numShards = Math.floor(frac * 5) + 2;
+        for (let i = 0; i < numShards; i++) {
+          const angle = (i / numShards) * Math.PI * 2 + t * 2;
+          const offset = frac * 3;
+          const ox = Math.cos(angle) * offset;
+          const oy = Math.sin(angle) * offset;
+
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.globalAlpha = alpha * (0.3 + 0.7 * (1 - frac));
+
+          // Clip to shard region
+          ctx.beginPath();
+          const sliceAngle = (Math.PI * 2) / numShards;
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, fontSize, angle, angle + sliceAngle);
+          ctx.closePath();
+          ctx.clip();
+
+          if (glow > 0.2) {
+            ctx.shadowColor = ACCENT;
+            ctx.shadowBlur = glow * 15;
+          }
+          ctx.fillStyle = FG;
+          ctx.fillText(this.char, 0, 0);
+          ctx.restore();
+        }
+      } else {
+        // Normal rendering with optional glow
+        if (glow > 0.1) {
+          // Glow outline pass
+          ctx.shadowColor = ACCENT;
+          ctx.shadowBlur = glow * 20;
+          ctx.strokeStyle = ACCENT;
+          ctx.lineWidth = 1 + glow * 2;
+          ctx.globalAlpha = alpha * glow * 0.7;
+          ctx.strokeText(this.char, 0, 0);
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = alpha;
+        }
+        ctx.fillStyle = FG;
+        ctx.fillText(this.char, 0, 0);
+      }
+    }
+
+    ctx.restore();
+  }
+}
+
+// ─── INIT ────────────────────────────────────────────
+function init() {
+  canvas = document.getElementById('mainCanvas');
+  ctx = canvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Create letter objects
+  letters = WORD.split('').map((ch, i) => new Letter(ch, i, WORD.length));
+  entranceStartTime = performance.now() / 1000;
+
+  // Mic button
+  document.getElementById('mic-btn').addEventListener('click', toggleMic);
+
+  // Touch/click pulse
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!micActive) {
+      touchPulse = 1;
+      document.getElementById('pulse-hint').classList.add('visible');
+    }
+  });
+
+  // Show pulse hint on mobile
+  if ('ontouchstart' in window) {
+    setTimeout(() => document.getElementById('pulse-hint').classList.add('visible'), 2000);
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  layoutLetters();
+}
+
+function layoutLetters() {
+  const isMobile = W < 600;
+  const baseFontSize = isMobile
+    ? Math.min(W * 0.13, H * 0.08)
+    : Math.min(W * 0.08, H * 0.12);
+
+  const totalWidth = WORD.length * baseFontSize * 0.72;
+  const startX = (W - totalWidth) / 2 + baseFontSize * 0.36;
+  const centerY = H * (isMobile ? 0.4 : 0.45);
+
+  letters.forEach((l, i) => {
+    l.fontSize = baseFontSize;
+    l.baseX = startX + i * baseFontSize * 0.72;
+    l.baseY = centerY;
+  });
+}
+
+// ─── AUDIO ───────────────────────────────────────────
+async function toggleMic() {
+  const btn = document.getElementById('mic-btn');
+  if (micActive) {
+    micActive = false;
+    btn.textContent = 'Enable Microphone';
+    btn.classList.remove('active');
+    document.getElementById('freq-readout').classList.remove('visible');
+    if (micStream) {
+      micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
+    }
+    return;
+  }
+
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = FFT_SIZE;
+    analyser.smoothingTimeConstant = SMOOTHING;
+    source.connect(analyser);
+
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+    freqData = new Float32Array(analyser.frequencyBinCount);
+
+    micActive = true;
+    btn.textContent = 'Disable Microphone';
+    btn.classList.add('active');
+    document.getElementById('freq-readout').classList.add('visible');
+    document.getElementById('pulse-hint').classList.remove('visible');
+  } catch (err) {
+    console.warn('Mic access denied:', err);
+    btn.textContent = 'Mic unavailable — tap to pulse';
+  }
+}
+
+function analyzeAudio() {
+  if (!micActive || !analyser) {
+    // Decay bands smoothly
+    smoothBands.low *= 0.92;
+    smoothBands.mid *= 0.92;
+    smoothBands.high *= 0.92;
+    smoothBands.rms *= 0.92;
+    return;
+  }
+
+  analyser.getByteFrequencyData(dataArray);
+
+  const nyquist = audioCtx.sampleRate / 2;
+  const binCount = dataArray.length;
+  const binHz = nyquist / binCount;
+
+  // Band boundaries
+  const lowEnd = Math.floor(250 / binHz);       // 0–250 Hz
+  const midEnd = Math.floor(4000 / binHz);      // 250–4000 Hz
+  // high: 4000+ Hz
+
+  let lowSum = 0, midSum = 0, highSum = 0, totalSum = 0;
+
+  for (let i = 0; i < binCount; i++) {
+    const v = dataArray[i] / 255;
+    totalSum += v * v;
+    if (i <= lowEnd) lowSum += v;
+    else if (i <= midEnd) midSum += v;
+    else highSum += v;
+  }
+
+  bands.low = lowEnd > 0 ? lowSum / lowEnd : 0;
+  bands.mid = (midEnd - lowEnd) > 0 ? midSum / (midEnd - lowEnd) : 0;
+  bands.high = (binCount - midEnd) > 0 ? highSum / (binCount - midEnd) : 0;
+  bands.rms = Math.sqrt(totalSum / binCount);
+
+  // Smooth
+  const s = 0.3;
+  smoothBands.low += (bands.low - smoothBands.low) * s;
+  smoothBands.mid += (bands.mid - smoothBands.mid) * s;
+  smoothBands.high += (bands.high - smoothBands.high) * s;
+  smoothBands.rms += (bands.rms - smoothBands.rms) * s;
+
+  // Update readout
+  const rLow = Math.round(smoothBands.low * 250);
+  const rMid = Math.round(250 + smoothBands.mid * 3750);
+  const rHigh = Math.round(4000 + smoothBands.high * (nyquist - 4000));
+  const rRms = smoothBands.rms > 0 ? Math.round(20 * Math.log10(smoothBands.rms)) : -60;
+
+  document.getElementById('r-low').textContent = rLow;
+  document.getElementById('r-mid').textContent = rMid;
+  document.getElementById('r-high').textContent = rHigh;
+  document.getElementById('r-rms').textContent = rRms;
+}
+
+// ─── SPECTRUM BAR ────────────────────────────────────
+function drawSpectrumBar(y) {
+  const barH = 2;
+  const barW = W * 0.4;
+  const barX = (W - barW) / 2;
+  const segments = 64;
+  const segW = barW / segments;
+
+  for (let i = 0; i < segments; i++) {
+    let intensity = 0;
+    if (micActive && dataArray) {
+      const idx = Math.floor((i / segments) * (dataArray.length * 0.5));
+      intensity = dataArray[idx] / 255;
+    } else {
+      // Simulated subtle spectrum
+      intensity = 0.02 + Math.sin(time * 2 + i * 0.3) * 0.01;
+    }
+
+    const h = barH + intensity * 20;
+    const colorMix = intensity;
+
+    ctx.fillStyle = `rgba(${Math.round(224 * (1 - colorMix) + 255 * colorMix)}, ${Math.round(224 * (1 - colorMix) + 77 * colorMix)}, ${Math.round(224 * (1 - colorMix))}, ${0.3 + intensity * 0.7})`;
+    ctx.fillRect(barX + i * segW, y - h / 2, segW - 1, h);
+  }
+}
+
+// ─── RADIAL GRADIENT ────────────────────────────────
+function drawRadialHint() {
+  const cx = W / 2;
+  const cy = H * 0.45;
+  const maxR = Math.max(W, H) * 0.4;
+  const intensity = smoothBands.rms * 0.3 + 0.02;
+
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
+  grad.addColorStop(0, `rgba(255, 77, 0, ${intensity * 0.15})`);
+  grad.addColorStop(0.3, `rgba(255, 77, 0, ${intensity * 0.05})`);
+  grad.addColorStop(1, 'rgba(255, 77, 0, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ─── MAIN LOOP ──────────────────────────────────────
+let lastTime = 0;
+
+function loop(timestamp) {
+  const t = timestamp / 1000;
+  const dt = Math.min(t - lastTime, 0.05);
+  lastTime = t;
+  time = t;
+
+  // Decay touch pulse
+  if (touchPulse > 0) {
+    touchPulse *= 0.94;
+    if (touchPulse < 0.01) touchPulse = 0;
+  }
+
+  // Analyze audio
+  analyzeAudio();
+
+  // Update letters
+  letters.forEach(l => {
+    l.applyAudio(smoothBands);
+    l.update(dt, t);
+  });
+
+  // Clear
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // Radial gradient hint
+  drawRadialHint();
+
+  // Draw letters
+  letters.forEach(l => l.draw(ctx, t));
+
+  // Spectrum bar
+  const specY = H * 0.45 + letters[0].fontSize * 0.8 + 30;
+  drawSpectrumBar(specY);
+
+  // Title watermark
+  ctx.save();
+  ctx.font = "400 10px 'JetBrains Mono', monospace";
+  ctx.fillStyle = '#333';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('RESONANT VOWEL VISUALIZER', 16, 16);
+  ctx.restore();
+
+  requestAnimationFrame(loop);
+}
+
+// ─── START ───────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', init);
+if (document.readyState !== 'loading') init();
+</script>
+</body>
+</html>

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staggered Mask Reveal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,700;9..144,900&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* ===========================
+   TIMING TOKENS (CSS Variables)
+   =========================== */
+:root {
+  --line-duration: 850ms;
+  --stagger-delay: 95ms;
+  --reveal-distance: 110%;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Palette */
+  --darkroom: #1a1512;
+  --walnut: #3b2f2a;
+  --paper: #f0e6d8;
+  --ink-red: #b42318;
+}
+
+/* ===========================
+   RESET & BASE
+   =========================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  background-color: var(--darkroom);
+  color: var(--paper);
+  font-family: 'Inter', -apple-system, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* ===========================
+   ATMOSPHERIC BACKGROUND
+   Warm grade + grain overlay
+   =========================== */
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Radial warm vignette */
+.atmosphere::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: 
+    radial-gradient(ellipse 80% 60% at 50% 45%, rgba(59, 47, 42, 0.35) 0%, transparent 70%),
+    radial-gradient(ellipse 120% 100% at 50% 50%, transparent 40%, rgba(10, 8, 6, 0.6) 100%);
+}
+
+/* SVG grain texture — 4% opacity */
+.grain {
+  position: fixed;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+}
+
+/* ===========================
+   LAYOUT
+   =========================== */
+.container {
+  position: relative;
+  z-index: 2;
+  max-width: 960px;
+  padding: 2rem;
+  text-align: center;
+}
+
+/* ===========================
+   MASK REVEAL SYSTEM
+   Each line wrapped in overflow:hidden mask
+   Inner span translates from below
+   =========================== */
+.headline {
+  font-family: 'Fraunces', serif;
+  font-weight: 900;
+  font-size: clamp(2.4rem, 7vw, 5.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin-bottom: 1.5rem;
+  font-optical-sizing: auto;
+}
+
+/* The mask — clips the rising text */
+.line-mask {
+  overflow: hidden;
+  display: block;
+  /* Slight padding to prevent descender clipping */
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+/* The inner element that animates */
+.line-inner {
+  display: block;
+  transform: translateY(var(--reveal-distance));
+  will-change: transform;
+  opacity: 0;
+}
+
+/* Revealed state */
+.revealed .line-inner {
+  animation: riseUp var(--line-duration) var(--ease-out-expo) forwards;
+}
+
+/* Staggered delays per line */
+.revealed .line-mask:nth-child(1) .line-inner { animation-delay: 0ms; }
+.revealed .line-mask:nth-child(2) .line-inner { animation-delay: calc(var(--stagger-delay) * 1); }
+.revealed .line-mask:nth-child(3) .line-inner { animation-delay: calc(var(--stagger-delay) * 2); }
+.revealed .line-mask:nth-child(4) .line-inner { animation-delay: calc(var(--stagger-delay) * 3); }
+
+@keyframes riseUp {
+  0% {
+    transform: translateY(var(--reveal-distance));
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Accent on specific words */
+.accent {
+  color: var(--ink-red);
+}
+
+/* ===========================
+   SUPPORTING TEXT & CTA
+   =========================== */
+.subhead {
+  font-family: 'Inter', sans-serif;
+  font-weight: 300;
+  font-size: clamp(0.9rem, 1.8vw, 1.15rem);
+  line-height: 1.6;
+  color: rgba(240, 230, 216, 0.6);
+  max-width: 520px;
+  margin: 0 auto 2.5rem;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 600ms ease, transform 600ms var(--ease-out-expo);
+  transition-delay: calc(var(--stagger-delay) * 3 + 200ms);
+}
+
+.revealed ~ .subhead,
+.revealed .subhead {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.cta {
+  display: inline-block;
+  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(180, 35, 24, 0.6);
+  padding-bottom: 2px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 500ms ease, transform 500ms var(--ease-out-expo), border-color 200ms ease;
+  transition-delay: calc(var(--stagger-delay) * 3 + 400ms);
+}
+
+.revealed ~ .cta,
+.revealed .cta {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.cta:hover {
+  border-color: var(--ink-red);
+}
+
+/* ===========================
+   REPLAY BUTTON (Demo only)
+   =========================== */
+.replay-btn {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  z-index: 10;
+  background: var(--walnut);
+  color: var(--paper);
+  border: 1px solid rgba(240, 230, 216, 0.15);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  border-radius: 2px;
+  opacity: 0.7;
+  transition: opacity 200ms ease;
+}
+
+.replay-btn:hover {
+  opacity: 1;
+}
+
+/* ===========================
+   REDUCED MOTION
+   Show final state immediately
+   =========================== */
+@media (prefers-reduced-motion: reduce) {
+  .line-inner {
+    transform: translateY(0) !important;
+    opacity: 1 !important;
+    animation: none !important;
+  }
+
+  .subhead,
+  .cta {
+    opacity: 1 !important;
+    transform: translateY(0) !important;
+    transition: none !important;
+  }
+
+  .grain {
+    animation: none !important;
+  }
+}
+
+/* ===========================
+   MOBILE ADJUSTMENTS
+   Smaller amplitude, tighter spacing
+   =========================== */
+@media (max-width: 600px) {
+  :root {
+    --reveal-distance: 105%;
+    --line-duration: 700ms;
+    --stagger-delay: 80ms;
+  }
+
+  .headline {
+    font-size: clamp(2rem, 9vw, 3.2rem);
+  }
+
+  .container {
+    padding: 1.5rem;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- Atmospheric layers -->
+<div class="atmosphere"></div>
+<div class="grain"></div>
+
+<!-- Main content -->
+<main class="container" id="hero">
+  <h1 class="headline" id="headline">
+    <span class="line-mask"><span class="line-inner">Every great story</span></span>
+    <span class="line-mask"><span class="line-inner">begins in the <span class="accent">dark</span></span></span>
+    <span class="line-mask"><span class="line-inner">before the ink dries.</span></span>
+  </h1>
+  <p class="subhead">A study in typographic motion — where each line emerges from shadow into the light, one deliberate stroke at a time.</p>
+  <a href="#" class="cta" onclick="event.preventDefault()">View the case study</a>
+</main>
+
+<!-- Replay button for demos -->
+<button class="replay-btn" id="replayBtn" aria-label="Replay animation">↺ Replay</button>
+
+<script>
+(function () {
+  const hero = document.getElementById('hero');
+  const headline = document.getElementById('headline');
+  const replayBtn = document.getElementById('replayBtn');
+  let hasAnimated = false;
+
+  // Check reduced motion preference
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function triggerReveal() {
+    if (hasAnimated && !replayBtn.matches(':hover')) return;
+    headline.classList.add('revealed');
+    // Also add revealed to parent for subhead/cta transitions
+    hero.classList.add('revealed');
+    hasAnimated = true;
+  }
+
+  function resetReveal() {
+    headline.classList.remove('revealed');
+    hero.classList.remove('revealed');
+    hasAnimated = false;
+
+    // Force reflow to reset animations
+    void headline.offsetWidth;
+
+    // Small delay then re-trigger
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        triggerReveal();
+      });
+    });
+  }
+
+  // Reduced motion: show immediately
+  if (prefersReducedMotion) {
+    headline.classList.add('revealed');
+    hero.classList.add('revealed');
+    hasAnimated = true;
+    return;
+  }
+
+  // IntersectionObserver: trigger once when scrolled into view
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && !hasAnimated) {
+            // Small initial delay for cinematic feel
+            setTimeout(triggerReveal, 300);
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.3 }
+    );
+    observer.observe(hero);
+  } else {
+    // Fallback: trigger after short delay
+    setTimeout(triggerReveal, 500);
+  }
+
+  // Replay button
+  replayBtn.addEventListener('click', resetReveal);
+})();
+</script>
+</body>
+</html>

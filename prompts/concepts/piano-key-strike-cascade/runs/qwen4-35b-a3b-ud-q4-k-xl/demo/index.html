@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano Key Strike Cascade</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--case:#1a1a1a;--key:#f5f5f5;--accent:#d4af37;--text:#1a1a1a}
+html,body{height:100%;overflow:hidden}
+body{background:var(--case);font-family:'Inter',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--key)}
+
+.brand{position:absolute;top:clamp(16px,4vh,40px);left:50%;transform:translateX(-50%);font-size:clamp(10px,1.2vw,14px);letter-spacing:.35em;text-transform:uppercase;opacity:.35;font-weight:700;white-space:nowrap}
+
+.stage{perspective:900px;perspective-origin:50% 30%;width:90vw;max-width:1100px;display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2vh,28px)}
+
+.word-row{display:flex;gap:clamp(10px,1.5vw,22px);flex-wrap:wrap;justify-content:center}
+
+.key-group{display:flex;gap:clamp(2px,.3vw,4px);transform-style:preserve-3d}
+
+.key{
+  width:clamp(32px,5vw,56px);
+  height:clamp(44px,7vw,76px);
+  background:var(--key);
+  border-radius:0 0 4px 4px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:clamp(16px,2.8vw,32px);
+  font-weight:900;
+  color:var(--text);
+  transform-style:preserve-3d;
+  transform:translateY(0) rotateX(0deg);
+  position:relative;
+  cursor:pointer;
+  user-select:none;
+  box-shadow:
+    0 2px 0 #ccc,
+    0 4px 6px rgba(0,0,0,.5),
+    inset 0 -2px 4px rgba(0,0,0,.06);
+  transition:box-shadow .08s;
+  will-change:transform,box-shadow;
+}
+
+.key .char{opacity:.08;transition:opacity .15s ease-out}
+.key.struck .char{opacity:1}
+
+.key::after{
+  content:'';
+  position:absolute;
+  bottom:-1px;left:4%;right:4%;
+  height:3px;
+  border-radius:2px;
+  background:var(--accent);
+  opacity:0;
+  transition:opacity .35s ease-out;
+  pointer-events:none;
+}
+.key.striking::after{
+  opacity:1;
+  transition:opacity 0s;
+}
+
+.key.black-key{
+  background:#2a2a2a;
+  color:var(--key);
+  width:clamp(22px,3.2vw,36px);
+  height:clamp(38px,5.5vw,62px);
+  margin-top:calc(clamp(38px,5.5vw,62px)*-0.35);
+  z-index:2;
+  box-shadow:
+    0 2px 0 #111,
+    0 4px 8px rgba(0,0,0,.7),
+    inset 0 -2px 3px rgba(0,0,0,.2);
+}
+
+.controls{
+  position:absolute;bottom:clamp(16px,4vh,40px);left:50%;transform:translateX(-50%);
+  display:flex;gap:12px;align-items:center;
+}
+.btn{
+  background:transparent;border:1px solid rgba(245,245,245,.25);color:var(--key);
+  padding:8px 20px;font-family:'Inter',sans-serif;font-size:12px;letter-spacing:.15em;
+  text-transform:uppercase;cursor:pointer;border-radius:2px;transition:all .2s;
+}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+
+.progress-bar{
+  position:absolute;top:0;left:0;height:2px;background:var(--accent);
+  width:0;transition:width .1s linear;
+}
+
+@media(prefers-reduced-motion:reduce){
+  .key,.key .char,.key::after{transition:none!important;animation:none!important}
+}
+@media(max-width:600px){
+  .stage{perspective:600px}
+  .word-row{gap:8px}
+}
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progress"></div>
+<div class="brand">Piano Key Strike Cascade</div>
+
+<div class="stage" id="stage"></div>
+
+<div class="controls">
+  <button class="btn" id="playBtn">Play</button>
+  <button class="btn" id="resetBtn">Reset</button>
+</div>
+
+<script>
+const WORDS = ["STACCATO", "RHYTHM"];
+const stage = document.getElementById('stage');
+const progressEl = document.getElementById('progress');
+let allKeys = [];
+let animating = false;
+
+function buildKeys() {
+  stage.innerHTML = '';
+  allKeys = [];
+  WORDS.forEach(word => {
+    const row = document.createElement('div');
+    row.className = 'word-row';
+    word.split('').forEach(ch => {
+      const group = document.createElement('div');
+      group.className = 'key-group';
+      const key = document.createElement('div');
+      key.className = 'key';
+      key.innerHTML = `<span class="char">${ch}</span>`;
+      group.appendChild(key);
+      row.appendChild(group);
+      allKeys.push(key);
+    });
+    stage.appendChild(row);
+  });
+}
+
+function springAnimate(el, delay) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      el.classList.add('struck', 'striking');
+
+      // Phase 1: Strike down (heavy, fast)
+      el.style.transition = 'transform 80ms cubic-bezier(.4,0,1,1)';
+      el.style.transform = 'translateY(10px) rotateX(6deg)';
+
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          el.classList.remove('striking');
+
+          // Phase 2: Spring recoil with overshoot
+          el.style.transition = 'transform 400ms cubic-bezier(.22,1.8,.55,-0.3)';
+          el.style.transform = 'translateY(-3px) rotateX(-1.5deg)';
+
+          // Phase 3: Settle
+          setTimeout(() => {
+            el.style.transition = 'transform 250ms cubic-bezier(.33,0,.2,1)';
+            el.style.transform = 'translateY(0) rotateX(0deg)';
+            setTimeout(resolve, 260);
+          }, 280);
+        }, 85);
+      });
+    }, delay);
+  });
+}
+
+async function playSequence() {
+  if (animating) return;
+  animating = true;
+  document.getElementById('playBtn').textContent = 'Playing…';
+
+  const total = allKeys.length;
+  for (let i = 0; i < total; i++) {
+    const pct = ((i + 1) / total * 100).toFixed(1);
+    progressEl.style.width = pct + '%';
+
+    // Rhythmic timing — staccato pattern
+    const baseDelay = i === 0 ? 100 : 0;
+    const rhythmPattern = [120, 90, 160, 90, 120, 200, 90, 140, 100, 90, 120, 180];
+    const delay = baseDelay + rhythmPattern[i % rhythmPattern.length];
+
+    await springAnimate(allKeys[i], delay);
+  }
+
+  animating = false;
+  document.getElementById('playBtn').textContent = 'Replay';
+}
+
+function reset() {
+  allKeys.forEach(k => {
+    k.classList.remove('struck', 'striking');
+    k.style.transition = 'transform .2s, box-shadow .2s';
+    k.style.transform = 'translateY(0) rotateX(0deg)';
+  });
+  progressEl.style.width = '0';
+  document.getElementById('playBtn').textContent = 'Play';
+}
+
+// Click individual keys
+document.addEventListener('click', e => {
+  const key = e.target.closest('.key');
+  if (!key || animating) return;
+  springAnimate(key, 0);
+});
+
+// Idle breathing
+function breathe() {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) return;
+  allKeys.forEach((k, i) => {
+    if (!k.classList.contains('struck')) {
+      const phase = Date.now() / 3000 + i * 0.4;
+      const opacity = 0.92 + Math.sin(phase) * 0.04;
+      k.style.opacity = opacity;
+    } else {
+      k.style.opacity = 1;
+    }
+  });
+  requestAnimationFrame(breathe);
+}
+
+buildKeys();
+breathe();
+
+document.getElementById('playBtn').addEventListener('click', playSequence);
+document.getElementById('resetBtn').addEventListener('click', reset);
+
+// Auto-play on load after brief pause
+setTimeout(playSequence, 600);
+</script>
+</body>
+</html>

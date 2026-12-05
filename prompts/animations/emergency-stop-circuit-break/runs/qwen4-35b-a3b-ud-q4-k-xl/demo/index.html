@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emergency Stop Circuit Break</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--red:#D0021B;--copper:#B87333;--steel-dark:#2B2B2B;--steel-mid:#3A3A3A;--steel-light:#555;--white:#F2F2F2;--arc:#E0F7FA}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0a;font-family:'JetBrains Mono',monospace}
+body{display:flex;align-items:center;justify-content:center}
+.scene{position:relative;width:100vw;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.faceplate-container{position:relative;will-change:transform}
+.faceplate-container.shake{animation:shake .35s ease-out forwards}
+@keyframes shake{0%{transform:translate(0,0)}10%{transform:translate(-2px,1px)}20%{transform:translate(3px,-1px)}30%{transform:translate(-1px,2px)}40%{transform:translate(2px,-2px)}50%{transform:translate(-2px,1px)}60%{transform:translate(1px,-1px)}70%{transform:translate(-1px,1px)}80%{transform:translate(1px,0)}90%{transform:translate(0,-1px)}100%{transform:translate(0,0)}}
+.main-svg{display:block;width:min(90vw,600px);height:auto}
+.status-bar{position:absolute;bottom:clamp(10px,5vh,40px);left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:clamp(14px,2.5vw,22px);font-weight:700;letter-spacing:.15em;color:var(--white);text-align:center;white-space:nowrap;z-index:10;text-shadow:0 0 10px rgba(255,87,34,.5)}
+.status-bar.dead{text-shadow:none;color:#888}
+.status-indicator{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:10px;vertical-align:middle;background:#FF5722;box-shadow:0 0 8px #FF5722,0 0 16px rgba(255,87,34,.4)}
+.status-bar.dead .status-indicator{background:#444;box-shadow:none}
+
+/* Button compression */
+.btn-head-group{transition:transform 1.2s cubic-bezier(.1,.8,.2,1)}
+.btn-head-group.pressed{transform:translateY(15px)}
+.bezel-wrap{transition:transform 1.2s cubic-bezier(.1,.8,.2,1);transform-origin:center bottom}
+.bezel-wrap.pressed{transform:scaleY(.7) scaleX(1.06)}
+
+/* Copper glow */
+.copper-glow{opacity:.85;animation:pulse 2.5s ease-in-out infinite alternate}
+@keyframes pulse{0%{opacity:.7}100%{opacity:1}}
+.copper-glow.dead{animation:none!important;opacity:0!important;transition:opacity 0s linear!important}
+
+/* Contacts */
+.contact-left,.contact-right{transition:none}
+.contacts-broken .contact-right{transform:translateX(12px)}
+
+/* Arc flash */
+.arc-flash{opacity:0;pointer-events:none}
+.arc-flash.flash{animation:arcFlash .15s ease-out forwards}
+@keyframes arcFlash{0%{opacity:1}30%{opacity:.8}60%{opacity:.3}100%{opacity:0}}
+
+/* Latch */
+.latch-arm{transform-origin:0px 0px;transition:transform .15s ease-in}
+.latch-arm.locked{transform:rotate(90deg)}
+
+/* Ambient light overlay */
+.ambient{position:absolute;inset:0;pointer-events:none;transition:background 0s linear;z-index:1}
+.ambient.live{background:radial-gradient(ellipse at 50% 45%,rgba(255,87,34,.08) 0%,transparent 60%)}
+.ambient.dead{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,.15) 0%,transparent 60%)}
+
+/* Trigger button */
+.trigger-btn{position:absolute;bottom:clamp(50px,10vh,80px);left:50%;transform:translateX(-50%);z-index:20;font-family:'JetBrains Mono',monospace;font-size:clamp(11px,1.8vw,14px);letter-spacing:.1em;padding:10px 28px;background:transparent;color:var(--white);border:1px solid #555;cursor:pointer;transition:all .2s;text-transform:uppercase}
+.trigger-btn:hover{border-color:var(--white);background:rgba(255,255,255,.05)}
+.trigger-btn.hidden{opacity:0;pointer-events:none}
+
+/* Warning stripes */
+.warning-stripe{position:absolute;top:0;left:0;right:0;height:4px;z-index:5}
+
+@media(prefers-reduced-motion:reduce){
+.btn-head-group{transition-duration:.01s!important}
+.bezel-wrap{transition-duration:.01s!important}
+.faceplate-container.shake{animation:none!important}
+.copper-glow{animation:none!important}
+.arc-flash.flash{animation-duration:.01s!important}
+.latch-arm{transition-duration:.01s!important}
+}
+@media(max-width:600px){
+.main-svg{width:95vw}
+.status-bar{font-size:13px;bottom:8px}
+.trigger-btn{bottom:clamp(35px,8vh,60px);font-size:11px;padding:8px 20px}
+}
+</style>
+</head>
+<body>
+<div class="scene">
+<div class="warning-stripe" id="warningStripe"></div>
+<div class="ambient live" id="ambient"></div>
+
+<div class="faceplate-container" id="faceplateContainer">
+<svg class="main-svg" viewBox="0 0 500 550" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<!-- Brushed steel pattern -->
+<pattern id="brushedSteel" x="0" y="0" width="500" height="4" patternUnits="userSpaceOnUse">
+<rect width="500" height="4" fill="#2E2E2E"/>
+<line x1="0" y1="1" x2="500" y2="1" stroke="#363636" stroke-width=".5" opacity=".5"/>
+<line x1="0" y1="3" x2="500" y2="3" stroke="#282828" stroke-width=".3" opacity=".4"/>
+</pattern>
+<!-- Radial gradient for faceplate -->
+<radialGradient id="plateGrad" cx="50%" cy="45%" r="60%">
+<stop offset="0%" stop-color="#3A3A3A"/>
+<stop offset="70%" stop-color="#2B2B2B"/>
+<stop offset="100%" stop-color="#1E1E1E"/>
+</radialGradient>
+<!-- Button head gradient -->
+<radialGradient id="btnGrad" cx="45%" cy="35%" r="55%">
+<stop offset="0%" stop-color="#E8243B"/>
+<stop offset="40%" stop-color="#D0021B"/>
+<stop offset="100%" stop-color="#8C0012"/>
+</radialGradient>
+<!-- Button top highlight -->
+<radialGradient id="btnHighlight" cx="40%" cy="30%" r="40%">
+<stop offset="0%" stop-color="rgba(255,255,255,.25)"/>
+<stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+</radialGradient>
+<!-- Copper gradient -->
+<linearGradient id="copperGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+<stop offset="0%" stop-color="#8B5A2B"/>
+<stop offset="30%" stop-color="#B87333"/>
+<stop offset="50%" stop-color="#D4944A"/>
+<stop offset="70%" stop-color="#B87333"/>
+<stop offset="100%" stop-color="#8B5A2B"/>
+</linearGradient>
+<!-- Copper glow filter -->
+<filter id="copperGlowFilter" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur"/>
+<feColorMatrix in="blur" type="matrix" values="1 0 0 0 0.2  0 0.4 0 0 0  0 0 0.1 0 0  0 0 0 1 0" result="glow"/>
+<feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<!-- Arc flash filter -->
+<filter id="arcGlow" x="-100%" y="-100%" width="300%" height="300%">
+<feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b1"/>
+<feGaussianBlur in="SourceGraphic" stdDeviation="8" result="b2"/>
+<feMerge>
+<feMergeNode in="b2"/>
+<feMergeNode in="b1"/>
+<feMergeNode in="SourceGraphic"/>
+</feMerge>
+</filter>
+<!-- Bezel shadow -->
+<filter id="bezelShadow" x="-10%" y="-10%" width="120%" height="130%">
+<feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".6"/>
+</filter>
+<!-- Inner shadow for housing -->
+<filter id="innerShadow">
+<feComponentTransfer in="SourceAlpha" result="sa"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>
+<feGaussianBlur in="sa" stdDeviation="5" result="blur"/>
+<feOffset dx="0" dy="3" result="offBlur"/>
+<feFlood flood-color="#000" flood-opacity=".5" result="color"/>
+<feComposite in="color" in2="offBlur" operator="in" result="shadow"/>
+<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shadow"/></feMerge>
+</filter>
+<!-- Mounting screw gradient -->
+<radialGradient id="screwGrad" cx="40%" cy="35%" r="50%">
+<stop offset="0%" stop-color="#666"/>
+<stop offset="100%" stop-color="#333"/>
+</radialGradient>
+</defs>
+
+<!-- === FACEPLATE === -->
+<rect x="30" y="30" width="440" height="490" rx="8" ry="8" fill="url(#plateGrad)" stroke="#1a1a1a" stroke-width="2"/>
+<rect x="30" y="30" width="440" height="490" rx="8" ry="8" fill="url(#brushedSteel)" opacity=".3"/>
+
+<!-- Faceplate edge bevel -->
+<rect x="32" y="32" width="436" height="486" rx="7" ry="7" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="1"/>
+<rect x="35" y="35" width="430" height="480" rx="5" ry="5" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1"/>
+
+<!-- Mounting screws -->
+<g class="screws">
+<circle cx="60" cy="60" r="8" fill="url(#screwGrad)" stroke="#222" stroke-width="1"/>
+<line x1="56" y1="56" x2="64" y2="64" stroke="#444" stroke-width="1.5"/>
+<line x1="64" y1="56" x2="56" y2="64" stroke="#444" stroke-width="1.5"/>
+
+<circle cx="440" cy="60" r="8" fill="url(#screwGrad)" stroke="#222" stroke-width="1"/>
+<line x1="436" y1="56" x2="444" y2="64" stroke="#444" stroke-width="1.5"/>
+<line x1="444" y1="56" x2="436" y2="64" stroke="#444" stroke-width="1.5"/>
+
+<circle cx="60" cy="490" r="8" fill="url(#screwGrad)" stroke="#222" stroke-width="1"/>
+<line x1="56" y1="486" x2="64" y2="494" stroke="#444" stroke-width="1.5"/>
+<line x1="64" y1="486" x2="56" y2="494" stroke="#444" stroke-width="1.5"/>
+
+<circle cx="440" cy="490" r="8" fill="url(#screwGrad)" stroke="#222" stroke-width="1"/>
+<line x1="436" y1="486" x2="444" y2="494" stroke="#444" stroke-width="1.5"/>
+<line x1="444" y1="486" x2="436" y2="494" stroke="#444" stroke-width="1.5"/>
+</g>
+
+<!-- Warning label plate -->
+<rect x="150" y="45" width="200" height="24" rx="2" fill="#1a1a1a" stroke="#444" stroke-width=".5"/>
+<text x="250" y="62" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="11" fill="#888" letter-spacing=".15em">EMERGENCY STOP</text>
+
+<!-- === INTERNAL MECHANISM WINDOW (cutout showing busbars) === -->
+<rect x="120" y="340" width="260" height="120" rx="4" fill="#1a1a1a" stroke="#222" stroke-width="1" filter="url(#innerShadow)"/>
+
+<!-- Internal cavity darkness -->
+<rect x="122" y="342" width="256" height="116" rx="3" fill="#111"/>
+
+<!-- === COPPER BUSBARS === -->
+<g id="busbars" class="copper-glow" filter="url(#copperGlowFilter)">
+<!-- Top busbar -->
+<rect x="130" y="355" width="240" height="10" rx="2" fill="url(#copperGrad)"/>
+<rect x="130" y="355" width="240" height="3" rx="1" fill="rgba(255,180,100,.3)"/>
+
+<!-- Bottom busbar -->
+<rect x="130" y="435" width="240" height="10" rx="2" fill="url(#copperGrad)"/>
+<rect x="130" y="435" width="240" height="3" rx="1" fill="rgba(255,180,100,.3)"/>
+
+<!-- Left vertical bar -->
+<rect x="145" y="355" width="8" height="90" rx="2" fill="url(#copperGrad)"/>
+<!-- Right vertical bar -->
+<rect x="347" y="355" width="8" height="90" rx="2" fill="url(#copperGrad)"/>
+
+<!-- Center conductor path -->
+<rect x="200" y="365" width="100" height="6" rx="1" fill="#B87333" opacity=".8"/>
+<rect x="200" y="425" width="100" height="6" rx="1" fill="#B87333" opacity=".8"/>
+</g>
+
+<!-- === CONTACT POINTS === -->
+<g id="contactsGroup">
+<!-- Contact housing left -->
+<rect x="220" y="385" width="20" height="30" rx="2" fill="#444" stroke="#333" stroke-width="1"/>
+<!-- Contact point left (fixed) -->
+<rect id="contactLeft" class="contact-left" x="235" y="393" width="8" height="14" rx="1" fill="#B87333" stroke="#8B5A2B" stroke-width=".5"/>
+
+<!-- Contact housing right -->
+<rect x="260" y="385" width="20" height="30" rx="2" fill="#444" stroke="#333" stroke-width="1"/>
+<!-- Contact point right (movable) -->
+<rect id="contactRight" class="contact-right" x="257" y="393" width="8" height="14" rx="1" fill="#B87333" stroke="#8B5A2B" stroke-width=".5"/>
+
+<!-- Spring indicators -->
+<path d="M225 390 L228 387 L231 393 L234 387 L237 393 L240 387" stroke="#666" stroke-width="1" fill="none" opacity=".6"/>
+<path d="M263 390 L266 387 L269 393 L272 387 L275 393 L278 387" stroke="#666" stroke-width="1" fill="none" opacity=".6"/>
+</g>
+
+<!-- Contact gap glow (when live) -->
+<ellipse id="contactGlow" cx="250" cy="400" rx="15" ry="10" fill="#FF5722" opacity=".3" filter="url(#copperGlowFilter)" class="copper-glow"/>
+
+<!-- === ARC FLASH === -->
+<g id="arcFlash" class="arc-flash" filter="url(#arcGlow)">
+<path d="M243 395 L248 398 L245 400 L250 397 L247 403 L253 399 L250 405 L257 400 L254 396 L258 398" stroke="#E0F7FA" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M244 397 L249 400 L246 403 L252 398 L249 404 L256 400" stroke="#fff" stroke-width="1" fill="none" opacity=".8"/>
+<circle cx="250" cy="400" r="8" fill="#E0F7FA" opacity=".4"/>
+<circle cx="250" cy="400" r="4" fill="#fff" opacity=".6"/>
+</g>
+
+<!-- === BUTTON HOUSING RING === -->
+<circle cx="250" cy="210" r="115" fill="#222" stroke="#1a1a1a" stroke-width="3"/>
+<circle cx="250" cy="210" r="110" fill="#2E2E2E" stroke="#383838" stroke-width="1"/>
+
+<!-- Yellow warning ring -->
+<circle cx="250" cy="210" r="105" fill="none" stroke="#C8A800" stroke-width="4" opacity=".8"/>
+<circle cx="250" cy="210" r="105" fill="none" stroke="rgba(255,220,50,.15)" stroke-width="8"/>
+
+<!-- Inner housing -->
+<circle cx="250" cy="210" r="95" fill="#252525" stroke="#1E1E1E" stroke-width="2" filter="url(#innerShadow)"/>
+
+<!-- === RED RUBBER BEZEL === -->
+<g id="bezelWrap" class="bezel-wrap" filter="url(#bezelShadow)">
+<ellipse cx="250" cy="215" rx="88" ry="85" fill="#1a1a1a"/>
+<ellipse cx="250" cy="213" rx="85" ry="82" fill="#8C0012" opacity=".9"/>
+<!-- Bezel wrinkles/rings -->
+<ellipse cx="250" cy="212" rx="82" ry="79" fill="none" stroke="#6B000E" stroke-width="1" opacity=".5"/>
+<ellipse cx="250" cy="211" rx="78" ry="75" fill="none" stroke="#6B000E" stroke-width=".5" opacity=".4"/>
+</g>
+
+<!-- === BUTTON HEAD (mushroom cap) === -->
+<g id="btnHeadGroup" class="btn-head-group">
+<!-- Button shadow on bezel -->
+<ellipse cx="252" cy="218" rx="72" ry="68" fill="rgba(0,0,0,.3)"/>
+
+<!-- Main mushroom head -->
+<ellipse cx="250" cy="208" rx="70" ry="67" fill="url(#btnGrad)" stroke="#8C0012" stroke-width="2"/>
+
+<!-- Mushroom rim (the overhanging lip) -->
+<ellipse cx="250" cy="208" rx="70" ry="67" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="1"/>
+
+<!-- Top surface highlight -->
+<ellipse cx="245" cy="195" rx="40" ry="35" fill="url(#btnHighlight)"/>
+
+<!-- Specular highlight -->
+<ellipse cx="235" cy="185" rx="18" ry="12" fill="rgba(255,255,255,.15)" transform="rotate(-15 235 185)"/>
+
+<!-- Embossed text on button -->
+<text x="250" y="205" text-anchor="middle" font-family="'Inter','JetBrains Mono',sans-serif" font-size="14" font-weight="600" fill="rgba(0,0,0,.35)" letter-spacing=".2em">STOP</text>
+<text x="250" y="222" text-anchor="middle" font-family="'Inter','JetBrains Mono',sans-serif" font-size="9" fill="rgba(0,0,0,.25)" letter-spacing=".15em">EMERGENCY</text>
+
+<!-- Subtle edge darkening -->
+<ellipse cx="250" cy="208" rx="70" ry="67" fill="none" stroke="rgba(0,0,0,.2)" stroke-width="4" style="stroke-dasharray:220;stroke-dashoffset:0"/>
+</g>
+
+<!-- === LATCH MECHANISM (side) === -->
+<g transform="translate(370, 195)">
+<!-- Latch housing -->
+<rect x="0" y="-5" width="25" height="30" rx="3" fill="#333" stroke="#222" stroke-width="1"/>
+<rect x="2" y="-3" width="21" height="26" rx="2" fill="#2A2A2A"/>
+<!-- Pivot point -->
+<circle cx="5" cy="10" r="3" fill="#444" stroke="#333" stroke-width="1"/>
+<!-- Latch arm -->
+<g id="latchArm" class="latch-arm" transform="translate(5, 10)">
+<rect x="0" y="-2" width="18" height="4" rx="1" fill="#555" stroke="#444" stroke-width=".5"/>
+<circle cx="18" cy="0" r="2.5" fill="#666"/>
+</g>
+<!-- "LOCKED" indicator -->
+<rect x="3" y="26" width="20" height="8" rx="1" fill="#1a1a1a" stroke="#333" stroke-width=".5"/>
+<text x="13" y="33" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="5" fill="#555" id="latchLabel">RDY</text>
+</g>
+
+<!-- === WIRING FROM BUTTON TO CONTACTS === -->
+<g opacity=".6">
+<!-- Left wire -->
+<path d="M230 280 Q230 320 230 385" stroke="#666" stroke-width="2" fill="none"/>
+<!-- Right wire -->
+<path d="M270 280 Q270 320 270 385" stroke="#666" stroke-width="2" fill="none"/>
+</g>
+
+<!-- Label plate at bottom -->
+<rect x="170" y="475" width="160" height="20" rx="2" fill="#1E1E1E" stroke="#333" stroke-width=".5"/>
+<text x="250" y="489" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="8" fill="#555" letter-spacing=".1em">MODEL: ES-4000</text>
+
+<!-- Status LED on faceplate -->
+<circle id="statusLed" cx="400" cy="80" r="5" fill="#FF5722" stroke="#333" stroke-width="1"/>
+<circle id="statusLedGlow" cx="400" cy="80" r="8" fill="#FF5722" opacity=".3" class="copper-glow"/>
+<text x="400" y="96" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="6" fill="#666">PWR</text>
+</svg>
+</div>
+
+<div class="status-bar" id="statusBar">
+<span class="status-indicator" id="statusDot"></span>
+<span id="statusText">CIRCUIT: LIVE</span>
+</div>
+
+<button class="trigger-btn" id="triggerBtn">ACTUATE E-STOP</button>
+</div>
+
+<script>
+(function(){
+const triggerBtn = document.getElementById('triggerBtn');
+const btnHeadGroup = document.getElementById('btnHeadGroup');
+const bezelWrap = document.getElementById('bezelWrap');
+const faceplateContainer = document.getElementById('faceplateContainer');
+const statusBar = document.getElementById('statusBar');
+const statusText = document.getElementById('statusText');
+const statusDot = document.getElementById('statusDot');
+const arcFlash = document.getElementById('arcFlash');
+const contactsGroup = document.getElementById('contactsGroup');
+const contactRight = document.getElementById('contactRight');
+const latchArm = document.getElementById('latchArm');
+const latchLabel = document.getElementById('latchLabel');
+const ambient = document.getElementById('ambient');
+const statusLed = document.getElementById('statusLed');
+const statusLedGlow = document.getElementById('statusLedGlow');
+const warningStripe = document.getElementById('warningStripe');
+const contactGlow = document.getElementById('contactGlow');
+const busbars = document.getElementById('busbars');
+
+let state = 'idle'; // idle, compressing, broken, locked
+
+// Create warning stripe pattern
+function createWarningStripes(){
+warningStripe.style.background = 'repeating-linear-gradient(90deg, #C8A800 0px, #C8A800 15px, #1a1a1a 15px, #1a1a1a 30px)';
+warningStripe.style.opacity = '0.7';
+}
+createWarningStripes();
+
+// Set transform origins via JS for SVG elements
+btnHeadGroup.style.transformOrigin = '250px 208px';
+bezelWrap.style.transformOrigin = '250px 295px';
+contactRight.style.transformOrigin = '261px 400px';
+
+// Add transition to contact for instant separation
+contactRight.style.transition = 'none';
+
+triggerBtn.addEventListener('click', actuateEstop);
+
+function actuateEstop(){
+if(state !== 'idle') return;
+state = 'compressing';
+triggerBtn.classList.add('hidden');
+
+// Phase 1: Compression (1.2s slow press)
+btnHeadGroup.classList.add('pressed');
+bezelWrap.classList.add('pressed');
+
+// Intensify copper glow slightly during compression
+if(busbars){
+busbars.style.filter = 'url(#copperGlowFilter) brightness(1.2)';
+}
+
+setTimeout(onBreak, 1200);
+}
+
+function onBreak(){
+state = 'broken';
+
+// Phase 2: The Break — instant contact separation
+contactRight.style.transform = 'translateX(12px)';
+
+// Arc flash
+arcFlash.classList.add('flash');
+
+// Kill all copper glow instantly
+document.querySelectorAll('.copper-glow').forEach(el => {
+el.classList.add('dead');
+el.style.animation = 'none';
+el.style.opacity = '0';
+});
+
+// Status LED dies
+statusLed.setAttribute('fill', '#333');
+statusLedGlow.style.display = 'none';
+
+// Hard cut status text
+statusText.textContent = 'STATUS: LOCKOUT';
+statusBar.classList.add('dead');
+
+// Ambient goes cold
+ambient.classList.remove('live');
+ambient.classList.add('dead');
+
+// Warning stripes dim
+warningStripe.style.opacity = '0.2';
+
+// Faceplate shake
+faceplateContainer.classList.add('shake');
+
+// After shake settles, engage latch
+setTimeout(engageLatch, 400);
+}
+
+function engageLatch(){
+state = 'locked';
+latchArm.classList.add('locked');
+latchLabel.textContent = 'LCK';
+latchLabel.setAttribute('fill', '#D0021B');
+
+// Allow reset after a pause
+setTimeout(resetAll, 3500);
+}
+
+function resetAll(){
+state = 'idle';
+
+// Reset button
+btnHeadGroup.classList.remove('pressed');
+bezelWrap.classList.remove('pressed');
+btnHeadGroup.style.transform = '';
+bezelWrap.style.transform = '';
+
+// Reset contacts
+contactRight.style.transform = '';
+
+// Reset arc
+arcFlash.classList.remove('flash');
+
+// Reset shake
+faceplateContainer.classList.remove('shake');
+
+// Reset latch
+latchArm.classList.remove('locked');
+latchLabel.textContent = 'RDY';
+latchLabel.setAttribute('fill', '#555');
+
+// Restore copper glow
+document.querySelectorAll('.copper-glow').forEach(el => {
+el.classList.remove('dead');
+el.style.animation = '';
+el.style.opacity = '';
+});
+if(busbars){
+busbars.style.filter = '';
+}
+
+// Restore status
+statusText.textContent = 'CIRCUIT: LIVE';
+statusBar.classList.remove('dead');
+statusLed.setAttribute('fill', '#FF5722');
+statusLedGlow.style.display = '';
+
+// Restore ambient
+ambient.classList.remove('dead');
+ambient.classList.add('live');
+
+// Restore warning stripes
+warningStripe.style.opacity = '0.7';
+
+// Show trigger button
+triggerBtn.classList.remove('hidden');
+}
+})();
+</script>
+</body>
+</html>

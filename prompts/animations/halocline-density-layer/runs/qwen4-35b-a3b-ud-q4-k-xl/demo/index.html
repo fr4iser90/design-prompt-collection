@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halocline Density Layer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a2a32; font-family: 'Inter', sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .brand-label {
+    position: fixed; bottom: 16px; right: 20px; z-index: 10;
+    color: rgba(224,242,245,0.35); font-size: 10px; font-weight: 300;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    pointer-events: none; user-select: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reduced-notice { display: block !important; }
+  }
+  .reduced-notice {
+    display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    color: rgba(224,242,245,0.5); font-size: 12px; font-weight: 300; letter-spacing: 0.1em;
+    text-align: center; pointer-events: none; z-index: 20;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="brand-label">Halocline Density Layer</div>
+<div class="reduced-notice">Animation paused — reduced motion preferred</div>
+<script>
+(function(){
+"use strict";
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+let prefersReducedMotion = false;
+
+// Colors
+const COL_FRESH   = [127, 182, 201]; // #7fb6c9
+const COL_SALT    = [26, 42, 50];    // #1a2a32
+const COL_BOUNDARY= [45, 92, 107];   // #2d5c6b
+const COL_SIGNAL  = [224, 242, 245]; // #e0f2f5
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+// Check reduced motion
+const mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');
+prefersReducedMotion = mqRM.matches;
+mqRM.addEventListener('change', e => { prefersReducedMotion = e.matches; });
+
+// --- Simplex-like noise (fast 2D) ---
+class NoiseGen {
+  constructor(seed) {
+    this.grad = [[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+    this.perm = new Uint8Array(512);
+    let p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    seed = seed || 42;
+    for (let i = 255; i > 0; i--) {
+      seed = (seed * 16807 + 0) % 2147483647;
+      let j = seed % (i + 1);
+      [p[i], p[j]] = [p[j], p[i]];
+    }
+    for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+  }
+  dot(g, x, y) { return g[0]*x + g[1]*y; }
+  noise2D(x, y) {
+    const F2 = 0.5*(Math.sqrt(3)-1);
+    const G2 = (3-Math.sqrt(3))/6;
+    let s = (x+y)*F2;
+    let i = Math.floor(x+s), j = Math.floor(y+s);
+    let t = (i+j)*G2;
+    let X0 = i-t, Y0 = j-t;
+    let x0 = x-X0, y0 = y-Y0;
+    let i1 = x0>y0?1:0, j1 = x0>y0?0:1;
+    let x1=x0-i1+G2, y1=y0-j1+G2;
+    let x2=x0-1+2*G2, y2=y0-1+2*G2;
+    let ii=i&255, jj=j&255;
+    let gi0=this.perm[ii+this.perm[jj]]%8;
+    let gi1=this.perm[ii+i1+this.perm[jj+j1]]%8;
+    let gi2=this.perm[ii+1+this.perm[jj+1]]%8;
+    let n0=0,n1=0,n2=0;
+    let t0=0.5-x0*x0-y0*y0;
+    if(t0>0){t0*=t0;n0=t0*t0*this.dot(this.grad[gi0],x0,y0);}
+    let t1=0.5-x1*x1-y1*y1;
+    if(t1>0){t1*=t1;n1=t1*t1*this.dot(this.grad[gi1],x1,y1);}
+    let t2=0.5-x2*x2-y2*y2;
+    if(t2>0){t2*=t2;n2=t2*t2*this.dot(this.grad[gi2],x2,y2);}
+    return 70*(n0+n1+n2);
+  }
+  fbm(x, y, octaves, lacunarity, gain) {
+    let val=0, amp=1, freq=1, max=0;
+    for(let i=0;i<octaves;i++){
+      val+=amp*this.noise2D(x*freq,y*freq);
+      max+=amp; amp*=gain; freq*=lacunarity;
+    }
+    return val/max;
+  }
+}
+
+const noise = new NoiseGen(7);
+
+// --- Boundary ---
+const BOUNDARY_Y_RATIO = 0.52;
+function getBoundaryBaseY() { return H * BOUNDARY_Y_RATIO; }
+
+function getBoundaryY(x, time) {
+  const base = getBoundaryBaseY();
+  const scale = 0.003;
+  const t = time * 0.00015;
+  let n = noise.fbm(x * scale + t * 2, t * 1.5, 4, 2.0, 0.5);
+  // Add Kelvin-Helmholtz billows
+  let billow = noise.fbm(x * 0.006 - t * 3, t * 0.8 + 5.3, 3, 2.2, 0.45);
+  let roll = Math.sin(x * 0.008 + time * 0.0004) * 0.3;
+  return base + n * H * 0.045 + billow * H * 0.03 + roll * H * 0.015;
+}
+
+// --- Particles (rain in upper layer) ---
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * getBoundaryBaseY() * 0.3;
+    this.speed = 0.15 + Math.random() * 0.4;
+    this.size = 0.5 + Math.random() * 1.2;
+    this.alpha = 0.1 + Math.random() * 0.25;
+    this.drift = (Math.random() - 0.5) * 0.15;
+    this.alive = true;
+    this.hitBoundary = false;
+    this.fadeOut = 1;
+  }
+  update(time) {
+    if (!this.alive) return;
+    let by = getBoundaryY(this.x, time);
+    if (!this.hitBoundary) {
+      this.y += this.speed;
+      this.x += this.drift + Math.sin(time * 0.001 + this.x * 0.01) * 0.05;
+      // Slow down near boundary
+      let distToBoundary = by - this.y;
+      if (distToBoundary < 40) {
+        this.speed *= 0.97;
+      }
+      if (this.y >= by) {
+        this.hitBoundary = true;
+        this.vy = -this.speed * 0.3;
+      }
+    } else {
+      this.y += this.vy || 0;
+      this.vy = (this.vy || 0) + 0.02; // gravity pulls back slowly
+      this.fadeOut -= 0.015;
+      if (this.fadeOut <= 0) this.reset();
+    }
+    if (this.y > H + 10 || this.x < -10 || this.x > W + 10) this.reset();
+  }
+  draw(ctx) {
+    if (this.fadeOut <= 0) return;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},${this.alpha * this.fadeOut})`;
+    ctx.fill();
+  }
+}
+
+const NUM_PARTICLES = Math.min(200, Math.floor(W * H / 5000));
+let particles = [];
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < NUM_PARTICLES; i++) {
+    let p = new Particle();
+    p.y = Math.random() * getBoundaryBaseY() * 0.9;
+    particles.push(p);
+  }
+}
+initParticles();
+
+// --- Signal Drops ---
+class SignalDrop {
+  constructor() {
+    this.x = W * 0.15 + Math.random() * W * 0.7;
+    this.y = -10;
+    this.speed = 2.5 + Math.random() * 1.5;
+    this.trail = [];
+    this.maxTrail = 60;
+    this.alive = true;
+    this.phase = 'descending'; // descending, hitting, scattering, fading
+    this.scatterParticles = [];
+    this.opacity = 1;
+    this.width = 1.5;
+    this.glowIntensity = 0.8 + Math.random() * 0.2;
+  }
+  update(time) {
+    if (!this.alive) return;
+    let by = getBoundaryY(this.x, time);
+
+    if (this.phase === 'descending') {
+      this.trail.push({x: this.x, y: this.y, a: 1});
+      if (this.trail.length > this.maxTrail) this.trail.shift();
+      this.y += this.speed;
+
+      // Accelerate slightly
+      this.speed += 0.02;
+
+      if (this.y >= by) {
+        this.phase = 'scattering';
+        this.hitY = by;
+        // Create scatter particles
+        for (let i = 0; i < 12; i++) {
+          let angle = -Math.PI * 0.1 - Math.random() * Math.PI * 0.8;
+          let spd = 1 + Math.random() * 3;
+          this.scatterParticles.push({
+            x: this.x + (Math.random()-0.5)*6,
+            y: by,
+            vx: Math.cos(angle) * spd * (Math.random()>0.5?1:-1),
+            vy: Math.sin(angle) * spd * 0.5 - 1,
+            life: 1,
+            size: 0.5 + Math.random() * 1.5
+          });
+        }
+        // Some penetrate downward briefly
+        for (let i = 0; i < 4; i++) {
+          let spd = 0.5 + Math.random() * 1.5;
+          this.scatterParticles.push({
+            x: this.x + (Math.random()-0.5)*4,
+            y: by,
+            vx: (Math.random()-0.5)*0.8,
+            vy: spd,
+            life: 0.6,
+            size: 0.3 + Math.random() * 0.8,
+            penetrating: true
+          });
+        }
+      }
+    } else if (this.phase === 'scattering') {
+      let allDead = true;
+      for (let sp of this.scatterParticles) {
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        if (sp.penetrating) {
+          sp.vy *= 0.96;
+          sp.life -= 0.02;
+        } else {
+          sp.vy += 0.03;
+          sp.life -= 0.018;
+        }
+        if (sp.life > 0) allDead = false;
+      }
+      this.opacity -= 0.025;
+      if (this.opacity <= 0 || allDead) this.alive = false;
+    }
+  }
+  draw(ctx) {
+    if (!this.alive) return;
+
+    // Trail
+    if (this.phase === 'descending') {
+      for (let i = 0; i < this.trail.length; i++) {
+        let t = this.trail[i];
+        let frac = i / this.trail.length;
+        let a = frac * 0.6 * this.opacity * this.glowIntensity;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, this.width * frac, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},${a})`;
+        ctx.fill();
+      }
+      // Head glow
+      ctx.save();
+      ctx.shadowColor = `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},0.8)`;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.width * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},${this.opacity})`;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Scatter particles
+    for (let sp of this.scatterParticles) {
+      if (sp.life <= 0) continue;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
+      let col = sp.penetrating ? 
+        `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${sp.life * 0.7})` :
+        `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},${sp.life * 0.9})`;
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+
+    // Flash at boundary on hit
+    if (this.phase === 'scattering' && this.opacity > 0.5) {
+      let flashA = (this.opacity - 0.5) * 2;
+      let grad = ctx.createRadialGradient(this.x, this.hitY, 0, this.x, this.hitY, 30);
+      grad.addColorStop(0, `rgba(${COL_SIGNAL[0]},${COL_SIGNAL[1]},${COL_SIGNAL[2]},${flashA * 0.4})`);
+      grad.addColorStop(0.5, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${flashA * 0.2})`);
+      grad.addColorStop(1, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(this.x - 30, this.hitY - 30, 60, 60);
+    }
+  }
+}
+
+let signalDrops = [];
+let lastDropTime = 0;
+const DROP_INTERVAL = 3000;
+
+// --- Sunlight rays ---
+class SunRay {
+  constructor() {
+    this.x = Math.random() * W;
+    this.width = 20 + Math.random() * 60;
+    this.alpha = 0.02 + Math.random() * 0.04;
+    this.speed = 0.05 + Math.random() * 0.1;
+    this.phase = Math.random() * Math.PI * 2;
+  }
+  draw(ctx, time) {
+    let sway = Math.sin(time * 0.0003 + this.phase) * 15;
+    let bx = this.x + sway;
+    let by = getBoundaryY(bx, time);
+    let grad = ctx.createLinearGradient(bx, 0, bx, by * 0.8);
+    let a = this.alpha * (0.7 + 0.3 * Math.sin(time * 0.0005 + this.phase));
+    grad.addColorStop(0, `rgba(200,230,240,${a * 1.2})`);
+    grad.addColorStop(0.4, `rgba(180,220,235,${a * 0.6})`);
+    grad.addColorStop(1, `rgba(127,182,201,0)`);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx - this.width * 0.3, 0);
+    ctx.lineTo(bx + this.width * 0.3, 0);
+    ctx.lineTo(bx + this.width * 0.8 + sway, by * 0.8);
+    ctx.lineTo(bx - this.width * 0.8 + sway, by * 0.8);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+const NUM_RAYS = 6;
+let sunRays = [];
+for (let i = 0; i < NUM_RAYS; i++) sunRays.push(new SunRay());
+
+// --- Draw Layers ---
+function drawBackground(time) {
+  // Upper layer gradient (fresh water - turbid pale blue)
+  let by0 = getBoundaryBaseY() - H * 0.08;
+  let gradTop = ctx.createLinearGradient(0, 0, 0, by0);
+  gradTop.addColorStop(0, '#a8d4e2');
+  gradTop.addColorStop(0.3, '#8ec5d6');
+  gradTop.addColorStop(0.7, '#7fb6c9');
+  gradTop.addColorStop(1, `rgb(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]})`);
+  ctx.fillStyle = gradTop;
+  ctx.fillRect(0, 0, W, H);
+
+  // Lower layer gradient (salt water - deep navy)
+  let gradBot = ctx.createLinearGradient(0, by0, 0, H);
+  gradBot.addColorStop(0, `rgb(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]})`);
+  gradBot.addColorStop(0.15, '#1e3440');
+  gradBot.addColorStop(0.5, '#1a2a32');
+  gradBot.addColorStop(1, '#0f1a20');
+  ctx.fillStyle = gradBot;
+  ctx.fillRect(0, by0, W, H - by0);
+}
+
+function drawBoundaryZone(time) {
+  // Draw the turbulent mixing zone with multiple passes
+  const step = 3;
+  const numPasses = 5;
+
+  for (let pass = 0; pass < numPasses; pass++) {
+    let passOffset = (pass - numPasses/2) * 4;
+    let alpha = 0.08 + (1 - Math.abs(pass - numPasses/2) / (numPasses/2)) * 0.15;
+    let t = time * 0.00015;
+    
+    ctx.beginPath();
+    ctx.moveTo(-5, H + 5);
+    
+    for (let x = -5; x <= W + step; x += step) {
+      let scale = 0.003 + pass * 0.001;
+      let n = noise.fbm(x * scale + t * 2 + pass * 0.5, t * 1.5 + pass * 0.3, 4, 2.0, 0.5);
+      let billow = noise.fbm(x * 0.006 - t * 3 + pass * 0.7, t * 0.8 + 5.3 + pass * 0.4, 3, 2.2, 0.45);
+      let fine = noise.noise2D(x * 0.015 + t * 5 + pass * 2, t * 3 + pass) * 0.3;
+      let roll = Math.sin(x * 0.008 + time * 0.0004 + pass * 0.2) * 0.3;
+      let by = getBoundaryBaseY() + n * H * 0.045 + billow * H * 0.03 + roll * H * 0.015 + fine * H * 0.01 + passOffset;
+      ctx.lineTo(x, by);
+    }
+    
+    ctx.lineTo(W + 5, H + 5);
+    ctx.closePath();
+
+    // Gradient within the boundary zone
+    let midY = getBoundaryBaseY() + passOffset;
+    let bGrad = ctx.createLinearGradient(0, midY - 30, 0, midY + 40);
+    
+    if (pass < numPasses / 2) {
+      // Upper passes blend into boundary color
+      bGrad.addColorStop(0, `rgba(${COL_FRESH[0]},${COL_FRESH[1]},${COL_FRESH[2]},0)`);
+      bGrad.addColorStop(0.5, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${alpha})`);
+      bGrad.addColorStop(1, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${alpha * 0.5})`);
+    } else {
+      bGrad.addColorStop(0, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${alpha * 0.5})`);
+      bGrad.addColorStop(0.5, `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},${alpha})`);
+      bGrad.addColorStop(1, `rgba(${COL_SALT[0]},${COL_SALT[1]},${COL_SALT[2]},0)`);
+    }
+    ctx.fillStyle = bGrad;
+    ctx.fill();
+  }
+
+  // Sharp core line of the halocline
+  ctx.beginPath();
+  for (let x = -5; x <= W + 2; x += 2) {
+    let by = getBoundaryY(x, time);
+    if (x === -5) ctx.moveTo(x, by);
+    else ctx.lineTo(x, by);
+  }
+  ctx.strokeStyle = `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},0.6)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Glow along boundary
+  ctx.save();
+  ctx.shadowColor = `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},0.5)`;
+  ctx.shadowBlur = 15;
+  ctx.beginPath();
+  for (let x = -5; x <= W + 2; x += 2) {
+    let by = getBoundaryY(x, time);
+    if (x === -5) ctx.moveTo(x, by);
+    else ctx.lineTo(x, by);
+  }
+  ctx.strokeStyle = `rgba(${COL_BOUNDARY[0]},${COL_BOUNDARY[1]},${COL_BOUNDARY[2]},0.3)`;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTurbidityTexture(time) {
+  // Subtle particle/turbidity texture in the upper layer
+  const t = time * 0.00008;
+  const cellSize = 80;
+  for (let gx = 0; gx < W; gx += cellSize) {
+    for (let gy = 0; gy < getBoundaryBaseY() - 20; gy += cellSize) {
+      let n = noise.fbm(gx * 0.005 + t, gy * 0.005 + t * 0.5, 3, 2, 0.5);
+      if (n > 0.1) {
+        let a = (n - 0.1) * 0.06;
+        let r = 20 + n * 40;
+        ctx.beginPath();
+        ctx.arc(gx + cellSize/2 + n * 20, gy + cellSize/2 + n * 15, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${160 + n*40},${200 + n*20},${215 + n*15},${a})`;
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawDepthOfField() {
+  // Top blur simulation - soft overlay
+  let grad = ctx.createLinearGradient(0, 0, 0, H * 0.15);
+  grad.addColorStop(0, 'rgba(168,212,226,0.15)');
+  grad.addColorStop(1, 'rgba(168,212,226,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H * 0.15);
+
+  // Bottom void darkening
+  let botGrad = ctx.createLinearGradient(0, H * 0.75, 0, H);
+  botGrad.addColorStop(0, 'rgba(15,26,32,0)');
+  botGrad.addColorStop(1, 'rgba(15,26,32,0.5)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, H * 0.75, W, H * 0.25);
+}
+
+// --- KH Instability visual elements ---
+function drawKHBillows(time) {
+  const t = time * 0.0002;
+  const numBillows = 8;
+  
+  for (let i = 0; i < numBillows; i++) {
+    let phase = i * 1.7 + t * (0.5 + i * 0.1);
+    let bx = (W * 0.1 + (i / numBillows) * W * 0.8 + Math.sin(phase) * 30) % W;
+    let by = getBoundaryY(bx, time);
+    
+    // Spiral/curl shape
+    let curlSize = 8 + Math.sin(phase * 0.7) * 5;
+    let rot = phase * 0.5;
+    
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(rot);
+    
+    // Draw a small spiral arm
+    ctx.beginPath();
+    for (let a = 0; a < Math.PI * 1.5; a += 0.1) {
+      let r = curlSize * (a / (Math.PI * 1.5));
+      let px = Math.cos(a) * r;
+      let py = Math.sin(a) * r * 0.6; // flatten vertically
+      if (a === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    
+    let bAlpha = 0.08 + Math.sin(phase) * 0.04;
+    ctx.strokeStyle = `rgba(${COL_BOUNDARY[0]+30},${COL_BOUNDARY[1]+30},${COL_BOUNDARY[2]+30},${bAlpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// --- Main render loop ---
+let startTime = null;
+let animFrame;
+
+function render(timestamp) {
+  if (!startTime) startTime = timestamp;
+  let time = timestamp - startTime;
+
+  if (prefersReducedMotion) {
+    // Render a static frame
+    drawBackground(time);
+    drawTurbidityTexture(time);
+    drawBoundaryZone(time);
+    drawKHBillows(time);
+    drawDepthOfField();
+    requestAnimationFrame(render);
+    return;
+  }
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Background layers
+  drawBackground(time);
+
+  // Sunlight rays
+  for (let ray of sunRays) {
+    ray.draw(ctx, time);
+  }
+
+  // Turbidity texture
+  drawTurbidityTexture(time);
+
+  // Particles
+  for (let p of particles) {
+    p.update(time);
+    p.draw(ctx);
+  }
+
+  // Boundary zone
+  drawBoundaryZone(time);
+
+  // KH billows detail
+  drawKHBillows(time);
+
+  // Signal drops
+  if (time - lastDropTime > DROP_INTERVAL) {
+    signalDrops.push(new SignalDrop());
+    lastDropTime = time;
+  }
+
+  for (let sd of signalDrops) {
+    sd.update(time);
+    sd.draw(ctx);
+  }
+  signalDrops = signalDrops.filter(sd => sd.alive);
+
+  // Depth of field overlays
+  drawDepthOfField();
+
+  // Vignette
+  let vigGrad = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.3, W/2, H/2, Math.max(W,H)*0.8);
+  vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  vigGrad.addColorStop(1, 'rgba(0,0,0,0.3)');
+  ctx.fillStyle = vigGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  animFrame = requestAnimationFrame(render);
+}
+
+animFrame = requestAnimationFrame(render);
+
+})();
+</script>
+</body>
+</html>

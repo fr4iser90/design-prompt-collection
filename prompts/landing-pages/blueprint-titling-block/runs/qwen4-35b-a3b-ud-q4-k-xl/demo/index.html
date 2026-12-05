@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Draft &amp; Scale — Structural Engineering Consultancy</title>
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Roboto+Condensed:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --blueprint: #003366;
+  --white: #FFFFFF;
+  --highlight: #0055AA;
+  --fade: #CCCCCC;
+  --grid-color: rgba(255,255,255,0.07);
+  --line-color: rgba(255,255,255,0.5);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--blueprint);
+  color: var(--white);
+  font-family: 'Roboto Condensed', Arial, sans-serif;
+  font-weight: 300;
+  overflow-x: hidden;
+  line-height: 1.4;
+}
+
+/* ── GRID OVERLAY ── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid-color) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+  background-size: 10px 10px;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── SHEET BORDER ── */
+.sheet-border {
+  position: fixed;
+  inset: 12px;
+  border: 1px solid rgba(255,255,255,0.25);
+  pointer-events: none;
+  z-index: 100;
+}
+.sheet-border::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(255,255,255,0.12);
+}
+
+/* ── CORNER MARKS ── */
+.corner-mark {
+  position: fixed;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 101;
+}
+.corner-mark::before, .corner-mark::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0.4);
+}
+.cm-tl { top: 6px; left: 6px; }
+.cm-tl::before { width: 1px; height: 20px; top: 0; left: 10px; }
+.cm-tl::after { width: 20px; height: 1px; top: 10px; left: 0; }
+.cm-tr { top: 6px; right: 6px; }
+.cm-tr::before { width: 1px; height: 20px; top: 0; right: 10px; }
+.cm-tr::after { width: 20px; height: 1px; top: 10px; right: 0; }
+.cm-bl { bottom: 6px; left: 6px; }
+.cm-bl::before { width: 1px; height: 20px; bottom: 0; left: 10px; }
+.cm-bl::after { width: 20px; height: 1px; bottom: 10px; left: 0; }
+.cm-br { bottom: 6px; right: 6px; }
+.cm-br::before { width: 1px; height: 20px; bottom: 0; right: 10px; }
+.cm-br::after { width: 20px; height: 1px; bottom: 10px; right: 0; }
+
+/* ── HANDWRITTEN LABELS ── */
+.label {
+  font-family: 'Architects Daughter', cursive;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--fade);
+  display: block;
+  margin-bottom: 4px;
+  user-select: none;
+}
+
+/* ── HERO / MAIN SHEET ── */
+.hero-sheet {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-rows: auto 1fr auto;
+  position: relative;
+  padding: 40px 40px 0 40px;
+}
+
+/* Logo area */
+.logo-area {
+  grid-column: 1 / 3;
+  grid-row: 1;
+  padding: 10px 0 20px 10px;
+  opacity: 0;
+  animation: fadeSlideIn 0.8s ease 0.5s forwards;
+}
+.logo-text {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 52px);
+  text-transform: uppercase;
+  letter-spacing: 6px;
+  line-height: 1;
+}
+.logo-sub {
+  font-family: 'Architects Daughter', cursive;
+  font-size: 11px;
+  letter-spacing: 4px;
+  color: var(--fade);
+  margin-top: 4px;
+}
+
+/* Revision stamp */
+.rev-stamp {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+  border: 2px solid var(--white);
+  padding: 6px 14px;
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 3px;
+  transform: rotate(-2deg);
+  opacity: 0;
+  animation: stampIn 0.4s ease 1.2s forwards;
+  cursor: default;
+}
+
+/* Center wireframe SVG */
+.wireframe-container {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 300px;
+}
+.wireframe-svg {
+  width: 80%;
+  max-width: 700px;
+  height: auto;
+  opacity: 0;
+  animation: fadeIn 1s ease 0.8s forwards;
+}
+.wireframe-svg line,
+.wireframe-svg polyline,
+.wireframe-svg polygon,
+.wireframe-svg rect,
+.wireframe-svg path {
+  stroke: rgba(255,255,255,0.3);
+  fill: none;
+  stroke-width: 1;
+}
+.wireframe-svg .accent-line {
+  stroke: rgba(255,255,255,0.6);
+  stroke-width: 1.5;
+}
+.draw-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: drawLine 2.5s ease forwards;
+}
+.draw-line-d1 { animation-delay: 0.3s; }
+.draw-line-d2 { animation-delay: 0.6s; }
+.draw-line-d3 { animation-delay: 0.9s; }
+.draw-line-d4 { animation-delay: 1.2s; }
+.draw-line-d5 { animation-delay: 1.5s; }
+
+/* ── TITLING BLOCK (Hero Bottom) ── */
+.titling-block-hero {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--line-color);
+  border-left: 1px solid var(--line-color);
+  margin-top: 20px;
+  opacity: 0;
+  animation: fadeIn 0.6s ease 1s forwards;
+}
+.tb-field {
+  padding: 14px 16px;
+  border-right: 1px solid var(--line-color);
+  border-bottom: 1px solid var(--line-color);
+  position: relative;
+  transition: background 0.3s ease;
+  cursor: default;
+  min-height: 70px;
+}
+.tb-field:hover {
+  background: rgba(0,85,170,0.3);
+}
+.tb-field .value {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.tb-field .value.large {
+  font-weight: 700;
+  font-size: clamp(16px, 2vw, 22px);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+/* Crosshair effect on hover */
+.tb-field::before,
+.tb-field::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0);
+  transition: background 0.2s ease;
+  pointer-events: none;
+}
+.tb-field::before {
+  width: 1px;
+  height: 100%;
+  left: 50%;
+  top: 0;
+}
+.tb-field::after {
+  width: 100%;
+  height: 1px;
+  top: 50%;
+  left: 0;
+}
+.tb-field:hover::before {
+  background: rgba(255,255,255,0.15);
+}
+.tb-field:hover::after {
+  background: rgba(255,255,255,0.15);
+}
+
+/* Field spanning */
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+
+/* ── SECTIONS SHARED ── */
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 60px 40px 0 40px;
+  opacity: 0;
+  transform: translateY(15px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.section-header.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.section-header h2 {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: clamp(20px, 3vw, 32px);
+  text-transform: uppercase;
+  letter-spacing: 4px;
+}
+.section-header .label {
+  margin-bottom: 0;
+}
+
+/* ── SERVICES GRID ── */
+.services-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  margin: 24px 40px 0 40px;
+  border-top: 1px solid var(--line-color);
+  border-left: 1px solid var(--line-color);
+}
+.service-cell {
+  padding: 28px 20px;
+  border-right: 1px solid var(--line-color);
+  border-bottom: 1px solid var(--line-color);
+  position: relative;
+  transition: all 0.3s ease;
+  cursor: default;
+  opacity: 0;
+  transform: translateY(10px);
+}
+.service-cell.visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.5s ease, transform 0.5s ease, background 0.3s ease, border-color 0.3s ease;
+}
+.service-cell:hover {
+  background: rgba(0,85,170,0.25);
+  border-color: var(--white);
+}
+.service-cell::before,
+.service-cell::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0);
+  transition: background 0.25s ease;
+  pointer-events: none;
+}
+.service-cell::before {
+  width: 1px; height: 100%; left: 50%; top: 0;
+}
+.service-cell::after {
+  width: 100%; height: 1px; top: 50%; left: 0;
+}
+.service-cell:hover::before { background: rgba(255,255,255,0.1); }
+.service-cell:hover::after { background: rgba(255,255,255,0.1); }
+
+.service-icon {
+  margin-bottom: 12px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.3s ease 0.05s, transform 0.3s ease 0.05s;
+}
+.service-cell:hover .service-icon {
+  opacity: 1;
+  transform: scale(1);
+}
+.service-icon svg {
+  width: 32px;
+  height: 32px;
+}
+.service-icon svg line,
+.service-icon svg polyline,
+.service-icon svg path,
+.service-icon svg circle {
+  stroke: var(--white);
+  fill: none;
+  stroke-width: 1.5;
+}
+.service-title {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+.service-desc {
+  font-size: 13px;
+  color: var(--fade);
+  line-height: 1.5;
+  font-weight: 300;
+}
+.service-code {
+  font-family: 'Architects Daughter', cursive;
+  font-size: 9px;
+  color: rgba(255,255,255,0.3);
+  position: absolute;
+  bottom: 8px;
+  right: 12px;
+  letter-spacing: 1px;
+}
+
+/* ── TEAM ROW ── */
+.team-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  margin: 24px 40px 0 40px;
+  border-top: 1px solid var(--line-color);
+  border-left: 1px solid var(--line-color);
+}
+.team-cell {
+  padding: 30px 20px;
+  border-right: 1px solid var(--line-color);
+  border-bottom: 1px solid var(--line-color);
+  text-align: center;
+  position: relative;
+  transition: background 0.3s ease;
+  cursor: default;
+  opacity: 0;
+  transform: translateY(10px);
+}
+.team-cell.visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.5s ease, transform 0.5s ease, background 0.3s ease;
+}
+.team-cell:hover { background: rgba(0,85,170,0.25); }
+.team-initials {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: clamp(32px, 4vw, 48px);
+  letter-spacing: 4px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.team-name {
+  font-size: 13px;
+  font-weight: 400;
+  margin-bottom: 4px;
+}
+.team-role {
+  font-family: 'Architects Daughter', cursive;
+  font-size: 10px;
+  color: var(--fade);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.team-cell::before,
+.team-cell::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0);
+  transition: background 0.25s ease;
+  pointer-events: none;
+}
+.team-cell::before { width: 1px; height: 100%; left: 50%; top: 0; }
+.team-cell::after { width: 100%; height: 1px; top: 50%; left: 0; }
+.team-cell:hover::before { background: rgba(255,255,255,0.1); }
+.team-cell:hover::after { background: rgba(255,255,255,0.1); }
+
+/* ── CONTACT SECTION ── */
+.contact-block {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 24px 40px 0 40px;
+  border-top: 1px solid var(--line-color);
+  border-left: 1px solid var(--line-color);
+}
+.contact-field {
+  padding: 20px;
+  border-right: 1px solid var(--line-color);
+  border-bottom: 1px solid var(--line-color);
+  position: relative;
+}
+.contact-field.full { grid-column: span 2; }
+.contact-field input,
+.contact-field textarea {
+  width: 100%;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: var(--white);
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 300;
+  font-size: 14px;
+  padding: 10px 12px;
+  outline: none;
+  transition: border-color 0.3s ease, background 0.3s ease;
+  resize: vertical;
+}
+.contact-field input:focus,
+.contact-field textarea:focus {
+  border-color: var(--white);
+  background: rgba(0,85,170,0.3);
+}
+.contact-field textarea { min-height: 80px; }
+.contact-field input::placeholder,
+.contact-field textarea::placeholder {
+  color: rgba(255,255,255,0.25);
+  font-style: italic;
+}
+
+.submit-btn {
+  grid-column: span 2;
+  padding: 16px;
+  border: 1px solid var(--line-color);
+  background: transparent;
+  color: var(--white);
+  font-family: 'Roboto Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 4px;
+  cursor: pointer;
+  transition: background 0.3s ease, border-color 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+.submit-btn:hover {
+  background: var(--highlight);
+  border-color: var(--white);
+}
+
+/* ── BOTTOM TITLING BLOCK (Footer) ── */
+.footer-titling {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 60px 40px 40px 40px;
+  border-top: 1px solid var(--line-color);
+  border-left: 1px solid var(--line-color);
+}
+.footer-field {
+  padding: 14px 16px;
+  border-right: 1px solid var(--line-color);
+  border-bottom: 1px solid var(--line-color);
+  position: relative;
+}
+.footer-field .value {
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+/* ── SCALE BAR ── */
+.scale-bar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0 40px;
+  padding: 16px 0;
+}
+.scale-segment {
+  height: 4px;
+  border: 1px solid rgba(255,255,255,0.5);
+  flex: 1;
+}
+.scale-segment:nth-child(odd) {
+  background: rgba(255,255,255,0.15);
+}
+.scale-labels {
+  display: flex;
+  margin: 0 40px;
+  font-family: 'Architects Daughter', cursive;
+  font-size: 9px;
+  color: var(--fade);
+}
+.scale-labels span { flex: 1; text-align: center; }
+
+/* ── ANIMATIONS ── */
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
+@keyframes fadeSlideIn {
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes stampIn {
+  0% { opacity: 0; transform: rotate(-2deg) scale(1.5); }
+  100% { opacity: 1; transform: rotate(-2deg) scale(1); }
+}
+@keyframes drawLine {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .hero-sheet {
+    grid-template-columns: 1fr 1fr;
+    padding: 30px 20px 0 20px;
+  }
+  .logo-area { grid-column: 1 / -1; }
+  .rev-stamp { grid-column: 2; grid-row: 1; }
+  .titling-block-hero { grid-template-columns: 1fr 1fr; }
+  .span-3 { grid-column: span 2; }
+  .span-4 { grid-column: span 2; }
+  .services-grid { grid-template-columns: 1fr 1fr; margin: 24px 20px 0 20px; }
+  .team-row { grid-template-columns: repeat(2, 1fr); margin: 24px 20px 0 20px; }
+  .contact-block { grid-template-columns: 1fr; margin: 24px 20px 0 20px; }
+  .contact-field.full { grid-column: span 1; }
+  .submit-btn { grid-column: span 1; }
+  .footer-titling { grid-template-columns: 1fr 1fr; margin: 60px 20px 40px 20px; }
+  .section-header { padding: 50px 20px 0 20px; }
+  .scale-bar, .scale-labels { margin: 0 20px; }
+}
+
+@media (max-width: 560px) {
+  .hero-sheet {
+    grid-template-columns: 1fr;
+    padding: 24px 14px 0 14px;
+  }
+  .titling-block-hero { grid-template-columns: 1fr; }
+  .span-2, .span-3, .span-4 { grid-column: span 1; }
+  .services-grid { grid-template-columns: 1fr; margin: 20px 14px 0 14px; }
+  .team-row { grid-template-columns: 1fr 1fr; margin: 20px 14px 0 14px; }
+  .contact-block { grid-template-columns: 1fr; margin: 20px 14px 0 14px; }
+  .footer-titling { grid-template-columns: 1fr; margin: 40px 14px 30px 14px; }
+  .section-header { padding: 40px 14px 0 14px; }
+  .scale-bar, .scale-labels { margin: 0 14px; }
+  .sheet-border { inset: 6px; }
+  .sheet-border::before { inset: 3px; }
+  .wireframe-container { min-height: 200px; }
+}
+
+/* ── PREFERS REDUCED MOTION ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .logo-area, .rev-stamp, .wireframe-svg, .titling-block-hero {
+    opacity: 1;
+  }
+  .draw-line {
+    stroke-dashoffset: 0;
+  }
+  .section-header, .service-cell, .team-cell {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── SCROLL REVEAL UTILITY ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+</style>
+</head>
+<body>
+
+<!-- Sheet Border -->
+<div class="sheet-border"></div>
+<div class="corner-mark cm-tl"></div>
+<div class="corner-mark cm-tr"></div>
+<div class="corner-mark cm-bl"></div>
+<div class="corner-mark cm-br"></div>
+
+<!-- ════════ HERO SHEET ════════ -->
+<section class="hero-sheet">
+  <div class="logo-area">
+    <div class="logo-text">Draft &amp; Scale</div>
+    <div class="logo-sub">Structural Engineering Consultancy</div>
+  </div>
+
+  <div class="rev-stamp">REV 03</div>
+
+  <!-- Wireframe Structure SVG -->
+  <div class="wireframe-container">
+    <svg class="wireframe-svg" viewBox="0 0 700 350" xmlns="http://www.w3.org/2000/svg">
+      <!-- Foundation line -->
+      <line x1="50" y1="320" x2="650" y2="320" class="draw-line draw-line-d1"/>
+      <!-- Left column -->
+      <line x1="120" y1="320" x2="120" y2="80" class="draw-line draw-line-d1"/>
+      <!-- Right column -->
+      <line x1="580" y1="320" x2="580" y2="80" class="draw-line draw-line-d1"/>
+      <!-- Center columns -->
+      <line x1="280" y1="320" x2="280" y2="120" class="draw-line draw-line-d2"/>
+      <line x1="420" y1="320" x2="420" y2="120" class="draw-line draw-line-d2"/>
+      <!-- Roof beam -->
+      <line x1="100" y1="80" x2="600" y2="80" class="accent-line draw-line draw-line-d2"/>
+      <!-- Mid beams -->
+      <line x1="120" y1="160" x2="580" y2="160" class="draw-line draw-line-d3"/>
+      <line x1="120" y1="240" x2="580" y2="240" class="draw-line draw-line-d3"/>
+      <!-- Diagonal bracing -->
+      <line x1="120" y1="320" x2="280" y2="160" class="draw-line draw-line-d4"/>
+      <line x1="280" y1="320" x2="120" y2="160" class="draw-line draw-line-d4"/>
+      <line x1="420" y1="320" x2="580" y2="160" class="draw-line draw-line-d4"/>
+      <line x1="580" y1="320" x2="420" y2="160" class="draw-line draw-line-d4"/>
+      <line x1="280" y1="160" x2="420" y2="80" class="draw-line draw-line-d5"/>
+      <line x1="420" y1="160" x2="280" y2="80" class="draw-line draw-line-d5"/>
+      <!-- Peak / truss -->
+      <polyline points="100,80 350,20 600,80" class="accent-line draw-line draw-line-d3"/>
+      <line x1="350" y1="20" x2="350" y2="80" class="draw-line draw-line-d5"/>
+      <!-- Footings -->
+      <rect x="100" y="320" width="40" height="12" class="draw-line draw-line-d1"/>
+      <rect x="260" y="320" width="40" height="12" class="draw-line draw-line-d1"/>
+      <rect x="400" y="320" width="40" height="12" class="draw-line draw-line-d1"/>
+      <rect x="560" y="320" width="40" height="12" class="draw-line draw-line-d1"/>
+      <!-- Dimension lines -->
+      <line x1="120" y1="340" x2="280" y2="340" stroke-dasharray="4,4" style="stroke:rgba(255,255,255,0.15)"/>
+      <line x1="280" y1="340" x2="420" y2="340" stroke-dasharray="4,4" style="stroke:rgba(255,255,255,0.15)"/>
+      <line x1="420" y1="340" x2="580" y2="340" stroke-dasharray="4,4" style="stroke:rgba(255,255,255,0.15)"/>
+      <!-- Node circles -->
+      <circle cx="120" cy="80" r="4" style="stroke:rgba(255,255,255,0.5)" class="draw-line draw-line-d5"/>
+      <circle cx="580" cy="80" r="4" style="stroke:rgba(255,255,255,0.5)" class="draw-line draw-line-d5"/>
+      <circle cx="280" cy="160" r="4" style="stroke:rgba(255,255,255,0.5)" class="draw-line draw-line-d5"/>
+      <circle cx="420" cy="160" r="4" style="stroke:rgba(255,255,255,0.5)" class="draw-line draw-line-d5"/>
+      <circle cx="350" cy="20" r="4" style="stroke:rgba(255,255,255,0.5)" class="draw-line draw-line-d5"/>
+    </svg>
+  </div>
+
+  <!-- Hero Titling Block -->
+  <div class="titling-block-hero">
+    <div class="tb-field span-2">
+      <span class="label">Project</span>
+      <span class="value large">Precision Structures Since 1987</span>
+    </div>
+    <div class="tb-field">
+      <span class="label">Discipline</span>
+      <span class="value">Structural Engineering</span>
+    </div>
+    <div class="tb-field">
+      <span class="label">Status</span>
+      <span class="value">Accepting Projects</span>
+    </div>
+    <div class="tb-field">
+      <span class="label">Scale</span>
+      <span class="value">1 : 500</span>
+    </div>
+    <div class="tb-field">
+      <span class="label">Sheet</span>
+      <span class="value">01 OF 01</span>
+    </div>
+    <div class="tb-field">
+      <span class="label">Date</span>
+      <span class="value" id="current-date"></span>
+    </div>
+    <div class="tb-field span-2">
+      <span class="label">Drawing No.</span>
+      <span class="value">DS-2024-LP-001</span>
+    </div>
+    <div class="tb-field span-2">
+      <span class="label">Checked By</span>
+      <span class="value">M. Harlow, P.E. — License #48291</span>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ SERVICES ════════ -->
+<div class="section-header reveal">
+  <span class="label">Field Index</span>
+  <h2>Services</h2>
+</div>
+
+<div class="services-grid">
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><polyline points="2,16 8,16 11,6 14,26 17,10 20,22 23,14 26,18 30,18"/></svg>
+    </div>
+    <div class="service-title">Seismic Analysis</div>
+    <div class="service-desc">Time-history and response-spectrum analysis for structures in high-seismic zones. ASCE 7-22 compliant.</div>
+    <div class="service-code">SA-01</div>
+  </div>
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><line x1="4" y1="28" x2="4" y2="4"/><line x1="4" y1="28" x2="28" y2="28"/><line x1="4" y1="24" x2="10" y2="12"/><line x1="10" y1="12" x2="16" y2="18"/><line x1="16" y1="18" x2="24" y2="8"/><line x1="24" y1="8" x2="28" y2="6"/></svg>
+    </div>
+    <div class="service-title">Load Assessment</div>
+    <div class="service-desc">Dead, live, wind, and thermal load calculations with finite-element verification of structural members.</div>
+    <div class="service-code">LA-02</div>
+  </div>
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24"/><line x1="4" y1="16" x2="28" y2="16"/><line x1="16" y1="4" x2="16" y2="28"/><line x1="4" y1="4" x2="28" y2="28"/></svg>
+    </div>
+    <div class="service-title">Foundation Design</div>
+    <div class="service-desc">Shallow and deep foundation systems including pile cap design, mat foundations, and soil-structure interaction.</div>
+    <div class="service-code">FD-03</div>
+  </div>
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><polygon points="16,2 28,10 28,22 16,30 4,22 4,10"/><line x1="16" y1="2" x2="16" y2="30"/><line x1="4" y1="10" x2="28" y2="22"/><line x1="28" y1="10" x2="4" y2="22"/></svg>
+    </div>
+    <div class="service-title">Retrofit &amp; Reinforcement</div>
+    <div class="service-desc">Structural strengthening of existing buildings using FRP, steel bracing, and jacketing techniques.</div>
+    <div class="service-code">RR-04</div>
+  </div>
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><path d="M4,28 L4,8 L16,2 L28,8 L28,28"/><line x1="4" y1="8" x2="28" y2="8"/><line x1="10" y1="28" x2="10" y2="14"/><line x1="22" y1="28" x2="22" y2="14"/><line x1="10" y1="14" x2="22" y2="14"/></svg>
+    </div>
+    <div class="service-title">Forensic Investigation</div>
+    <div class="service-desc">Failure analysis, material testing, and expert testimony for litigation support and insurance claims.</div>
+    <div class="service-code">FI-05</div>
+  </div>
+  <div class="service-cell reveal">
+    <div class="service-icon">
+      <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><line x1="16" y1="4" x2="16" y2="16"/><line x1="16" y1="16" x2="24" y2="20"/><circle cx="16" cy="16" r="2" style="fill:rgba(255,255,255,0.5)"/></svg>
+    </div>
+    <div class="service-title">Construction Monitoring</div>
+    <div class="service-desc">On-site observation, survey verification, and real-time load tracking during critical erection phases.</div>
+    <div class="service-code">CM-06</div>
+  </div>
+</div>
+
+<!-- ════════ TEAM ════════ -->
+<div class="section-header reveal">
+  <span class="label">Personnel Register</span>
+  <h2>Team</h2>
+</div>
+
+<div class="team-row">
+  <div class="team-cell reveal">
+    <div class="team-initials">MH</div>
+    <div class="team-name">Margaret Harlow</div>
+    <div class="team-role">Principal, P.E., S.E.</div>
+  </div>
+  <div class="team-cell reveal">
+    <div class="team-initials">JK</div>
+    <div class="team-name">James Kowalski</div>
+    <div class="team-role">Senior Engineer</div>
+  </div>
+  <div class="team-cell reveal">
+    <div class="team-initials">AR</div>
+    <div class="team-name">Anika Rao</div>
+    <div class="team-role">Analysis Lead</div>
+  </div>
+  <div class="team-cell reveal">
+    <div class="team-initials">DW</div>
+    <div class="team-name">David Whitmore</div>
+    <div class="team-role">Field Director</div>
+  </div>
+  <div class="team-cell reveal">
+    <div class="team-initials">SL</div>
+    <div class="team-name">Sarah Lindqvist</div>
+    <div class="team-role">QA/QC Manager</div>
+  </div>
+</div>
+
+<!-- ════════ CONTACT ════════ -->
+<div class="section-header reveal">
+  <span class="label">Correspondence</span>
+  <h2>Contact</h2>
+</div>
+
+<form class="contact-block reveal" onsubmit="event.preventDefault(); this.querySelector('.submit-btn').textContent='TRANSMITTED'; this.querySelector('.submit-btn').style.background='var(--highlight)';">
+  <div class="contact-field">
+    <span class="label">Name</span>
+    <input type="text" placeholder="Enter full name">
+  </div>
+  <div class="contact-field">
+    <span class="label">Email</span>
+    <input type="email" placeholder="Enter email address">
+  </div>
+  <div class="contact-field">
+    <span class="label">Phone</span>
+    <input type="tel" placeholder="Enter phone number">
+  </div>
+  <div class="contact-field">
+    <span class="label">Project Type</span>
+    <input type="text" placeholder="e.g. Commercial, Residential, Bridge">
+  </div>
+  <div class="contact-field full">
+    <span class="label">Scope of Work</span>
+    <textarea placeholder="Describe your structural engineering requirements..."></textarea>
+  </div>
+  <button type="submit" class="submit-btn">Submit Inquiry</button>
+</form>
+
+<!-- ════════ SCALE BAR ════════ -->
+<div style="margin-top: 60px;">
+  <div class="scale-bar">
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+    <div class="scale-segment"></div>
+  </div>
+  <div class="scale-labels">
+    <span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>75</span><span>100 FT</span>
+  </div>
+</div>
+
+<!-- ════════ FOOTER TITLING BLOCK ════════ -->
+<div class="footer-titling">
+  <div class="footer-field">
+    <span class="label">Company</span>
+    <span class="value">Draft &amp; Scale Consulting</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Address</span>
+    <span class="value">1200 Meridian Ave, Suite 400<br>Portland, OR 97201</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Telephone</span>
+    <span class="value">(503) 555-0147</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Firm Lic.</span>
+    <span class="value">OR-SE-20187</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Drawn By</span>
+    <span class="value">Digital Systems v4.2</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Checked</span>
+    <span class="value">M.H. — 2024</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Revision</span>
+    <span class="value">03 — Current</span>
+  </div>
+  <div class="footer-field">
+    <span class="label">Sheet Size</span>
+    <span class="value">ANSI D (22×34)</span>
+  </div>
+</div>
+
+<script>
+// Set current date
+const dateEl = document.getElementById('current-date');
+if (dateEl) {
+  const now = new Date();
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  dateEl.textContent = `${String(now.getDate()).padStart(2,'0')} ${months[now.getMonth()]} ${now.getFullYear()}`;
+}
+
+// Intersection Observer for scroll reveals
+const observerOptions = { threshold: 0.1, rootMargin: '0px 0px -40px 0px' };
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach((entry, i) => {
+    if (entry.isIntersecting) {
+      // Stagger siblings
+      const parent = entry.target.parentElement;
+      const siblings = Array.from(parent.querySelectorAll('.reveal'));
+      const idx = siblings.indexOf(entry.target);
+      setTimeout(() => {
+        entry.target.classList.add('visible');
+      }, idx * 80);
+      observer.unobserve(entry.target);
+    }
+  });
+}, observerOptions);
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Also observe section headers
+document.querySelectorAll('.section-header').forEach(el => observer.observe(el));
+</script>
+</body>
+</html>

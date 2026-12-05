@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SteadyHand — Precision Archery Equipment</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--green:#00FF41;--black:#050505;--grey:#333;--lime:#80FF91;--blur-max:12px}
+html{scroll-behavior:smooth}
+body{font-family:'Space Grotesk',sans-serif;background:var(--black);color:var(--green);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+/* ── Iris Entrance ── */
+#iris-overlay{position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;align-items:center;justify-content:center}
+#iris-overlay .iris-panel{position:absolute;background:var(--black)}
+#iris-top{top:0;left:0;right:0;height:50%;transition:transform 1.2s cubic-bezier(.77,0,.18,1) .3s}
+#iris-bottom{bottom:0;left:0;right:0;height:50%;transition:transform 1.2s cubic-bezier(.77,0,.18,1) .3s}
+#iris-circle{position:absolute;width:220vmax;height:220vmax;border-radius:50%;border:200vmax solid var(--black);top:50%;left:50%;transform:translate(-50%,-50%) scale(1);transition:transform 1.4s cubic-bezier(.22,1,.36,1) .5s;z-index:2}
+body.iris-open #iris-circle{transform:translate(-50%,-50%) scale(0)}
+
+/* ── Hero ── */
+#hero{position:relative;height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#hero-bg{position:absolute;inset:-60px;background:radial-gradient(ellipse at 50% 45%,#0a1f0a 0%,#060e06 30%,var(--black) 70%);filter:blur(var(--current-blur,12px));will-change:filter;transition:filter .8s ease}
+#hero-bg::before{content:'';position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 50%,transparent 0deg,rgba(0,255,65,.015) 1deg,transparent 2deg);animation:bgRotate 120s linear infinite}
+@keyframes bgRotate{to{transform:rotate(360deg)}}
+
+.target-rings{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(500px,80vw);height:min(500px,80vw);opacity:.12}
+.target-ring{position:absolute;border-radius:50%;border:1px solid var(--green);top:50%;left:50%;transform:translate(-50%,-50%)}
+.target-ring:nth-child(1){width:100%;height:100%}
+.target-ring:nth-child(2){width:75%;height:75%}
+.target-ring:nth-child(3){width:50%;height:50%}
+.target-ring:nth-child(4){width:25%;height:25%}
+.target-ring:nth-child(5){width:8%;height:8%;background:rgba(0,255,65,.3);border:none}
+
+/* ── Scope Container ── */
+#scope-container{position:relative;width:min(600px,85vw);height:min(600px,85vw);will-change:transform}
+#scope-container.breathing{animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{
+  0%,100%{transform:translate(0,0) scale(1)}
+  25%{transform:translate(2px,-1.5px) scale(1.005)}
+  50%{transform:translate(-1px,2px) scale(.998)}
+  75%{transform:translate(-2px,-1px) scale(1.003)}
+}
+
+/* ── Scope Vignette ── */
+#scope-vignette{position:absolute;inset:0;border-radius:50%;overflow:hidden;box-shadow:inset 0 0 120px 60px rgba(5,5,5,.95),0 0 80px 20px rgba(0,255,65,.04),inset 0 0 200px 80px rgba(0,0,0,.5);border:1px solid rgba(0,255,65,.15)}
+#scope-inner{position:absolute;inset:20px;border-radius:50%;overflow:hidden}
+
+/* ── Crosshair ── */
+#crosshair{position:absolute;inset:0;z-index:10;pointer-events:none}
+.ch-line{position:absolute;background:var(--green);opacity:.7;transition:all .6s ease;box-shadow:0 0 6px rgba(0,255,65,.3)}
+.ch-h{width:38%;height:1px;top:50%;left:50%;transform:translateY(-50%)}
+.ch-h.left{right:calc(50% + 18px);left:auto;transform:translate(0,-50%)}
+.ch-h.right{left:calc(50% + 18px);transform:translate(0,-50%)}
+.ch-v{height:38%;width:1px;left:50%;top:50%;transform:translateX(-50%)}
+.ch-v.top{bottom:calc(50% + 18px);top:auto;transform:translate(-50%,0)}
+.ch-v.bottom{top:calc(50% + 18px);transform:translate(-50%,0)}
+.ch-dot{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--green);top:50%;left:50%;transform:translate(-50%,-50%);transition:all .6s ease;box-shadow:0 0 8px rgba(0,255,65,.5)}
+.ch-tick{position:absolute;background:var(--green);opacity:.4;transition:all .6s ease}
+.ch-tick.t{width:1px;height:8px;left:50%;transform:translateX(-50%)}
+.ch-tick.b{width:1px;height:8px;left:50%;transform:translateX(-50%)}
+.ch-tick.l{width:8px;height:1px;top:50%;transform:translateY(-50%)}
+.ch-tick.r{width:8px;height:1px;top:50%;transform:translateY(-50%)}
+.locked .ch-line,.locked .ch-dot,.locked .ch-tick{opacity:1;background:var(--lime);box-shadow:0 0 12px rgba(128,255,145,.6)}
+.locked .ch-dot{width:6px;height:6px;box-shadow:0 0 16px rgba(128,255,145,.8)}
+
+/* Scope range marks */
+.range-mark{position:absolute;font-size:9px;color:var(--green);opacity:.25;font-weight:300;letter-spacing:1px}
+.range-mark.rm-top{top:12%;left:50%;transform:translateX(-50%)}
+.range-mark.rm-bottom{bottom:12%;left:50%;transform:translateX(-50%)}
+.range-mark.rm-left{left:10%;top:50%;transform:translateY(-50%) rotate(-90deg)}
+.range-mark.rm-right{right:10%;top:50%;transform:translateY(-50%) rotate(90deg)}
+
+/* ── Hero Content ── */
+#hero-content{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:5;text-align:center;pointer-events:none}
+.brand-name{font-size:clamp(2.2rem,6vw,4.5rem);font-weight:700;letter-spacing:.3em;text-transform:uppercase;margin-bottom:4px;transition:all .8s ease;filter:blur(var(--current-blur,12px));text-shadow:0 0 30px rgba(0,255,65,.15)}
+.brand-sub{font-size:clamp(.65rem,1.5vw,.85rem);font-weight:300;letter-spacing:.6em;text-transform:uppercase;opacity:.5;margin-bottom:30px;transition:all .8s ease;filter:blur(var(--current-blur,12px))}
+.focus-label{font-size:clamp(3rem,10vw,8rem);font-weight:300;letter-spacing:.4em;text-transform:uppercase;opacity:.08;position:absolute;transition:all .8s ease;filter:blur(var(--current-blur,12px));pointer-events:none}
+.stabilized .brand-name{text-shadow:0 0 40px rgba(0,255,65,.3)}
+.stabilized .focus-label{opacity:.15}
+
+#cta-btn{padding:14px 48px;border:1px solid var(--grey);background:transparent;color:var(--grey);font-family:'Space Grotesk',sans-serif;font-size:.85rem;font-weight:500;letter-spacing:.3em;text-transform:uppercase;cursor:pointer;transition:all .8s ease;pointer-events:none;opacity:.3;position:relative;z-index:10;margin-top:10px}
+#cta-btn.active{border-color:var(--green);color:var(--green);opacity:1;pointer-events:auto;cursor:pointer;box-shadow:0 0 30px rgba(0,255,65,.1),inset 0 0 30px rgba(0,255,65,.03)}
+#cta-btn.active:hover{background:rgba(0,255,65,.08);box-shadow:0 0 50px rgba(0,255,65,.15),inset 0 0 40px rgba(0,255,65,.06)}
+
+/* Stabilize instruction */
+.hold-hint{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);font-size:.7rem;letter-spacing:.4em;text-transform:uppercase;opacity:.35;font-weight:300;transition:opacity .5s ease;z-index:10}
+.stabilizing .hold-hint{opacity:0}
+
+/* Stability meter */
+#stability-bar{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);width:120px;height:2px;background:var(--grey);border-radius:1px;z-index:10;overflow:hidden}
+#stability-fill{height:100%;width:0%;background:var(--green);transition:width .1s linear;box-shadow:0 0 8px rgba(0,255,65,.4)}
+
+/* ── Wind Section ── */
+#wind-section{position:relative;min-height:100vh;padding:100px 5vw;overflow:hidden}
+.wind-svg{position:absolute;inset:0;width:100%;height:100%;opacity:.06;pointer-events:none}
+.wind-path{fill:none;stroke:var(--green);stroke-width:1;stroke-dasharray:200;stroke-dashoffset:200;animation:windDraw 4s ease forwards paused}
+.in-view .wind-path{animation-play-state:running}
+@keyframes windDraw{to{stroke-dashoffset:0}}
+
+.section-label{font-size:.65rem;letter-spacing:.6em;text-transform:uppercase;opacity:.4;margin-bottom:50px;font-weight:300}
+.features-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;max-width:1100px;margin:0 auto}
+.feature-card{padding:40px 30px;border:1px solid rgba(0,255,65,.08);position:relative;transition:all .5s ease;will-change:transform}
+.feature-card:hover{border-color:rgba(0,255,65,.25);transform:translateY(-2px)}
+.feature-card h3{font-size:1.1rem;font-weight:500;letter-spacing:.15em;margin-bottom:12px;text-transform:uppercase}
+.feature-card p{font-size:.82rem;line-height:1.7;opacity:.45;font-weight:300}
+.feature-icon{width:32px;height:32px;border:1px solid var(--green);border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:20px;opacity:.5}
+.feature-icon span{font-size:.7rem}
+
+/* ── Specs Section ── */
+#specs-section{padding:100px 5vw;max-width:1100px;margin:0 auto}
+.specs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px;margin-top:50px}
+.spec-card{background:rgba(51,51,51,.15);padding:35px 25px;text-align:center;transition:all .4s ease;border:1px solid transparent;cursor:default}
+.spec-card:hover{background:rgba(0,255,65,.04);border-color:rgba(0,255,65,.15)}
+.spec-value{font-size:clamp(1.8rem,3vw,2.5rem);font-weight:700;letter-spacing:.05em;margin-bottom:6px;transition:color .4s ease}
+.spec-card:hover .spec-value{color:var(--lime);text-shadow:0 0 20px rgba(128,255,145,.3)}
+.spec-unit{font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;opacity:.35;font-weight:300}
+.spec-label{font-size:.6rem;letter-spacing:.4em;text-transform:uppercase;opacity:.25;margin-top:12px;font-weight:300}
+
+/* ── Footer ── */
+footer{padding:60px 5vw;text-align:center;border-top:1px solid rgba(0,255,65,.06)}
+footer p{font-size:.65rem;letter-spacing:.4em;text-transform:uppercase;opacity:.2;font-weight:300}
+
+/* ── Scroll indicator ── */
+.scroll-arrow{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);z-index:10;opacity:.2;animation:scrollBounce 2s ease infinite}
+.scroll-arrow svg{width:20px;height:20px;stroke:var(--green);fill:none;stroke-width:1.5}
+@keyframes scrollBounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(6px)}}
+
+/* ── Reduced Motion ── */
+@media(prefers-reduced-motion:reduce){
+  #scope-container.breathing{animation:none}
+  .scroll-arrow{animation:none}
+  #hero-bg::before{animation:none}
+  .wind-path{animation:none;stroke-dashoffset:0}
+  #iris-circle,#iris-top,#iris-bottom{transition-duration:.01s!important}
+  *{transition-duration:.01s!important}
+}
+
+/* ── Mobile ── */
+@media(max-width:768px){
+  .brand-name{letter-spacing:.15em}
+  .brand-sub{letter-spacing:.3em}
+  .features-grid{grid-template-columns:1fr}
+  .specs-grid{grid-template-columns:repeat(2,1fr)}
+  .hold-hint{font-size:.6rem;letter-spacing:.25em}
+  #scope-container{width:88vw;height:88vw}
+}
+@media(max-width:480px){
+  .specs-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Iris entrance -->
+<div id="iris-overlay">
+  <div id="iris-circle"></div>
+</div>
+
+<!-- Hero -->
+<section id="hero">
+  <div id="hero-bg">
+    <div class="target-rings">
+      <div class="target-ring"></div>
+      <div class="target-ring"></div>
+      <div class="target-ring"></div>
+      <div class="target-ring"></div>
+      <div class="target-ring"></div>
+    </div>
+  </div>
+
+  <div id="scope-container" class="breathing">
+    <div id="scope-vignette">
+      <div id="scope-inner"></div>
+    </div>
+
+    <div id="crosshair">
+      <div class="ch-line ch-h left"></div>
+      <div class="ch-line ch-h right"></div>
+      <div class="ch-line ch-v top"></div>
+      <div class="ch-line ch-v bottom"></div>
+      <div class="ch-dot"></div>
+      <!-- Ticks -->
+      <div class="ch-tick t" style="top:calc(50% - 60px)"></div>
+      <div class="ch-tick b" style="top:calc(50% + 52px)"></div>
+      <div class="ch-tick l" style="left:calc(50% - 60px)"></div>
+      <div class="ch-tick r" style="left:calc(50% + 52px)"></div>
+      <div class="ch-tick t" style="top:calc(50% - 100px);height:5px;opacity:.2"></div>
+      <div class="ch-tick b" style="top:calc(50% + 95px);height:5px;opacity:.2"></div>
+      <div class="ch-tick l" style="left:calc(50% - 100px);width:5px;opacity:.2"></div>
+      <div class="ch-tick r" style="left:calc(50% + 95px);width:5px;opacity:.2"></div>
+    </div>
+
+    <span class="range-mark rm-top">200</span>
+    <span class="range-mark rm-bottom">100</span>
+    <span class="range-mark rm-left">W</span>
+    <span class="range-mark rm-right">E</span>
+  </div>
+
+  <div id="hero-content">
+    <span class="focus-label">FOCUS</span>
+    <h1 class="brand-name">SteadyHand</h1>
+    <p class="brand-sub">Precision Archery Systems</p>
+    <button id="cta-btn">Shop Now</button>
+  </div>
+
+  <div class="hold-hint">Click &amp; hold to stabilize</div>
+  <div id="stability-bar"><div id="stability-fill"></div></div>
+
+  <div class="scroll-arrow">
+    <svg viewBox="0 0 20 20"><polyline points="4,7 10,13 16,7"/></svg>
+  </div>
+</section>
+
+<!-- Wind / Features -->
+<section id="wind-section">
+  <svg class="wind-svg" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <path class="wind-path" d="M-50,200 C200,180 400,250 600,200 S900,150 1250,220" style="animation-delay:.2s"/>
+    <path class="wind-path" d="M-50,400 C150,380 350,450 550,390 S800,350 1250,420" style="animation-delay:.6s"/>
+    <path class="wind-path" d="M-50,600 C250,580 450,630 650,590 S950,560 1250,610" style="animation-delay:1s"/>
+  </svg>
+  <div class="section-label">Capabilities</div>
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon"><span>◎</span></div>
+      <h3>Micro-Stabilization</h3>
+      <p>Gyroscopic dampening system reduces hand tremor by 94%. Engineered for competitive precision at extended ranges.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon"><span>⊕</span></div>
+      <h3>Adaptive Grip</h3>
+      <p>Bio-responsive material conforms to your hand geometry. Pressure-mapped feedback ensures consistent anchor point placement.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon"><span>◬</span></div>
+      <h3>Aero Shaft Design</h3>
+      <p>Subsonic carbon composite arrows with micro-fletching geometry. Wind-resistant flight path from 20 to 90 meters.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Specs -->
+<section id="specs-section">
+  <div class="section-label">Technical Specifications</div>
+  <div class="specs-grid">
+    <div class="spec-card">
+      <div class="spec-value">0.003</div>
+      <div class="spec-unit">inch</div>
+      <div class="spec-label">Group Spread</div>
+    </div>
+    <div class="spec-card">
+      <div class="spec-value">340</div>
+      <div class="spec-unit">fps</div>
+      <div class="spec-label">Velocity</div>
+    </div>
+    <div class="spec-card">
+      <div class="spec-value">94<span style="font-size:.6em">%</span></div>
+      <div class="spec-unit">reduction</div>
+      <div class="spec-label">Tremor Damping</div>
+    </div>
+    <div class="spec-card">
+      <div class="spec-value">186</div>
+      <div class="spec-unit">grams</div>
+      <div class="spec-label">Total Weight</div>
+    </div>
+    <div class="spec-card">
+      <div class="spec-value">90</div>
+      <div class="spec-unit">meters</div>
+      <div class="spec-label">Effective Range</div>
+    </div>
+    <div class="spec-card">
+      <div class="spec-value">IP67</div>
+      <div class="spec-unit">rated</div>
+      <div class="spec-label">Water Resistance</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>&copy; 2024 SteadyHand — All Rights Reserved</p>
+</footer>
+
+<script>
+(function(){
+  const hero = document.getElementById('hero');
+  const scopeContainer = document.getElementById('scope-container');
+  const crosshair = document.getElementById('crosshair');
+  const heroBg = document.getElementById('hero-bg');
+  const ctaBtn = document.getElementById('cta-btn');
+  const stabilityFill = document.getElementById('stability-fill');
+  const body = document.body;
+
+  let isStabilizing = false;
+  let stabilizeTimer = null;
+  let releaseTimer = null;
+  let animFrame = null;
+  let currentBlur = 12;
+  let targetBlur = 12;
+  let mobileTimeout = null;
+
+  // Iris entrance
+  requestAnimationFrame(()=>{
+    setTimeout(()=>{
+      body.classList.add('iris-open');
+      setTimeout(()=>{
+        const overlay = document.getElementById('iris-overlay');
+        if(overlay) overlay.style.display='none';
+      },2000);
+    },100);
+  });
+
+  function setBlur(val){
+    currentBlur = val;
+    document.documentElement.style.setProperty('--current-blur', val+'px');
+    heroBg.style.filter = 'blur('+val+'px)';
+    document.querySelectorAll('.brand-name,.brand-sub,.focus-label').forEach(el=>{
+      el.style.filter = 'blur('+val+'px)';
+    });
+  }
+
+  function startStabilize(){
+    if(isStabilizing) return;
+    isStabilizing = true;
+    clearTimeout(releaseTimer);
+    clearInterval(stabilizeTimer);
+
+    scopeContainer.classList.remove('breathing');
+    hero.classList.add('stabilizing');
+    targetBlur = 0;
+
+    let progress = 0;
+    const duration = 800;
+    const start = performance.now();
+    const startBlur = currentBlur;
+
+    function animate(now){
+      const elapsed = now - start;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const blur = startBlur + (targetBlur - startBlur) * eased;
+      setBlur(blur);
+      progress = eased;
+
+      stabilityFill.style.width = (progress * 100) + '%';
+
+      if(t >= 1){
+        crosshair.classList.add('locked');
+        ctaBtn.classList.add('active');
+        hero.classList.add('stabilized');
+        return;
+      }
+      animFrame = requestAnimationFrame(animate);
+    }
+    cancelAnimationFrame(animFrame);
+    animFrame = requestAnimationFrame(animate);
+  }
+
+  function stopStabilize(){
+    if(!isStabilizing) return;
+    isStabilizing = false;
+    cancelAnimationFrame(animFrame);
+    clearInterval(stabilizeTimer);
+
+    crosshair.classList.remove('locked');
+    ctaBtn.classList.remove('active');
+    hero.classList.remove('stabilized','stabilizing');
+    targetBlur = 12;
+
+    let start = performance.now();
+    const startBlur = currentBlur;
+    const duration = 2000;
+
+    function animate(now){
+      const elapsed = now - start;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = t * t;
+      const blur = startBlur + (targetBlur - startBlur) * eased;
+      setBlur(blur);
+      stabilityFill.style.width = ((1 - t) * 100) + '%';
+
+      if(t >= 1){
+        scopeContainer.classList.add('breathing');
+        return;
+      }
+      animFrame = requestAnimationFrame(animate);
+    }
+    animFrame = requestAnimationFrame(animate);
+  }
+
+  // Desktop events
+  hero.addEventListener('mousedown', (e)=>{
+    if(e.target === ctaBtn) return;
+    e.preventDefault();
+    startStabilize();
+  });
+  hero.addEventListener('mouseup', stopStabilize);
+  hero.addEventListener('mouseleave', ()=>{ if(isStabilizing) stopStabilize(); });
+
+  // Touch events
+  hero.addEventListener('touchstart', (e)=>{
+    if(e.target === ctaBtn) return;
+    e.preventDefault();
+    startStabilize();
+    // Mobile: auto-release after 3s
+    clearTimeout(mobileTimeout);
+    mobileTimeout = setTimeout(stopStabilize, 3000);
+  },{passive:false});
+  hero.addEventListener('touchend',(e)=>{
+    clearTimeout(mobileTimeout);
+    stopStabilize();
+  });
+
+  // CTA button
+  ctaBtn.addEventListener('click',()=>{
+    if(ctaBtn.classList.contains('active')){
+      ctaBtn.textContent = 'Added ✓';
+      ctaBtn.style.borderColor = '#80FF91';
+      ctaBtn.style.color = '#80FF91';
+      setTimeout(()=>{
+        ctaBtn.textContent = 'Shop Now';
+        ctaBtn.style.borderColor = '';
+        ctaBtn.style.color = '';
+      },2000);
+    }
+  });
+
+  // Prevent context menu on long press
+  hero.addEventListener('contextmenu',(e)=>e.preventDefault());
+
+  // Intersection Observer for wind section
+  const windSection = document.getElementById('wind-section');
+  const observer = new IntersectionObserver((entries)=>{
+    entries.forEach(entry=>{
+      if(entry.isIntersecting){
+        entry.target.classList.add('in-view');
+      }
+    });
+  },{threshold:0.2});
+  observer.observe(windSection);
+
+  // Feature card parallax on scroll
+  const featureCards = document.querySelectorAll('.feature-card');
+  window.addEventListener('scroll',()=>{
+    const scrollY = window.scrollY;
+    const windTop = windSection.offsetTop;
+    const offset = (scrollY - windTop) * 0.03;
+    featureCards.forEach((card,i)=>{
+      const dir = i % 2 === 0 ? 1 : -1;
+      card.style.transform = `translateX(${offset * dir}px)`;
+    });
+  },{passive:true});
+
+})();
+</script>
+</body>
+</html>

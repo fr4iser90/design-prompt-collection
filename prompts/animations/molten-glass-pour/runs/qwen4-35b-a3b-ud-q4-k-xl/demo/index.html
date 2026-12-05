@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Molten Glass Pour</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    background: #111111;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+  }
+  
+  #container {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+  
+  canvas {
+    display: block;
+  }
+  
+  #info {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    color: #ff9900;
+    font-size: 12px;
+    text-shadow: 0 0 10px #ff6600;
+    z-index: 10;
+    pointer-events: none;
+  }
+  
+  .loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #ffffff;
+    font-size: 24px;
+    text-shadow: 0 0 20px #ffcc00;
+  }
+</style>
+</head>
+<body>
+<div id="container">
+  <div id="info">MOLTEN GLASS POUR — Viscosity Simulation Active</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+// Scene setup
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111111);
+scene.fog = new THREE.Fog(0x111111, 5, 15);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 2, 6);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ 
+  antialias: true, 
+  alpha: true,
+  powerPreference: 'high-performance'
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.getElementById('container').appendChild(renderer.domElement);
+
+// Environment for refraction
+const cubeRenderTarget = new THREE.WebGLCubeRenderTarget(256, {
+  format: THREE.RGBAFormat,
+  generateMipmaps: true,
+  minFilter: THREE.LinearMipmapLinearFilter
+});
+const cubeCamera = new THREE.CubeCamera(0.1, 100, cubeRenderTarget);
+scene.add(cubeCamera);
+
+// Background geometry for refraction context
+const bgGeometry = new THREE.BoxGeometry(20, 20, 20);
+const bgMaterial = new THREE.MeshStandardMaterial({
+  color: 0x222222,
+  roughness: 0.7,
+  metalness: 0.3,
+  side: THREE.BackSide
+});
+const bgMesh = new THREE.Mesh(bgGeometry, bgMaterial);
+scene.add(bgMesh);
+
+// Add some reference objects for refraction distortion
+const torusGeometry = new THREE.TorusKnotGeometry(1, 0.3, 100, 16);
+const torusMaterial = new THREE.MeshStandardMaterial({
+  color: 0x444444,
+  roughness: 0.4,
+  metalness: 0.6
+});
+const torusMesh = new THREE.Mesh(torusGeometry, torusMaterial);
+torusMesh.position.z = -3;
+scene.add(torusMesh);
+
+// Molten Glass Shader Material
+const glassVertexShader = `
+  varying vec3 vNormal;
+  varying vec3 vWorldPosition;
+  varying vec3 vViewDirection;
+  varying vec2 vUv;
+  varying float vHeight;
+  
+  uniform float time;
+  uniform float flowSpeed;
+  
+  // Simplex noise function
+  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+  vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+  
+  float snoise(vec3 v) {
+    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+    
+    vec3 i = floor(v + dot(v, C.yyy));
+    vec3 x0 = v - i + dot(i, C.xxx);
+    
+    vec3 g = step(x0.yzx, x0.xyz);
+    vec3 l = 1.0 - g;
+    vec3 i1 = min(g.xyz, l.zxy);
+    vec3 i2 = max(g.xyz, l.zxy);
+    
+    vec3 x1 = x0 - i1 + C.xxx;
+    vec3 x2 = x0 - i2 + C.yyy;
+    vec3 x3 = x0 - D.yyy;
+    
+    i = mod289(i);
+    vec4 p = permute(permute(permute(
+      i.z + vec4(0.0, i1.z, i2.z, 1.0))
+      + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+      + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+    
+    float n_ = 0.142857142857;
+    vec3 ns = n_ * D.wyz - D.xzx;
+    
+    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+    
+    vec4 x_ = floor(j * ns.z);
+    vec4 y_ = floor(j - 7.0 * x_);
+    
+    vec4 x = x_ *ns.x + ns.yyyy;
+    vec4 y = y_ *ns.x + ns.yyyy;
+    vec4 h = 1.0 - abs(x) - abs(y);
+    
+    vec4 b0 = vec4(x.xy, y.xy);
+    vec4 b1 = vec4(x.zw, y.zw);
+    
+    vec4 s0 = floor(b0)*2.0 + 1.0;
+    vec4 s1 = floor(b1)*2.0 + 1.0;
+    vec4 sh = -step(h, vec4(0.0));
+    
+    vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+    vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+    
+    vec3 p0 = vec3(a0.xy,h.x);
+    vec3 p1 = vec3(a0.zw,h.y);
+    vec3 p2 = vec3(a1.xy,h.z);
+    vec3 p3 = vec3(a1.zw,h.w);
+    
+    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+    p0 *= norm.x;
+    p1 *= norm.y;
+    p2 *= norm.z;
+    p3 *= norm.w;
+    
+    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+    m = m * m;
+    return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+  }
+  
+  void main() {
+    vUv = uv;
+    vNormal = normalize(normalMatrix * normal);
+    
+    // Viscous flow deformation
+    vec3 pos = position;
+    float flowOffset = pos.y * 0.5 + time * flowSpeed;
+    
+    // Slow, thick movement with internal currents
+    float noise1 = snoise(vec3(pos.x * 0.8, flowOffset * 0.3, pos.z * 0.8));
+    float noise2 = snoise(vec3(pos.x * 1.2 + 100.0, flowOffset * 0.5, pos.z * 1.2 + 100.0));
+    
+    // Twisting motion due to viscosity
+    float twist = sin(pos.y * 2.0 + time * 0.3) * 0.15;
+    pos.x += noise1 * 0.08 + twist * pos.y * 0.1;
+    pos.z += noise2 * 0.08 + cos(time * 0.2) * 0.05;
+    
+    // Surface tension bulges
+    float bulge = snoise(vec3(pos.x * 2.0, pos.y * 1.5 + time * 0.4, pos.z * 2.0));
+    pos += normal * bulge * 0.05;
+    
+    // Stretch downward (gravity effect on viscous fluid)
+    float stretch = smoothstep(0.0, -3.0, pos.y) * 0.3;
+    pos.y -= stretch;
+    
+    vHeight = (pos.y + 3.0) / 6.0; // Normalized height for temperature gradient
+    
+    vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+    vWorldPosition = worldPos.xyz;
+    vViewDirection = normalize(cameraPosition - worldPos.xyz);
+    
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const glassFragmentShader = `
+  uniform samplerCube envMap;
+  uniform float time;
+  uniform vec3 hotColor;
+  uniform vec3 warmColor;
+  uniform vec3 coolColor;
+  uniform float emissionIntensity;
+  
+  varying vec3 vNormal;
+  varying vec3 vWorldPosition;
+  varying vec3 vViewDirection;
+  varying vec2 vUv;
+  varying float vHeight;
+  
+  void main() {
+    // Temperature based on height (top = hot, bottom = cool)
+    float temp = smoothstep(0.0, 1.0, vHeight);
+    
+    // Color gradient: white-hot -> amber -> transparent cool
+    vec3 baseColor = mix(coolColor, warmColor, temp);
+    baseColor = mix(baseColor, hotColor, pow(temp, 2.0));
+    
+    // Refraction with IOR > 1.5
+    float ior = 1.52;
+    vec3 refractedDir = refract(-vViewDirection, vNormal, 1.0 / ior);
+    vec3 reflectedDir = reflect(-vViewDirection, vNormal);
+    
+    // Sample environment map
+    vec3 refractionColor = textureCube(envMap, refractedDir).rgb;
+    vec3 reflectionColor = textureCube(envMap, reflectedDir).rgb;
+    
+    // Fresnel effect
+    float fresnel = pow(1.0 - max(dot(vViewDirection, vNormal), 0.0), 3.0);
+    fresnel = mix(0.04, 1.0, fresnel);
+    
+    // Emission based on temperature (thermal glow)
+    vec3 emission = baseColor * emissionIntensity * pow(temp, 1.5) * 3.0;
+    
+    // Combine refraction, reflection, and emission
+    vec3 finalColor = mix(refractionColor, reflectionColor, fresnel);
+    finalColor = mix(finalColor, baseColor, 0.3);
+    finalColor += emission;
+    
+    // Internal light scattering simulation
+    float scatter = pow(max(dot(vViewDirection, vNormal), 0.0), 2.0);
+    finalColor += baseColor * scatter * temp * 0.5;
+    
+    // Opacity: more transparent when cool
+    float opacity = mix(0.6, 0.95, temp);
+    
+    gl_FragColor = vec4(finalColor, opacity);
+  }
+`;
+
+// Create molten glass geometry - a thick flowing ribbon
+const createGlassGeometry = () => {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 3, 0),
+    new THREE.Vector3(0.1, 2, 0.05),
+    new THREE.Vector3(-0.05, 1, -0.05),
+    new THREE.Vector3(0.15, 0, 0.1),
+    new THREE.Vector3(-0.1, -1, 0),
+    new THREE.Vector3(0.05, -2, -0.1),
+    new THREE.Vector3(0, -3, 0)
+  ]);
+  
+  const tubeGeometry = new THREE.TubeGeometry(curve, 64, 0.3, 32, false);
+  return tubeGeometry;
+};
+
+const glassGeometry = createGlassGeometry();
+
+const glassUniforms = {
+  envMap: { value: cubeRenderTarget.texture },
+  time: { value: 0 },
+  flowSpeed: { value: 0.15 }, // Slow, viscous flow
+  hotColor: { value: new THREE.Color(0xffffff) },
+  warmColor: { value: new THREE.Color(0xffaa00) },
+  coolColor: { value: new THREE.Color(0xa0c4d4) },
+  emissionIntensity: { value: 1.5 }
+};
+
+const glassMaterial = new THREE.ShaderMaterial({
+  vertexShader: glassVertexShader,
+  fragmentShader: glassFragmentShader,
+  uniforms: glassUniforms,
+  transparent: true,
+  side: THREE.DoubleSide
+});
+
+const glassMesh = new THREE.Mesh(glassGeometry, glassMaterial);
+glassMesh.position.y = 0;
+scene.add(glassMesh);
+
+// Source ladle/pipe at the top
+const pipeGeometry = new THREE.CylinderGeometry(0.4, 0.35, 0.5, 32);
+const pipeMaterial = new THREE.MeshStandardMaterial({
+  color: 0x333333,
+  roughness: 0.3,
+  metalness: 0.8
+});
+const pipeMesh = new THREE.Mesh(pipeGeometry, pipeMaterial);
+pipeMesh.position.set(0, 3.2, 0);
+scene.add(pipeMesh);
+
+// Lower pool where glass collects
+const poolGeometry = new THREE.CylinderGeometry(1.5, 1.5, 0.1, 64);
+const poolMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xff8800,
+  roughness: 0.1,
+  metalness: 0.0,
+  transmission: 0.5,
+  thickness: 0.5,
+  emissive: 0xff6600,
+  emissiveIntensity: 0.5
+});
+const poolMesh = new THREE.Mesh(poolGeometry, poolMaterial);
+poolMesh.position.set(0, -3.5, 0);
+scene.add(poolMesh);
+
+// Lighting - dramatic and focused
+const ambientLight = new THREE.AmbientLight(0x222222, 0.3);
+scene.add(ambientLight);
+
+const spotLight = new THREE.SpotLight(0xffaa44, 3);
+spotLight.position.set(2, 5, 3);
+spotLight.angle = Math.PI / 4;
+spotLight.penumbra = 0.5;
+spotLight.castShadow = false;
+scene.add(spotLight);
+
+const pointLight = new THREE.PointLight(0xff6600, 2, 8);
+pointLight.position.set(0, 2, 1);
+scene.add(pointLight);
+
+const pointLight2 = new THREE.PointLight(0xffffff, 1.5, 5);
+pointLight2.position.set(0, 3, 0.5);
+scene.add(pointLight2);
+
+// Post-processing
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  1.5,  // strength
+  0.4,  // radius
+  0.85  // threshold
+);
+composer.addPass(bloomPass);
+
+// Animation loop
+let time = 0;
+let frameCount = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  
+  time += 0.016; // ~60fps
+  
+  // Update uniforms
+  glassUniforms.time.value = time;
+  
+  // Subtle rotation of background objects for refraction variety
+  torusMesh.rotation.x = time * 0.1;
+  torusMesh.rotation.y = time * 0.15;
+  
+  // Pulsing light intensity (simulating heat variation)
+  pointLight.intensity = 2 + Math.sin(time * 2) * 0.3;
+  pointLight2.intensity = 1.5 + Math.cos(time * 1.5) * 0.2;
+  
+  // Pool ripple effect
+  poolMesh.scale.x = 1 + Math.sin(time * 0.5) * 0.02;
+  poolMesh.scale.z = 1 + Math.cos(time * 0.5) * 0.02;
+  
+  // Update cube camera occasionally for refraction
+  if (frameCount % 10 === 0) {
+    glassMesh.visible = false;
+    cubeCamera.position.copy(glassMesh.position);
+    cubeCamera.update(renderer, scene);
+    glassMesh.visible = true;
+  }
+  
+  frameCount++;
+  
+  composer.render();
+}
+
+// Handle resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Initial cube camera update
+cubeCamera.position.set(0, 0, 0);
+glassMesh.visible = false;
+cubeCamera.update(renderer, scene);
+glassMesh.visible = true;
+
+// Start animation
+animate();
+
+console.log('🔥 Molten Glass Pour initialized');
+console.log('Viscosity parameters: High');
+console.log('IOR: 1.52');
+console.log('Refraction: Enabled');
+</script>
+</body>
+</html>

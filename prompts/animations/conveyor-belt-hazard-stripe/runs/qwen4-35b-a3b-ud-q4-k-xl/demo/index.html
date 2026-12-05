@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conveyor Belt Hazard Stripe</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1A1A1A;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* ── Conveyor Belt ── */
+  .belt-container {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 350vmax;
+    height: 340px;
+    transform: translate(-50%, -50%) rotate(-30deg);
+    overflow: hidden;
+  }
+
+  .belt-surface {
+    width: 100%;
+    height: 100%;
+    background:
+      repeating-linear-gradient(
+        90deg,
+        transparent 0px,
+        rgba(255,255,255,0.015) 1px,
+        transparent 2px,
+        transparent 6px
+      ),
+      linear-gradient(
+        to bottom,
+        #111 0%, #1a1a1a 3%, #222 6%, #1c1c1c 10%,
+        #1a1a1a 20%, #1e1e1e 30%, #1a1a1a 40%,
+        #1d1d1d 50%, #1a1a1a 60%, #1e1e1e 70%,
+        #1a1a1a 80%, #1c1c1c 90%, #1a1a1a 97%, #111 100%
+      );
+    animation: beltMove 2s linear infinite;
+    position: relative;
+  }
+
+  @keyframes beltMove {
+    from { background-position: 0 0, 0 0; }
+    to   { background-position: -60px 0, 0 0; }
+  }
+
+  /* Belt edge lines */
+  .belt-edge-top, .belt-edge-bottom {
+    position: absolute;
+    left: 0; right: 0;
+    height: 3px;
+    background: #0d0d0d;
+    z-index: 2;
+  }
+  .belt-edge-top { top: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.7); }
+  .belt-edge-bottom { bottom: 0; box-shadow: 0 -2px 6px rgba(0,0,0,0.7); }
+
+  /* ── Hazard Stripes ── */
+  .stripes-layer {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .stripe {
+    position: absolute;
+    height: 100%;
+    width: 30px;
+    background: #FFD700;
+    box-shadow:
+      inset 3px 0 6px rgba(0,0,0,0.3),
+      inset -3px 0 6px rgba(0,0,0,0.3),
+      0 0 15px rgba(255,215,0,0.15);
+  }
+
+  /* Diagonal hazard hatching on stripes */
+  .stripe::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 4px,
+      rgba(0,0,0,0.12) 4px,
+      rgba(0,0,0,0.12) 8px
+    );
+  }
+
+  /* Stripe glow when near laser */
+  .stripe.detected {
+    box-shadow:
+      inset 3px 0 6px rgba(0,0,0,0.3),
+      inset -3px 0 6px rgba(0,0,0,0.3),
+      0 0 30px rgba(255,215,0,0.5),
+      0 0 60px rgba(255,215,0,0.2);
+  }
+
+  /* ── Scanner Gate ── */
+  .gate-wrapper {
+    position: absolute;
+    top: 50%;
+    left: 55%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    animation: gateVibrate 0.08s linear infinite alternate;
+  }
+
+  @keyframes gateVibrate {
+    0%   { transform: translate(-50%, -50%) translate(0, 0); }
+    25%  { transform: translate(-50%, -50%) translate(0.5px, -0.5px); }
+    50%  { transform: translate(-50%, -50%) translate(-0.5px, 0.5px); }
+    75%  { transform: translate(-50%, -50%) translate(0.5px, 0.5px); }
+    100% { transform: translate(-50%, -50%) translate(-0.5px, -0.5px); }
+  }
+
+  .gate {
+    position: relative;
+    width: 100px;
+    height: 380px;
+  }
+
+  .gate-pillar {
+    position: absolute;
+    bottom: 0;
+    width: 18px;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      #606060 0%, #909090 20%, #a8a8a8 40%, #b0b0b0 50%,
+      #a8a8a8 60%, #909090 80%, #606060 100%
+    );
+    border-radius: 3px 3px 0 0;
+    box-shadow:
+      2px 0 8px rgba(0,0,0,0.5),
+      -2px 0 8px rgba(0,0,0,0.5),
+      inset 0 0 20px rgba(255,255,255,0.05);
+  }
+  .gate-pillar.left  { left: 0; }
+  .gate-pillar.right { right: 0; }
+
+  /* Pillar bolt details */
+  .gate-pillar::before,
+  .gate-pillar::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 3px 3px, #c0c0c0, #707070);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.4);
+  }
+  .gate-pillar::before { top: 30px; }
+  .gate-pillar::after  { top: 60px; }
+
+  .gate-crossbar {
+    position: absolute;
+    top: 0;
+    left: -5px;
+    right: -5px;
+    height: 40px;
+    background: linear-gradient(
+      to bottom,
+      #707070 0%, #a0a0a0 15%, #b0b0b0 50%, #a0a0a0 85%, #707070 100%
+    );
+    border-radius: 4px 4px 2px 2px;
+    box-shadow:
+      0 3px 10px rgba(0,0,0,0.5),
+      inset 0 1px 0 rgba(255,255,255,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+
+  /* Warning label on crossbar */
+  .gate-label {
+    font-size: 7px;
+    letter-spacing: 2px;
+    color: #FFD700;
+    text-transform: uppercase;
+    font-weight: bold;
+    text-shadow: 0 0 4px rgba(255,215,0,0.3);
+  }
+
+  /* Sensor eyes */
+  .sensor-eye {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 4px 4px, #ff3333, #990000);
+    box-shadow: 0 0 6px rgba(255,0,0,0.4), inset 0 0 3px rgba(255,100,100,0.3);
+    top: 50px;
+    z-index: 3;
+  }
+  .sensor-eye.left  { left: 3px; }
+  .sensor-eye.right { right: 3px; }
+
+  /* ── Laser Beam ── */
+  .laser-beam {
+    position: absolute;
+    top: 50%;
+    left: -200vmax;
+    width: 400vmax;
+    height: 2px;
+    z-index: 5;
+    pointer-events: none;
+    transform-origin: center center;
+  }
+
+  .laser-core {
+    width: 100%;
+    height: 2px;
+    background: #FF0000;
+    box-shadow:
+      0 0 4px #FF0000,
+      0 0 8px rgba(255,0,0,0.6),
+      0 0 15px rgba(255,0,0,0.3),
+      0 0 30px rgba(255,0,0,0.1);
+  }
+
+  .laser-glow {
+    position: absolute;
+    top: -4px;
+    left: 0;
+    width: 100%;
+    height: 10px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      rgba(255,0,0,0.06),
+      rgba(255,0,0,0.12),
+      rgba(255,0,0,0.06),
+      transparent
+    );
+  }
+
+  /* Laser bounce animation */
+  .laser-beam.bounce {
+    animation: laserBounce 0.35s cubic-bezier(0.15, 1.2, 0.4, 1) forwards;
+  }
+
+  @keyframes laserBounce {
+    0%   { transform: translateY(0); }
+    15%  { transform: translateY(-6px); }
+    35%  { transform: translateY(3px); }
+    55%  { transform: translateY(-2px); }
+    75%  { transform: translateY(1px); }
+    100% { transform: translateY(0); }
+  }
+
+  /* ── Counter Display ── */
+  .counter-panel {
+    position: absolute;
+    top: -65px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #111;
+    border: 2px solid #555;
+    border-radius: 4px;
+    padding: 4px 10px;
+    min-width: 60px;
+    text-align: center;
+    box-shadow:
+      0 2px 8px rgba(0,0,0,0.6),
+      inset 0 0 10px rgba(0,0,0,0.5);
+  }
+
+  .counter-label {
+    font-size: 7px;
+    color: #666;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .counter-value {
+    font-size: 22px;
+    color: #FFFFFF;
+    letter-spacing: 2px;
+    line-height: 1;
+    transition: none;
+  }
+
+  .counter-value.flicker {
+    animation: counterFlicker 0.15s steps(1) forwards;
+  }
+
+  @keyframes counterFlicker {
+    0%   { opacity: 1; color: #FFFFFF; }
+    20%  { opacity: 0.2; color: #888; }
+    40%  { opacity: 1; color: #FFFFFF; }
+    60%  { opacity: 0.3; color: #aaa; }
+    80%  { opacity: 1; color: #FFFFFF; }
+    100% { opacity: 1; color: #FFFFFF; }
+  }
+
+  /* Scan line effect on counter */
+  .counter-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    border-radius: 2px;
+  }
+
+  /* ── Ambient noise overlay ── */
+  .noise-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 150px 150px;
+  }
+
+  /* ── Vignette ── */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%);
+  }
+
+  /* ── Brand watermark ── */
+  .brand-tag {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 101;
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: #444;
+    white-space: nowrap;
+  }
+
+  /* ── Reduced motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .belt-surface { animation-duration: 8s; }
+    .gate-wrapper { animation: none; }
+    .laser-beam.bounce { animation: none; }
+    .counter-value.flicker { animation: none; }
+  }
+
+  /* ── Mobile adjustments ── */
+  @media (max-width: 600px) {
+    .belt-container { height: 220px; }
+    .gate { width: 70px; height: 260px; }
+    .gate-pillar { width: 13px; }
+    .gate-crossbar { height: 30px; left: -3px; right: -3px; }
+    .gate-label { font-size: 5.5px; letter-spacing: 1px; }
+    .counter-panel { top: -52px; padding: 3px 7px; min-width: 48px; }
+    .counter-value { font-size: 16px; }
+    .counter-label { font-size: 5.5px; }
+    .sensor-eye { width: 7px; height: 7px; top: 40px; }
+    .brand-tag { font-size: 8px; letter-spacing: 3px; bottom: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <!-- Conveyor Belt -->
+  <div class="belt-container" id="beltContainer">
+    <div class="belt-surface"></div>
+    <div class="belt-edge-top"></div>
+    <div class="belt-edge-bottom"></div>
+    <div class="stripes-layer" id="stripesLayer"></div>
+  </div>
+
+  <!-- Laser Beam -->
+  <div class="laser-beam" id="laserBeam">
+    <div class="laser-glow"></div>
+    <div class="laser-core"></div>
+  </div>
+
+  <!-- Scanner Gate -->
+  <div class="gate-wrapper" id="gateWrapper">
+    <div class="gate">
+      <div class="gate-pillar left"></div>
+      <div class="gate-pillar right"></div>
+      <div class="sensor-eye left"></div>
+      <div class="sensor-eye right"></div>
+      <div class="gate-crossbar">
+        <span class="gate-label">⚠ SCAN ZONE</span>
+      </div>
+      <div class="counter-panel">
+        <div class="counter-label">Scanned</div>
+        <div class="counter-value" id="counterValue">0000</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="vignette"></div>
+<div class="noise-overlay"></div>
+<div class="brand-tag">Conveyor Belt Hazard Stripe</div>
+
+<script>
+(function() {
+  const STRIPE_COUNT = 12;
+  const SPACING_PX = 120;
+  const BELT_SPEED = 60; // px/s — matches ~2s for pattern repeat with spacing
+  const BELT_ROTATION_DEG = -30;
+  const BELT_WIDTH_VMAX = 350;
+
+  const stripesLayer = document.getElementById('stripesLayer');
+  const laserBeam = document.getElementById('laserBeam');
+  const counterValue = document.getElementById('counterValue');
+  const beltContainer = document.getElementById('beltContainer');
+
+  let stripes = [];
+  let count = 0;
+  let lastTime = null;
+  let offset = 0;
+  let totalTravel;
+  let laserXScreen;
+  let angleRad;
+  let containerRect;
+
+  // Create stripe elements
+  for (let i = 0; i < STRIPE_COUNT; i++) {
+    const el = document.createElement('div');
+    el.className = 'stripe';
+    stripesLayer.appendChild(el);
+    stripes.push({ el, detected: false });
+  }
+
+  function computeGeometry() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const beltW = (BELT_WIDTH_VMAX / 100) * vw;
+    totalTravel = STRIPE_COUNT * SPACING_PX;
+
+    // Laser X in screen coords: gate is at 55% viewport width
+    laserXScreen = vw * 0.55;
+
+    // Belt center in screen coords
+    const beltCenterX = vw * 0.5;
+    const beltCenterY = vh * 0.5;
+
+    angleRad = (BELT_ROTATION_DEG * Math.PI) / 180;
+    const cosA = Math.cos(angleRad);
+
+    // Distance along belt-local x-axis from belt center to laser screen-x
+    // Using inverse rotation: local_x ≈ (screenX - centerX) / cos(angle)
+    const distFromCenter = (laserXScreen - beltCenterX) / cosA;
+
+    // Convert to position within the stripe layer (which starts at belt left edge)
+    const beltLocalX = beltW / 2 + distFromCenter;
+
+    return { beltW, beltLocalX };
+  }
+
+  let geom = computeGeometry();
+
+  function updateStripes(dt) {
+    offset = (offset + BELT_SPEED * dt) % totalTravel;
+
+    const beltW = geom.beltW;
+    const laserLocalX = geom.beltLocalX;
+
+    for (let i = 0; i < STRIPE_COUNT; i++) {
+      const s = stripes[i];
+      const baseX = i * SPACING_PX;
+      let x = ((baseX - offset) % totalTravel + totalTravel) % totalTravel;
+      x -= 60; // start off-screen left
+
+      s.el.style.transform = `translateX(${x}px)`;
+
+      // Detection check: does this stripe overlap the laser position?
+      const stripeLeft = x;
+      const stripeRight = x + 30;
+      const overlapsLaser = stripeLeft <= laserLocalX && stripeRight >= laserLocalX;
+
+      if (overlapsLaser && !s.detected) {
+        s.detected = true;
+        s.el.classList.add('detected');
+        triggerDetection();
+      } else if (!overlapsLaser && s.detected) {
+        s.detected = false;
+        s.el.classList.remove('detected');
+      }
+    }
+  }
+
+  function triggerDetection() {
+    // Laser bounce
+    laserBeam.classList.remove('bounce');
+    void laserBeam.offsetWidth; // force reflow
+    laserBeam.classList.add('bounce');
+
+    // Counter increment with flicker
+    count++;
+    counterValue.textContent = String(count).padStart(4, '0');
+    counterValue.classList.remove('flicker');
+    void counterValue.offsetWidth;
+    counterValue.classList.add('flicker');
+  }
+
+  // Remove bounce class after animation
+  laserBeam.addEventListener('animationend', () => {
+    laserBeam.classList.remove('bounce');
+  });
+
+  counterValue.addEventListener('animationend', () => {
+    counterValue.classList.remove('flicker');
+  });
+
+  function loop(time) {
+    if (lastTime === null) lastTime = time;
+    const dt = Math.min((time - lastTime) / 1000, 0.05); // cap delta
+    lastTime = time;
+
+    updateStripes(dt);
+    requestAnimationFrame(loop);
+  }
+
+  // Handle resize
+  window.addEventListener('resize', () => {
+    geom = computeGeometry();
+  });
+
+  // Position laser beam vertically at gate center
+  function positionLaser() {
+    const gateWrapper = document.getElementById('gateWrapper');
+    const rect = gateWrapper.getBoundingClientRect();
+    laserBeam.style.top = (rect.top + rect.height / 2) + 'px';
+  }
+
+  positionLaser();
+  window.addEventListener('resize', positionLaser);
+
+  requestAnimationFrame(loop);
+})();
+</script>
+
+</body>
+</html>

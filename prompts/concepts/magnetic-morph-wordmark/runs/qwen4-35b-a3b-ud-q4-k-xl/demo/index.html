@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAGNET — Magnetic Morph Wordmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    cursor: default;
+  }
+
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .wordmark-wrap {
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .wordmark {
+    display: flex;
+    gap: 0.04em;
+    font-size: clamp(64px, 15vw, 200px);
+    font-weight: 700;
+    color: #111111;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
+  .letter {
+    display: inline-block;
+    will-change: transform;
+    transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    transform-origin: center bottom;
+  }
+
+  .letter.active {
+    transition: none;
+  }
+
+  .underline-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .subtitle {
+    position: absolute;
+    bottom: -48px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: clamp(10px, 1.4vw, 14px);
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: #999;
+    white-space: nowrap;
+    opacity: 0;
+    animation: fadeSubtitle 1s 0.5s ease forwards;
+  }
+
+  @keyframes fadeSubtitle {
+    to { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .letter {
+      transition: none !important;
+      transform: none !important;
+    }
+    .subtitle {
+      animation: none;
+      opacity: 1;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="wordmark-wrap" id="wrap">
+    <div class="wordmark" id="wordmark"></div>
+    <canvas class="underline-canvas" id="trailCanvas"></canvas>
+    <div class="subtitle">Magnetic Morph Identity</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TEXT = 'MAGNET';
+  const wordmark = document.getElementById('wordmark');
+  const wrap = document.getElementById('wrap');
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('trailCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Build letters
+  const letters = [];
+  for (let i = 0; i < TEXT.length; i++) {
+    const span = document.createElement('span');
+    span.className = 'letter';
+    span.textContent = TEXT[i];
+    span.dataset.index = i;
+    wordmark.appendChild(span);
+    letters.push({ el: span, cx: 0, cy: 0 });
+  }
+
+  // Canvas sizing
+  function resizeCanvas() {
+    const rect = wrap.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr + 200;
+    canvas.style.width = rect.width + 'px';
+    canvas.style.height = (rect.height + 200 / dpr) + 'px';
+    ctx.scale(dpr, dpr);
+    updateLetterCenters();
+  }
+
+  function updateLetterCenters() {
+    const wrapRect = wrap.getBoundingClientRect();
+    letters.forEach(l => {
+      const r = l.el.getBoundingClientRect();
+      l.cx = r.left + r.width / 2 - wrapRect.left;
+      l.cy = r.top + r.height / 2 - wrapRect.top;
+    });
+  }
+
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  // Trail points
+  const trailPoints = [];
+  const MAX_TRAIL = 40;
+  let trailActive = false;
+
+  // Mouse state
+  let mouseX = -9999, mouseY = -9999;
+  let isHovering = false;
+  let rafId = null;
+
+  // Current transforms for spring interpolation
+  const currentTransforms = letters.map(() => ({ x: 0, y: 0, skewX: 0, skewY: 0, rot: 0 }));
+  const targetTransforms = letters.map(() => ({ x: 0, y: 0, skewX: 0, skewY: 0, rot: 0 }));
+
+  const MAGNETIC_RADIUS_FACTOR = 2.8; // radius multiplier of font size
+  const CENTER_STRENGTH = 0.4;
+  const ADJACENT_STRENGTH = 0.2;
+  const MAX_DISPLACEMENT = 30;
+  const MAX_SKEW = 8;
+  const MAX_ROTATION = 6;
+
+  function getFontPxSize() {
+    return parseFloat(getComputedStyle(wordmark).fontSize);
+  }
+
+  function handleMouseMove(e) {
+    const wrapRect = wrap.getBoundingClientRect();
+    mouseX = e.clientX - wrapRect.left;
+    mouseY = e.clientY - wrapRect.top;
+
+    if (!isHovering) {
+      isHovering = true;
+      letters.forEach(l => l.el.classList.add('active'));
+    }
+
+    // Add trail point
+    trailPoints.push({ x: mouseX, y: mouseY, age: 0, alpha: 1 });
+    if (trailPoints.length > MAX_TRAIL) trailPoints.shift();
+    trailActive = true;
+  }
+
+  function handleMouseLeave() {
+    isHovering = false;
+    mouseX = -9999;
+    mouseY = -9999;
+
+    // Reset targets
+    for (let i = 0; i < letters.length; i++) {
+      targetTransforms[i].x = 0;
+      targetTransforms[i].y = 0;
+      targetTransforms[i].skewX = 0;
+      targetTransforms[i].skewY = 0;
+      targetTransforms[i].rot = 0;
+      letters[i].el.classList.remove('active');
+    }
+
+    setTimeout(() => {
+      trailActive = false;
+    }, 300);
+  }
+
+  stage.addEventListener('mousemove', handleMouseMove, { passive: true });
+  stage.addEventListener('mouseleave', handleMouseLeave);
+
+  // Touch support
+  stage.addEventListener('touchmove', (e) => {
+    const touch = e.touches[0];
+    handleMouseMove({ clientX: touch.clientX, clientY: touch.clientY });
+  }, { passive: true });
+
+  stage.addEventListener('touchend', handleMouseLeave);
+
+  function computeTargets() {
+    if (prefersReducedMotion) return;
+
+    const fontPx = getFontPxSize();
+    const magneticRadius = fontPx * MAGNETIC_RADIUS_FACTOR;
+
+    for (let i = 0; i < letters.length; i++) {
+      const l = letters[i];
+      const dx = mouseX - l.cx;
+      const dy = mouseY - l.cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < magneticRadius && dist > 0) {
+        const proximity = 1 - (dist / magneticRadius);
+        const falloff = proximity * proximity; // quadratic falloff for organic feel
+
+        // Determine strength based on distance from cursor's nearest letter
+        let nearestIdx = 0;
+        let nearestDist = Infinity;
+        for (let j = 0; j < letters.length; j++) {
+          const jd = Math.abs(mouseX - letters[j].cx);
+          if (jd < nearestDist) {
+            nearestDist = jd;
+            nearestIdx = j;
+          }
+        }
+
+        let strength;
+        if (i === nearestIdx) {
+          strength = CENTER_STRENGTH;
+        } else if (Math.abs(i - nearestIdx) === 1) {
+          strength = ADJACENT_STRENGTH;
+        } else {
+          strength = ADJACENT_STRENGTH * 0.3;
+        }
+
+        const displacement = Math.min(dist * strength * falloff, MAX_DISPLACEMENT);
+        const angle = Math.atan2(dy, dx);
+
+        const tx = Math.cos(angle) * displacement;
+        const ty = Math.sin(angle) * displacement * 0.5; // less vertical movement to maintain baseline feel
+
+        // Skew based on horizontal pull direction
+        const skewAmount = (dx / magneticRadius) * MAX_SKEW * falloff * strength;
+        const rotAmount = (dx / magneticRadius) * MAX_ROTATION * falloff * strength * 0.5;
+
+        targetTransforms[i].x = tx;
+        targetTransforms[i].y = ty;
+        targetTransforms[i].skewX = -skewAmount;
+        targetTransforms[i].skewY = 0;
+        targetTransforms[i].rot = rotAmount;
+      } else {
+        targetTransforms[i].x = 0;
+        targetTransforms[i].y = 0;
+        targetTransforms[i].skewX = 0;
+        targetTransforms[i].skewY = 0;
+        targetTransforms[i].rot = 0;
+      }
+    }
+  }
+
+  function drawTrail() {
+    const dpr = window.devicePixelRatio || 1;
+    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+
+    if (trailPoints.length < 2) return;
+
+    // Age and filter
+    for (let i = trailPoints.length - 1; i >= 0; i--) {
+      trailPoints[i].age += 1;
+      trailPoints[i].alpha = Math.max(0, 1 - trailPoints[i].age / 25);
+      if (trailPoints[i].alpha <= 0) {
+        trailPoints.splice(i, 1);
+      }
+    }
+
+    if (trailPoints.length < 2) return;
+
+    // Draw smooth trail
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (let i = 1; i < trailPoints.length; i++) {
+      const p0 = trailPoints[i - 1];
+      const p1 = trailPoints[i];
+      const alpha = p1.alpha * 0.8;
+
+      if (alpha <= 0) continue;
+
+      ctx.beginPath();
+      ctx.strokeStyle = `rgba(0, 85, 255, ${alpha})`;
+      ctx.lineWidth = Math.max(1, 2.5 * p1.alpha);
+
+      // Smooth curve using midpoints
+      if (i >= 2) {
+        const prev = trailPoints[i - 2];
+        const mx0 = (prev.x + p0.x) / 2;
+        const my0 = (prev.y + p0.y) / 2;
+        const mx1 = (p0.x + p1.x) / 2;
+        const my1 = (p0.y + p1.y) / 2;
+        ctx.moveTo(mx0, my0);
+        ctx.quadraticCurveTo(p0.x, p0.y, mx1, my1);
+      } else {
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+      }
+
+      ctx.stroke();
+    }
+
+    // Glow at cursor position
+    if (trailPoints.length > 0 && isHovering) {
+      const last = trailPoints[trailPoints.length - 1];
+      const gradient = ctx.createRadialGradient(last.x, last.y, 0, last.x, last.y, 20);
+      gradient.addColorStop(0, 'rgba(0, 85, 255, 0.15)');
+      gradient.addColorStop(1, 'rgba(0, 85, 255, 0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Spring-like interpolation for smooth motion
+  const SPRING_FACTOR = 0.15;
+
+  function animate() {
+    computeTargets();
+
+    for (let i = 0; i < letters.length; i++) {
+      const cur = currentTransforms[i];
+      const tgt = targetTransforms[i];
+
+      // Lerp toward target
+      if (isHovering) {
+        cur.x += (tgt.x - cur.x) * 0.25;
+        cur.y += (tgt.y - cur.y) * 0.25;
+        cur.skewX += (tgt.skewX - cur.skewX) * 0.2;
+        cur.rot += (tgt.rot - cur.rot) * 0.2;
+      } else {
+        // Faster snap-back with slight overshoot simulation
+        cur.x *= 0.88;
+        cur.y *= 0.88;
+        cur.skewX *= 0.88;
+        cur.rot *= 0.88;
+
+        // Snap to zero when close enough
+        if (Math.abs(cur.x) < 0.1) cur.x = 0;
+        if (Math.abs(cur.y) < 0.1) cur.y = 0;
+        if (Math.abs(cur.skewX) < 0.05) cur.skewX = 0;
+        if (Math.abs(cur.rot) < 0.05) cur.rot = 0;
+      }
+
+      const t = `translate(${cur.x}px, ${cur.y}px) skewX(${cur.skewX}deg) rotate(${cur.rot}deg)`;
+      letters[i].el.style.transform = t;
+    }
+
+    drawTrail();
+    rafId = requestAnimationFrame(animate);
+  }
+
+  if (!prefersReducedMotion) {
+    rafId = requestAnimationFrame(animate);
+  }
+
+  // Recalculate centers on font load
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      resizeCanvas();
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conveyor Gate Scan Sync</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--green:#00FF41;--belt:#333;--box:#998877;--label:#F0F0F0;--red:#FF3333}
+html,body{height:100%;overflow:hidden;background:var(--belt);font-family:'Space Mono','Courier New',monospace;color:#fff}
+
+.scene{display:flex;width:100%;height:100vh;position:relative}
+
+/* ── Background texture ── */
+.bg-noise{position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.06;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:128px 128px}
+
+/* ── Conveyor area (left) ── */
+.conveyor-area{flex:0 0 60%;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:linear-gradient(180deg,#2a2a2a 0%,#333 30%,#3a3a3a 50%,#333 70%,#2a2a2a 100%)}
+
+.belt-track{position:absolute;bottom:0;left:0;right:0;height:46%;
+  background:repeating-linear-gradient(90deg,#2e2e2e 0px,#2e2e2e 38px,#383838 38px,#383838 40px);
+  border-top:3px solid #444;animation:beltScroll .5s linear infinite}
+@keyframes beltScroll{to{background-position-x:-40px}}
+
+.belt-rail{position:absolute;height:6px;background:linear-gradient(90deg,#555,#666,#555);border-radius:3px;z-index:2}
+.belt-rail.top{top:53%;left:0;right:0}
+.belt-rail.bot{bottom:12%;left:0;right:0}
+
+.gate-frame{position:absolute;top:10%;left:50%;transform:translateX(-50%);width:160px;height:55%;z-index:5;pointer-events:none}
+.gate-frame::before,.gate-frame::after{content:'';position:absolute;top:0;bottom:0;width:8px;background:linear-gradient(180deg,#555,#3a3a3a);border-radius:2px}
+.gate-frame::before{left:0}
+.gate-frame::after{right:0}
+.gate-top{position:absolute;top:0;left:-4px;right:-4px;height:10px;background:linear-gradient(90deg,#555,#666,#555);border-radius:2px;z-index:6}
+.gate-led{position:absolute;top:14px;width:6px;height:6px;border-radius:50%;z-index:7}
+.gate-led.l{left:2px}.gate-led.r{right:2px}
+
+/* ── Box ── */
+.box-wrapper{position:absolute;z-index:3;will-change:transform}
+
+.box{position:relative;width:120px;height:100px;transform-style:preserve-3d;perspective:600px}
+.box-front{position:absolute;width:120px;height:100px;background:var(--box);border:1px solid #7a6b5a;border-radius:2px;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;z-index:2}
+.box-top{position:absolute;width:120px;height:28px;background:#a89580;transform:skewX(-30deg);transform-origin:bottom left;
+  top:-28px;left:14px;border:1px solid #8a7b6a;border-radius:2px 2px 0 0}
+.box-right{position:absolute;width:28px;height:100px;background:#8a7560;transform:skewY(-30deg);transform-origin:top left;
+  top:-14px;left:120px;border:1px solid #7a6550;border-radius:0 2px 2px 0}
+
+.label{width:90px;height:55px;background:var(--label);border-radius:2px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;position:relative}
+.label-text{font-size:5px;font-weight:700;color:#333;letter-spacing:.5px;text-align:center}
+.barcode-area{flex:1;display:flex;align-items:flex-end;gap:0;position:relative;padding:0 2px}
+.bar{background:#111;height:100%;flex-shrink:0}
+
+.flash-overlay{position:absolute;inset:0;background:#fff;opacity:0;z-index:10;border-radius:2px;pointer-events:none}
+
+/* ── Laser line ── */
+.laser-line{position:absolute;left:-10px;right:-10px;height:3px;z-index:8;opacity:0;
+  background:var(--green);box-shadow:0 0 8px var(--green),0 0 20px rgba(0,255,65,.3);border-radius:2px;will-change:transform,top}
+
+/* ── Data panel (right) ── */
+.data-panel{flex:0 0 40%;display:flex;flex-direction:column;justify-content:center;padding:30px 24px;
+  background:linear-gradient(135deg,#2a2a2a 0%,#222 100%);border-left:2px solid #444;position:relative;overflow:hidden}
+.data-panel::before{content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent 0px,transparent 3px,rgba(0,255,65,.015) 3px,rgba(0,255,65,.015) 4px);
+  pointer-events:none}
+
+.panel-header{font-size:10px;color:#666;letter-spacing:3px;margin-bottom:20px;text-transform:uppercase;
+  border-bottom:1px solid #444;padding-bottom:8px}
+.brand-title{font-size:clamp(14px,2.2vw,22px);font-weight:700;color:var(--green);letter-spacing:2px;margin-bottom:24px;
+  text-shadow:0 0 10px rgba(0,255,65,.3);text-transform:uppercase;line-height:1.3}
+
+.status-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-height:22px}
+.status-label{font-size:11px;color:#888;white-space:nowrap}
+.status-value{font-size:13px;font-weight:700;color:var(--green);white-space:nowrap}
+.status-value.dim{color:#555}
+
+.id-display{font-size:clamp(13px,1.8vw,18px);font-weight:700;color:var(--green);margin:16px 0;min-height:28px;
+  letter-spacing:1px;overflow:hidden;white-space:nowrap}
+
+.confirmed-badge{display:inline-block;background:var(--green);color:#111;font-size:10px;font-weight:700;
+  padding:2px 8px;border-radius:2px;letter-spacing:1px;margin-left:8px;vertical-align:middle}
+
+/* ── Waveform ── */
+.waveform-container{display:flex;align-items:flex-end;gap:2px;height:30px;margin-top:16px}
+.wave-bar{width:3px;background:var(--green);border-radius:1px;transition:height .05s steps(2);opacity:.7}
+
+.counter-row{margin-top:20px;font-size:10px;color:#555;letter-spacing:1px}
+.counter-val{color:var(--green);font-weight:700}
+
+/* ── Scanning animation blink ── */
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.scanning-blink{animation:blink .15s steps(1) infinite}
+
+/* ── Confirmed slide-in ── */
+@keyframes slideInSteps{from{transform:translateX(20px);opacity:0}to{transform:translateX(0);opacity:1}}
+.confirmed-anim{animation:slideInSteps .12s steps(4) forwards}
+
+/* ── Bar light-up effect ── */
+@keyframes barLight{0%{background:#111}30%{background:var(--green);box-shadow:0 0 4px var(--green)}100%{background:#111}}
+
+/* ── Reduced motion ── */
+@media(prefers-reduced-motion:reduce){
+  .belt-track{animation:none!important}
+  .scanning-blink{animation:none!important}
+  *{transition:none!important;animation-duration:0.01ms!important}
+}
+
+/* ── Mobile ── */
+@media(max-width:768px){
+  .scene{flex-direction:column}
+  .conveyor-area{flex:0 0 55%}
+  .data-panel{flex:1;border-left:none;border-top:2px solid #444;padding:16px 20px}
+  .brand-title{font-size:16px;margin-bottom:12px}
+  .panel-header{margin-bottom:10px;font-size:9px}
+  .id-display{font-size:14px;margin:8px 0}
+  .waveform-container{height:20px;margin-top:8px}
+  .counter-row{margin-top:10px}
+  .gate-frame{width:130px}
+}
+</style>
+</head>
+<body>
+<div class="bg-noise"></div>
+<div class="scene">
+  <!-- Conveyor Area -->
+  <div class="conveyor-area">
+    <div class="belt-track"></div>
+    <div class="belt-rail top"></div>
+    <div class="belt-rail bot"></div>
+    <div class="gate-frame">
+      <div class="gate-top"></div>
+      <div class="gate-led l" id="ledL"></div>
+      <div class="gate-led r" id="ledR"></div>
+    </div>
+
+    <div class="box-wrapper" id="boxWrapper">
+      <div class="box">
+        <div class="box-top"></div>
+        <div class="box-right"></div>
+        <div class="box-front" id="boxFront">
+          <div class="label">
+            <div class="label-text">PKG-8842-X</div>
+            <div class="barcode-area" id="barcodeArea"></div>
+          </div>
+          <div class="flash-overlay" id="flashOverlay"></div>
+          <div class="laser-line" id="laserLine"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Panel -->
+  <div class="data-panel">
+    <div class="panel-header">GATE-07 &middot; THROUGHPUT MONITOR</div>
+    <div class="brand-title">Conveyor Gate<br>Scan Sync</div>
+
+    <div class="status-row">
+      <span class="status-label">STATUS:</span>
+      <span class="status-value" id="statusText">READY</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">SENSOR:</span>
+      <span class="status-value dim" id="sensorText">—</span>
+    </div>
+
+    <div class="id-display" id="idDisplay">&nbsp;</div>
+
+    <div class="waveform-container" id="waveform"></div>
+
+    <div class="counter-row">THROUGHPUT: <span class="counter-val" id="counterVal">0</span> PKG/MIN</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Generate barcode bars
+  const barcodeArea = document.getElementById('barcodeArea');
+  const barWidths = [2,1,3,1,2,2,1,3,1,1,2,3,1,2,1,1,3,2,1,2,3,1,1,2,1,3,1,2,1,1];
+  const bars = [];
+  barWidths.forEach(w => {
+    const b = document.createElement('div');
+    b.className = 'bar';
+    b.style.width = w + 'px';
+    barcodeArea.appendChild(b);
+    bars.push(b);
+  });
+
+  // Waveform bars
+  const waveformEl = document.getElementById('waveform');
+  const waveBars = [];
+  for(let i = 0; i < 24; i++){
+    const wb = document.createElement('div');
+    wb.className = 'wave-bar';
+    wb.style.height = '2px';
+    waveformEl.appendChild(wb);
+    waveBars.push(wb);
+  }
+
+  const boxWrapper = document.getElementById('boxWrapper');
+  const laserLine = document.getElementById('laserLine');
+  const flashOverlay = document.getElementById('flashOverlay');
+  const statusText = document.getElementById('statusText');
+  const sensorText = document.getElementById('sensorText');
+  const idDisplay = document.getElementById('idDisplay');
+  const counterVal = document.getElementById('counterVal');
+  const ledL = document.getElementById('ledL');
+  const ledR = document.getElementById('ledR');
+
+  let scanCount = 0;
+  let loopId = null;
+
+  function setLed(color){
+    ledL.style.background = color;
+    ledL.style.boxShadow = color === '#00FF41' ? '0 0 6px #00FF41' : 'none';
+    ledR.style.background = color;
+    ledR.style.boxShadow = color === '#00FF41' ? '0 0 6px #00FF41' : 'none';
+  }
+
+  function resetState(){
+    statusText.textContent = 'READY';
+    statusText.classList.remove('scanning-blink','confirmed-anim');
+    statusText.className = 'status-value';
+    sensorText.textContent = '—';
+    sensorText.className = 'status-value dim';
+    idDisplay.innerHTML = '&nbsp;';
+    idDisplay.classList.remove('confirmed-anim');
+    flashOverlay.style.opacity = '0';
+    laserLine.style.opacity = '0';
+    setLed('#555');
+    bars.forEach(b => { b.style.background = '#111'; b.style.boxShadow = 'none'; });
+    waveBars.forEach(w => w.style.height = '2px');
+  }
+
+  function runCycle(){
+    if(REDUCED){
+      // Static state for reduced motion
+      resetState();
+      statusText.textContent = 'CONFIRMED';
+      statusText.style.color = '#00FF41';
+      idDisplay.textContent = 'ID: 8842-X';
+      return;
+    }
+
+    resetState();
+
+    const conveyorW = boxWrapper.parentElement.offsetWidth;
+    const startX = -180;
+    const endX = conveyorW + 180;
+    const centerX = conveyorW / 2 - 60;
+
+    const t0 = performance.now();
+
+    // Phase timings (total ~2.2s)
+    const ENTER_DUR = 500;   // 0-500ms: box enters
+    const SCAN_START = 550;  // 550ms: scanning begins
+    const SCAN_DUR = 400;    // 400ms scan duration
+    const FLASH_AT = SCAN_START + SCAN_DUR; // 950ms
+    const CONFIRM_AT = FLASH_AT + 50;       // 1000ms
+    const EXIT_START = CONFIRM_AT + 400;    // 1400ms
+    const EXIT_DUR = 500;                   // 500ms
+    const TOTAL = EXIT_START + EXIT_DUR + 200; // 2100ms total
+
+    let phase = 0; // 0=enter, 1=scan, 2=confirm, 3=exit
+
+    function tick(now){
+      const elapsed = now - t0;
+
+      if(elapsed > TOTAL){
+        scanCount++;
+        counterVal.textContent = (12 + Math.floor(Math.random()*8));
+        loopId = requestAnimationFrame(() => runCycle());
+        return;
+      }
+
+      // Position
+      let bx;
+      if(elapsed < ENTER_DUR){
+        // Entering: linear from startX to centerX
+        const p = elapsed / ENTER_DUR;
+        bx = startX + (centerX - startX) * p;
+        if(phase < 1){ setLed('#ffaa00'); }
+      } else if(elapsed < EXIT_START){
+        bx = centerX;
+        if(phase < 1 && elapsed >= SCAN_START){
+          phase = 1;
+          statusText.textContent = 'SCANNING...';
+          statusText.classList.add('scanning-blink');
+          sensorText.textContent = 'ACTIVE';
+          sensorText.className = 'status-value';
+          setLed('#00FF41');
+        }
+      } else {
+        // Exiting
+        const p = (elapsed - EXIT_START) / EXIT_DUR;
+        bx = centerX + (endX - centerX) * Math.min(p, 1);
+      }
+
+      boxWrapper.style.transform = `translateX(${bx}px)`;
+
+      // Scan phase
+      if(elapsed >= SCAN_START && elapsed < FLASH_AT){
+        const sp = (elapsed - SCAN_START) / SCAN_DUR;
+        laserLine.style.opacity = '1';
+        laserLine.style.top = (sp * 100) + '%';
+
+        // Light up bars near the laser position
+        const laserPct = sp;
+        bars.forEach((b, i) => {
+          const barCenter = (i + 0.5) / bars.length;
+          if(Math.abs(barCenter - laserPct) < 0.15){
+            b.style.background = '#00FF41';
+            b.style.boxShadow = '0 0 3px #00FF41';
+          } else {
+            b.style.background = '#111';
+            b.style.boxShadow = 'none';
+          }
+        });
+
+        // Waveform pulsing
+        waveBars.forEach((w, i) => {
+          const h = 2 + Math.random() * 22 * (0.5 + 0.5 * Math.sin(i * 0.8 + elapsed * 0.02));
+          w.style.height = h + 'px';
+        });
+      }
+
+      // Flash
+      if(elapsed >= FLASH_AT && elapsed < FLASH_AT + 80){
+        laserLine.style.opacity = '0';
+        const fp = 1 - (elapsed - FLASH_AT) / 80;
+        flashOverlay.style.opacity = (fp * 0.8).toString();
+        bars.forEach(b => { b.style.background = '#111'; b.style.boxShadow = 'none'; });
+      } else if(elapsed >= FLASH_AT + 80){
+        flashOverlay.style.opacity = '0';
+      }
+
+      // Confirm
+      if(elapsed >= CONFIRM_AT && phase < 2){
+        phase = 2;
+        statusText.textContent = 'CONFIRMED';
+        statusText.classList.remove('scanning-blink');
+        statusText.classList.add('confirmed-anim');
+        sensorText.textContent = 'PASS';
+        const ids = ['8842-X','7719-K','5503-M','6241-R','9018-J'];
+        const rid = ids[Math.floor(Math.random()*ids.length)];
+        idDisplay.innerHTML = 'ID: ' + rid + '<span class="confirmed-badge">OK</span>';
+        idDisplay.classList.add('confirmed-anim');
+        setLed('#00FF41');
+        waveBars.forEach(w => w.style.height = '2px');
+      }
+
+      // Exit phase LED
+      if(elapsed >= EXIT_START && phase < 3){
+        phase = 3;
+        setLed('#ffaa00');
+      }
+
+      loopId = requestAnimationFrame(tick);
+    }
+
+    loopId = requestAnimationFrame(tick);
+  }
+
+  // Initial position
+  boxWrapper.style.position = 'absolute';
+  boxWrapper.style.left = '0';
+  boxWrapper.style.top = '50%';
+  boxWrapper.style.marginTop = '-50px';
+
+  // Start
+  setTimeout(runCycle, 300);
+
+  // Handle resize
+  window.addEventListener('resize', () => {
+    if(loopId) cancelAnimationFrame(loopId);
+    runCycle();
+  });
+})();
+</script>
+</body>
+</html>

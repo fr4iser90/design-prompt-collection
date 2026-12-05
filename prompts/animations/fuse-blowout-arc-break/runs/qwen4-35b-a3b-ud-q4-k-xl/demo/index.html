@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fuse Blowout Arc Break</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#050505}
+  body{display:flex;align-items:center;justify-content:center;font-family:'Courier New',monospace}
+  canvas{display:block;width:100%;height:100%}
+  #label{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);color:#333;font-size:11px;letter-spacing:4px;text-transform:uppercase;pointer-events:none;z-index:2;transition:color 0.3s}
+  #label.dead{color:#555}
+  #replay{position:fixed;top:20px;right:20px;background:none;border:1px solid #333;color:#666;padding:8px 18px;font-family:'Courier New',monospace;font-size:11px;cursor:pointer;letter-spacing:2px;text-transform:uppercase;z-index:2;opacity:0;transition:opacity 0.5s,color 0.3s,border-color 0.3s}
+  #replay:hover{color:#aaa;border-color:#666}
+  #replay.show{opacity:1}
+  @media(prefers-reduced-motion:reduce){#replay{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label">CIRCUIT ACTIVE</div>
+<button id="replay">Replay</button>
+<script>
+(function(){
+const C=document.getElementById('c'),X=C.getContext('2d');
+const label=document.getElementById('label'),btn=document.getElementById('replay');
+let W,H,dpr,cx,cy,fLen,fH,capW;
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth;H=window.innerHeight;
+  C.width=W*dpr;C.height=H*dpr;
+  X.setTransform(dpr,0,0,dpr,0,0);
+  cx=W/2;cy=H/2;
+  fLen=Math.min(W*0.42,420);
+  fH=fLen*0.28;
+  capW=fLen*0.13;
+}
+resize();
+window.addEventListener('resize',()=>{resize();if(animDone)drawStatic();});
+
+// Timing (seconds)
+const T={
+  overloadStart:0.6,overloadEnd:2.4,
+  snapTime:2.4,snapDur:0.12,
+  arcStart:2.4,arcEnd:2.55,
+  emberFade:3.1,
+  smokeEnd:6.5
+};
+
+let startTime=null,animDone=false,reducedMotion=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// Easing
+function easeInQuad(t){return t*t;}
+function easeOutCubic(t){return 1-Math.pow(1-t,3);}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+
+// Blackbody color
+function blackbody(temp){
+  // temp 0..1 → grey to orange to yellow to white
+  let r,g,b;
+  if(temp<0.3){
+    let t=temp/0.3;
+    r=lerp(85,180,t);g=lerp(85,80,t);b=lerp(85,30,t);
+  }else if(temp<0.6){
+    let t=(temp-0.3)/0.3;
+    r=lerp(180,255,t);g=lerp(80,140,t);b=lerp(30,20,t);
+  }else if(temp<0.85){
+    let t=(temp-0.6)/0.25;
+    r=255;g=lerp(140,220,t);b=lerp(20,100,t);
+  }else{
+    let t=(temp-0.85)/0.15;
+    r=255;g=lerp(220,255,t);b=lerp(100,255,t);
+  }
+  return{r:Math.round(r),g:Math.round(g),b:Math.round(b)};
+}
+
+// Smoke particles
+class SmokeParticle{
+  constructor(x,y){
+    this.x=x;this.y=y;
+    this.vx=(Math.random()-0.5)*8;
+    this.vy=-15-Math.random()*25;
+    this.life=1;
+    this.decay=0.15+Math.random()*0.2;
+    this.size=2+Math.random()*4;
+    this.wobblePhase=Math.random()*Math.PI*2;
+    this.wobbleSpeed=1+Math.random()*2;
+    this.wobbleAmp=5+Math.random()*10;
+  }
+  update(dt){
+    this.life-=this.decay*dt;
+    this.vy*=0.99;
+    this.vx+=((Math.random()-0.5)*10)*dt;
+    this.x+=this.vx*dt+Math.sin(this.wobblePhase+performance.now()/1000*this.wobbleSpeed)*this.wobbleAmp*dt;
+    this.y+=this.vy*dt;
+    this.size+=3*dt;
+  }
+  draw(ctx){
+    if(this.life<=0)return;
+    let a=this.life*0.25;
+    ctx.save();
+    ctx.globalAlpha=a;
+    let grad=ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size);
+    grad.addColorStop(0,'rgba(136,136,136,0.4)');
+    grad.addColorStop(0.5,'rgba(100,100,100,0.15)');
+    grad.addColorStop(1,'rgba(80,80,80,0)');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+let smokeParticles=[];
+let lastSmokeSpawn=0;
+
+// Arc jagged line generator
+function generateArcPoints(x1,y1,x2,y2,segments,jitter){
+  let pts=[{x:x1,y:y1}];
+  for(let i=1;i<segments;i++){
+    let t=i/segments;
+    let mx=lerp(x1,x2,t);
+    let my=lerp(y1,y2,t);
+    let perp=X=>X;
+    let dx=x2-x1,dy=y2-y1;
+    let len=Math.sqrt(dx*dx+dy*dy)||1;
+    let nx=-dy/len,ny=dx/len;
+    let offset=(Math.random()-0.5)*jitter*(1-Math.abs(t-0.5)*2);
+    pts.push({x:mx+nx*offset,y:my+ny*offset});
+  }
+  pts.push({x:x2,y:y2});
+  return pts;
+}
+
+// Draw fuse holder
+function drawFuseHolder(glowTemp,glowIntensity,filamentAlive,snapOffset){
+  let fw=fLen, fh=fH;
+  let fx=cx-fw/2, fy=cy-fh/2;
+  let capLW=capW;
+
+  // Ambient glow on holder from filament
+  if(glowIntensity>0.05){
+    let col=blackbody(glowTemp);
+    let ambR=Math.round(fw*0.7*glowIntensity);
+    let ambGrad=X.createRadialGradient(cx,cy,0,cx,cy,ambR);
+    ambGrad.addColorStop(0,`rgba(${col.r},${col.g},${col.b},${glowIntensity*0.15})`);
+    ambGrad.addColorStop(0.5,`rgba(${col.r},${col.g},${col.b},${glowIntensity*0.05})`);
+    ambGrad.addColorStop(1,'rgba(0,0,0,0)');
+    X.fillStyle=ambGrad;
+    X.fillRect(cx-ambR,cy-ambR,ambR*2,ambR*2);
+  }
+
+  // Left cap
+  let capGrad=X.createLinearGradient(fx-capLW,fy,fx,fy);
+  capGrad.addColorStop(0,'#2a2a2a');
+  capGrad.addColorStop(0.3,'#4a4a4a');
+  capGrad.addColorStop(0.5,'#5a5a5a');
+  capGrad.addColorStop(0.7,'#4a4a4a');
+  capGrad.addColorStop(1,'#333');
+  
+  // Add heat reflection to caps
+  if(glowIntensity>0.1){
+    let col=blackbody(glowTemp);
+    let ri=glowIntensity*0.3;
+    capGrad.addColorStop(1,`rgb(${Math.round(lerp(51,col.r,ri))},${Math.round(lerp(51,col.g,ri))},${Math.round(lerp(51,col.b,ri))})`);
+  }
+
+  // Right cap
+  let capGrad2=X.createLinearGradient(fx+fw,fy+fh,fx+fw+capLW,fy+fh);
+  capGrad2.addColorStop(0,'#333');
+  capGrad2.addColorStop(0.3,'#4a4a4a');
+  capGrad2.addColorStop(0.5,'#5a5a5a');
+  capGrad2.addColorStop(0.7,'#4a4a4a');
+  capGrad2.addColorStop(1,'#2a2a2a');
+  if(glowIntensity>0.1){
+    let col=blackbody(glowTemp);
+    let ri=glowIntensity*0.3;
+    capGrad2.addColorStop(0,`rgb(${Math.round(lerp(51,col.r,ri))},${Math.round(lerp(51,col.g,ri))},${Math.round(lerp(51,col.b,ri))})`);
+  }
+
+  // Cap bodies - rounded rectangles
+  function drawCap(x,y,w,h,grad,left){
+    X.save();
+    let r=4;
+    X.beginPath();
+    if(left){
+      X.moveTo(x+r,y);X.lineTo(x+w,y);X.lineTo(x+w,y+h);X.lineTo(x+r,y+h);
+      X.arcTo(x,y+h,x,y+h-r,r);X.lineTo(x,y+r);X.arcTo(x,y,x+r,y,r);
+    }else{
+      X.moveTo(x,y);X.lineTo(x+w-r,y);X.arcTo(x+w,y,x+w,y+r,r);
+      X.lineTo(x+w,y+h-r);X.arcTo(x+w,y+h,x+w-r,y+h,r);
+      X.lineTo(x,y+h);
+    }
+    X.closePath();
+    X.fillStyle=grad;
+    X.fill();
+    
+    // Metallic edge highlights
+    X.strokeStyle='rgba(100,100,100,0.3)';
+    X.lineWidth=0.5;
+    X.stroke();
+    
+    // Ridge lines on cap
+    for(let i=0;i<3;i++){
+      let ry=y+h*0.2+i*(h*0.3);
+      X.beginPath();
+      X.moveTo(x+(left?3:0),ry);
+      X.lineTo(x+w-(left?0:3),ry);
+      X.strokeStyle='rgba(0,0,0,0.3)';
+      X.lineWidth=1;
+      X.stroke();
+      X.beginPath();
+      X.moveTo(x+(left?3:0),ry+1);
+      X.lineTo(x+w-(left?0:3),ry+1);
+      X.strokeStyle='rgba(80,80,80,0.2)';
+      X.lineWidth=0.5;
+      X.stroke();
+    }
+    X.restore();
+  }
+
+  drawCap(fx-capLW,fy-2,capLW,fh+4,capGrad,true);
+  drawCap(fx+fw,fy-2,capLW,fh+4,capGrad2,false);
+
+  // Glass tube
+  X.save();
+  // Glass background
+  let glassGrad=X.createLinearGradient(fx,fy-2,fx,fy+fh+2);
+  glassGrad.addColorStop(0,'rgba(40,45,50,0.6)');
+  glassGrad.addColorStop(0.3,'rgba(25,28,32,0.7)');
+  glassGrad.addColorStop(0.5,'rgba(20,22,26,0.8)');
+  glassGrad.addColorStop(0.7,'rgba(25,28,32,0.7)');
+  glassGrad.addColorStop(1,'rgba(40,45,50,0.6)');
+  
+  X.beginPath();
+  X.roundRect(fx,fy-2,fw,fh+4,3);
+  X.fillStyle=glassGrad;
+  X.fill();
+  
+  // Glass reflection highlight
+  let reflGrad=X.createLinearGradient(fx,fy-2,fx,fy+fh*0.35);
+  reflGrad.addColorStop(0,'rgba(255,255,255,0.06)');
+  reflGrad.addColorStop(1,'rgba(255,255,255,0)');
+  X.fillStyle=reflGrad;
+  X.beginPath();
+  X.roundRect(fx+2,fy-1,fw-4,fh*0.4,2);
+  X.fill();
+  
+  // Glass edge
+  X.strokeStyle='rgba(80,85,90,0.3)';
+  X.lineWidth=1;
+  X.beginPath();
+  X.roundRect(fx,fy-2,fw,fh+4,3);
+  X.stroke();
+  
+  X.restore();
+
+  // Internal wire leads from caps to filament ends
+  let wireY=cy;
+  let filLeftX=fx+fLen*0.08;
+  let filRightX=fx+fLen*0.92;
+  
+  X.save();
+  X.strokeStyle=filamentAlive?'#555':'#444';
+  X.lineWidth=1.5;
+  X.lineCap='round';
+  
+  // Left lead
+  X.beginPath();
+  X.moveTo(fx,wireY);
+  X.lineTo(filLeftX-snapOffset,wireY);
+  X.stroke();
+  
+  // Right lead
+  X.beginPath();
+  X.moveTo(fx+fw,wireY);
+  X.lineTo(filRightX+snapOffset,wireY);
+  X.stroke();
+  X.restore();
+}
+
+// Draw filament
+function drawFilament(heatTemp,vibration,alive,snapGap,emberGlow){
+  if(!alive&&emberGlow<=0)return;
+  
+  let fx=cx-fLen/2;
+  let filLeftX=fx+fLen*0.08-snapGap;
+  let filRightX=fx+fLen*0.92+snapGap;
+  let midX=cx;
+  let vibX=vibration?(Math.random()-0.5)*vibration:0;
+  let vibY=vibration?(Math.random()-0.5)*vibration*1.5:0;
+
+  X.save();
+  
+  if(alive){
+    let col=blackbody(heatTemp);
+    let intensity=heatTemp;
+    
+    // Filament glow layers
+    if(intensity>0.05){
+      // Outer glow
+      for(let g=3;g>=1;g--){
+        let gw=2+g*4*intensity;
+        let ga=intensity*0.12/g;
+        X.strokeStyle=`rgba(${col.r},${col.g},${col.b},${ga})`;
+        X.lineWidth=gw;
+        X.lineCap='round';
+        X.beginPath();
+        X.moveTo(filLeftX,wireY());
+        X.quadraticCurveTo(midX+vibX,wireY()+vibY-g*2*intensity,filRightX,wireY());
+        X.stroke();
+      }
+    }
+    
+    // Core filament
+    X.strokeStyle=`rgb(${col.r},${col.g},${col.b})`;
+    X.lineWidth=1.8;
+    X.lineCap='round';
+    X.shadowColor=`rgba(${col.r},${col.g},${col.b},${intensity*0.8})`;
+    X.shadowBlur=8*intensity;
+    X.beginPath();
+    X.moveTo(filLeftX,wireY());
+    X.quadraticCurveTo(midX+vibX,wireY()+vibY,midX+vibX*0.5,wireY());
+    X.stroke();
+    
+    X.beginPath();
+    X.moveTo(midX+vibX*0.5,wireY());
+    X.quadraticCurveTo(midX+vibX,wireY()+vibY,filRightX,wireY());
+    X.stroke();
+    
+    X.shadowBlur=0;
+  }else{
+    // Dead filament pieces with recoil
+    let leftEndX=midX-snapGap-3;
+    let rightStartX=midX+snapGap+3;
+    
+    // Ember glow at break points
+    if(emberGlow>0){
+      let egR=emberGlow*15;
+      // Left ember
+      let eg1=X.createRadialGradient(leftEndX,wireY(),0,leftEndX,wireY(),egR);
+      eg1.addColorStop(0,`rgba(255,100,20,${emberGlow*0.6})`);
+      eg1.addColorStop(0.5,`rgba(255,60,10,${emberGlow*0.2})`);
+      eg1.addColorStop(1,'rgba(255,40,0,0)');
+      X.fillStyle=eg1;
+      X.fillRect(leftEndX-egR,wireY()-egR,egR*2,egR*2);
+      
+      // Right ember
+      let eg2=X.createRadialGradient(rightStartX,wireY(),0,rightStartX,wireY(),egR);
+      eg2.addColorStop(0,`rgba(255,100,20,${emberGlow*0.6})`);
+      eg2.addColorStop(0.5,`rgba(255,60,10,${emberGlow*0.2})`);
+      eg2.addColorStop(1,'rgba(255,40,0,0)');
+      X.fillStyle=eg2;
+      X.fillRect(rightStartX-egR,wireY()-egR,egR*2,egR*2);
+    }
+    
+    // Recoiled filament ends (curled slightly)
+    X.strokeStyle='#444';
+    X.lineWidth=1.5;
+    X.lineCap='round';
+    
+    // Left piece
+    X.beginPath();
+    X.moveTo(filLeftX,wireY());
+    X.quadraticCurveTo(lerp(filLeftX,leftEndX,0.5),wireY()-2,leftEndX,wireY()-3);
+    X.stroke();
+    
+    // Right piece
+    X.beginPath();
+    X.moveTo(rightStartX,wireY()-3);
+    X.quadraticCurveTo(lerp(rightStartX,filRightX,0.5),wireY()-2,filRightX,wireY());
+    X.stroke();
+  }
+  
+  X.restore();
+}
+
+function wireY(){return cy;}
+
+// Draw arc flash
+function drawArcFlash(intensity){
+  if(intensity<=0)return;
+  
+  let ax=cx, ay=cy;
+  X.save();
+  
+  // Main radial burst
+  let maxR=fLen*0.8*intensity;
+  let flashGrad=X.createRadialGradient(ax,ay,0,ax,ay,maxR);
+  flashGrad.addColorStop(0,`rgba(255,255,255,${intensity*0.9})`);
+  flashGrad.addColorStop(0.1,`rgba(200,240,255,${intensity*0.7})`);
+  flashGrad.addColorStop(0.3,`rgba(0,200,255,${intensity*0.3})`);
+  flashGrad.addColorStop(0.6,`rgba(0,100,200,${intensity*0.1})`);
+  flashGrad.addColorStop(1,'rgba(0,50,150,0)');
+  
+  X.globalCompositeOperation='screen';
+  X.fillStyle=flashGrad;
+  X.fillRect(0,0,W,H);
+  
+  // Jagged arc bolts
+  if(intensity>0.3){
+    let numBolts=5+Math.floor(Math.random()*4);
+    for(let i=0;i<numBolts;i++){
+      let angle=Math.random()*Math.PI*2;
+      let boltLen=20+Math.random()*maxR*0.5;
+      let ex=ax+Math.cos(angle)*boltLen;
+      let ey=ay+Math.sin(angle)*boltLen;
+      
+      let pts=generateArcPoints(ax,ay,ex,ey,6+Math.floor(Math.random()*4),15*intensity);
+      
+      X.globalCompositeOperation='screen';
+      X.strokeStyle=`rgba(180,220,255,${intensity*0.7})`;
+      X.lineWidth=1+Math.random()*2;
+      X.shadowColor='rgba(100,180,255,0.8)';
+      X.shadowBlur=10;
+      X.beginPath();
+      X.moveTo(pts[0].x,pts[0].y);
+      for(let j=1;j<pts.length;j++)X.lineTo(pts[j].x,pts[j].y);
+      X.stroke();
+      
+      // Thinner bright core
+      X.strokeStyle=`rgba(255,255,255,${intensity*0.9})`;
+      X.lineWidth=0.5;
+      X.shadowBlur=5;
+      X.beginPath();
+      X.moveTo(pts[0].x,pts[0].y);
+      for(let j=1;j<pts.length;j++)X.lineTo(pts[j].x,pts[j].y);
+      X.stroke();
+    }
+  }
+  
+  // Central hot spot
+  let coreR=30*intensity;
+  let coreGrad=X.createRadialGradient(ax,ay,0,ax,ay,coreR);
+  coreGrad.addColorStop(0,`rgba(255,255,255,${intensity})`);
+  coreGrad.addColorStop(0.5,`rgba(200,230,255,${intensity*0.5})`);
+  coreGrad.addColorStop(1,'rgba(100,180,255,0)');
+  X.fillStyle=coreGrad;
+  X.beginPath();
+  X.arc(ax,ay,coreR,0,Math.PI*2);
+  X.fill();
+  
+  X.shadowBlur=0;
+  X.restore();
+}
+
+// Screen flash overlay
+function drawScreenFlash(intensity){
+  if(intensity<=0)return;
+  X.save();
+  X.globalCompositeOperation='screen';
+  X.fillStyle=`rgba(180,220,255,${intensity*0.4})`;
+  X.fillRect(0,0,W,H);
+  X.restore();
+}
+
+// Vignette
+function drawVignette(){
+  X.save();
+  let maxDim=Math.max(W,H)*0.8;
+  let vig=X.createRadialGradient(cx,cy,maxDim*0.2,cx,cy,maxDim*0.7);
+  vig.addColorStop(0,'rgba(0,0,0,0)');
+  vig.addColorStop(1,'rgba(0,0,0,0.6)');
+  X.fillStyle=vig;
+  X.fillRect(0,0,W,H);
+  X.restore();
+}
+
+// Status text
+function drawStatusText(text,alpha){
+  if(alpha<=0)return;
+  X.save();
+  X.globalAlpha=alpha;
+  X.font='bold '+Math.round(fLen*0.04)+'px "Courier New", monospace';
+  X.textAlign='center';
+  X.textBaseline='middle';
+  X.fillStyle='#cc3300';
+  X.fillText(text,cx,cy+fH*1.8);
+  X.restore();
+}
+
+// Main render
+function render(timestamp){
+  if(!startTime)startTime=timestamp;
+  let t=(timestamp-startTime)/1000;
+  
+  X.clearRect(0,0,W,H);
+  X.fillStyle='#0a0a0a';
+  X.fillRect(0,0,W,H);
+  
+  let heatTemp=0, vibration=0, alive=true, snapGap=0, arcIntensity=0, emberGlow=0;
+  let screenFlash=0;
+  
+  if(reducedMotion){
+    // Show static dead state
+    alive=false;
+    snapGap=5;
+    emberGlow=0;
+    drawFuseHolder(0,0,false,0);
+    drawFilament(0,0,false,5,0);
+    drawVignette();
+    animDone=true;
+    label.textContent='CIRCUIT BROKEN';
+    label.classList.add('dead');
+    btn.classList.add('show');
+    return;
+  }
+  
+  // Phase calculations
+  if(t<T.overloadStart){
+    // Idle - cold filament
+    heatTemp=0;
+  }else if(t<T.overloadEnd){
+    // Overload phase
+    let p=(t-T.overloadStart)/(T.overloadEnd-T.overloadStart);
+    heatTemp=easeInQuad(p);
+    vibration=p*p*3;
+  }else if(t<T.snapTime){
+    heatTemp=1;
+    vibration=3;
+  }else if(t<T.arcEnd){
+    // Snap + arc phase
+    alive=false;
+    let sp=clamp((t-T.snapTime)/T.snapDur,0,1);
+    snapGap=sp*6;
+    
+    let ap=clamp((t-T.arcStart)/(T.arcEnd-T.arcStart),0,1);
+    // Sharp flash then decay
+    arcIntensity=ap<0.15?easeOutCubic(ap/0.15):Math.max(0,1-(ap-0.15)/0.85);
+    arcIntensity*=1;
+    
+    screenFlash=t<T.snapTime+0.08?1:(t<T.snapTime+0.15?1-(t-T.snapTime-0.08)/0.07:0);
+    
+    emberGlow=clamp(1-(t-T.arcEnd)/(T.emberFade-T.arcEnd),0,1)*0.8;
+  }else{
+    alive=false;
+    snapGap=6;
+    emberGlow=clamp(1-(t-T.arcEnd)/(T.emberFade-T.arcEnd),0,1)*0.8;
+    if(t>T.emberFade)emberGlow=0;
+  }
+  
+  // Spawn smoke after break
+  if(t>T.arcStart&&t<T.smokeEnd&&!reducedMotion){
+    let spawnRate=t<T.arcEnd?0.03:0.06;
+    if(t-lastSmokeSpawn>spawnRate){
+      smokeParticles.push(new SmokeParticle(cx+(Math.random()-0.5)*10,cy-5));
+      lastSmokeSpawn=t;
+    }
+  }
+  
+  // Update and draw smoke
+  let dt=1/60;
+  smokeParticles=smokeParticles.filter(p=>p.life>0);
+  smokeParticles.forEach(p=>{p.update(dt);p.draw(X);});
+  
+  // Draw scene
+  let holderGlow=alive?heatTemp:emberGlow*0.3;
+  let holderIntensity=alive?heatTemp:emberGlow*0.5;
+  drawFuseHolder(holderGlow,holderIntensity,alive,snapGap);
+  drawFilament(heatTemp,vibration,alive,snapGap,emberGlow);
+  
+  // Arc flash (on top of everything)
+  if(arcIntensity>0){
+    drawArcFlash(arcIntensity);
+  }
+  if(screenFlash>0){
+    drawScreenFlash(screenFlash);
+  }
+  
+  drawVignette();
+  
+  // Status text
+  if(t>T.arcEnd+0.3){
+    let ta=clamp((t-T.arcEnd-0.3)/0.5,0,1);
+    drawStatusText('FUSE BLOWN',ta*0.7);
+  }
+  
+  // Check if animation is done
+  if(t>T.smokeEnd&&smokeParticles.length===0){
+    if(!animDone){
+      animDone=true;
+      label.textContent='CIRCUIT BROKEN';
+      label.classList.add('dead');
+      btn.classList.add('show');
+    }
+  }
+  
+  requestAnimationFrame(render);
+}
+
+function drawStatic(){
+  X.clearRect(0,0,W,H);
+  X.fillStyle='#0a0a0a';
+  X.fillRect(0,0,W,H);
+  drawFuseHolder(0,0,false,6);
+  drawFilament(0,0,false,6,0);
+  drawVignette();
+}
+
+function startAnimation(){
+  animDone=false;
+  startTime=null;
+  smokeParticles=[];
+  lastSmokeSpawn=0;
+  label.textContent='CIRCUIT ACTIVE';
+  label.classList.remove('dead');
+  btn.classList.remove('show');
+  requestAnimationFrame(render);
+}
+
+btn.addEventListener('click',startAnimation);
+
+// Keyboard support
+document.addEventListener('keydown',(e)=>{
+  if(e.code==='Space'||e.code==='Enter'){
+    e.preventDefault();
+    startAnimation();
+  }
+});
+
+// Start
+if(reducedMotion){
+  drawStatic();
+  label.textContent='CIRCUIT BROKEN';
+  label.classList.add('dead');
+  btn.classList.add('show');
+}else{
+  requestAnimationFrame(render);
+}
+})();
+</script>
+</body>
+</html>

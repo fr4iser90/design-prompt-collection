@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Volt Route Explainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    background: #0a0b0d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+  
+  .stage {
+    position: relative;
+    width: 100vmin;
+    max-width: 1200px;
+    aspect-ratio: 16 / 9;
+    background: #121417;
+    overflow: hidden;
+  }
+  
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    border: 0;
+  }
+</style>
+</head>
+<body>
+<div class="stage" role="img" aria-label="Volt Route explainer animation showing grid congestion, rerouting solution, and capacity improvement">
+  <canvas id="c"></canvas>
+  <span class="sr-only">Press Space to replay animation</span>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  
+  // Colors
+  const ASPHALT = '#121417';
+  const CHALK = '#E6E2D6';
+  const HAZARD = '#F0B429';
+  const SIGNAL = '#5EC4B4';
+  
+  // State
+  let startTime = performance.now();
+  let isPlaying = true;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  
+  // Responsive sizing
+  function resize() {
+    const stage = canvas.parentElement;
+    const rect = stage.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    canvas.style.width = rect.width + 'px';
+    canvas.style.height = rect.height + 'px';
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  
+  // Easing functions
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeInOutQuad = t => t < 0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+  const easeOutBack = t => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+  
+  // Grid nodes for the diagram
+  const nodes = [
+    { x: 0.15, y: 0.35, label: 'A' },
+    { x: 0.25, y: 0.55, label: 'B' },
+    { x: 0.35, y: 0.30, label: 'C' },
+    { x: 0.45, y: 0.50, label: 'D', bottleneck: true },
+    { x: 0.55, y: 0.65, label: 'E' },
+    { x: 0.65, y: 0.40, label: 'F' },
+    { x: 0.75, y: 0.55, label: 'G' },
+    { x: 0.85, y: 0.35, label: 'H' },
+  ];
+  
+  const originalPath = [0, 1, 3, 4, 6, 7]; // indices through bottleneck
+  const reroutePath = [0, 1, 2, 5, 6, 7]; // alternate around bottleneck
+  
+  function getNodePos(node, w, h) {
+    return {
+      x: node.x * w,
+      y: node.y * h
+    };
+  }
+  
+  function drawNode(x, y, r, color, pulse = 0) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + pulse, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  
+  function drawLine(points, color, width = 2, dashPattern = []) {
+    if (points.length < 2) return;
+    ctx.beginPath();
+    ctx.setLineDash(dashPattern);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].x, points[i].y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  
+  function drawPartialLine(points, progress, color, width = 3) {
+    if (progress <= 0 || points.length < 2) return;
+    
+    const totalSegments = points.length - 1;
+    const segmentsToShow = progress * totalSegments;
+    const fullSegments = Math.floor(segmentsToShow);
+    const partialProgress = segmentsToShow - fullSegments;
+    
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.moveTo(points[0].x, points[0].y);
+    
+    for (let i = 1; i <= Math.min(fullSegments + 1, points.length - 1); i++) {
+      if (i <= fullSegments) {
+        ctx.lineTo(points[i].x, points[i].y);
+      } else if (partialProgress > 0 && i === fullSegments + 1) {
+        const px = points[i-1].x + (points[i].x - points[i-1].x) * partialProgress;
+        const py = points[i-1].y + (points[i].y - points[i-1].y) * partialProgress;
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+  }
+  
+  function render(time) {
+    const elapsed = (time - startTime) / 1000;
+    const loopTime = elapsed % 10;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    
+    // Clear
+    ctx.fillStyle = ASPHALT;
+    ctx.fillRect(0, 0, w, h);
+    
+    // Reduced motion: show final payoff card only
+    if (reducedMotion) {
+      renderPayoffCard(w, h, 1);
+      return;
+    }
+    
+    // Beat timings
+    const beat1End = 2.2;
+    const beat2End = 4.8;
+    const beat3End = 7.4;
+    const beat4End = 9.2;
+    const blackStart = 9.2;
+    
+    // Calculate positions
+    const nodePositions = nodes.map(n => getNodePos(n, w, h));
+    
+    // === BEAT 1: Problem (0 - 2.2s) ===
+    if (loopTime < beat1End) {
+      const t = loopTime / beat1End;
+      
+      // Title slam entrance
+      const titleScale = easeOutBack(Math.min(t * 2, 1));
+      const titleY = h * 0.18;
+      
+      ctx.save();
+      ctx.translate(w * 0.5, titleY);
+      ctx.scale(titleScale, titleScale);
+      ctx.font = `700 ${w * 0.06}px 'Space Grotesk'`;
+      ctx.fillStyle = CHALK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CONGESTED GRID', 0, 0);
+      ctx.restore();
+      
+      // Draw all nodes with pulsing
+      const pulsePhase = loopTime * 4;
+      nodes.forEach((node, i) => {
+        const pos = nodePositions[i];
+        const baseRadius = w * 0.012;
+        let pulse = 0;
+        let color = CHALK;
+        
+        if (node.bottleneck) {
+          pulse = Math.sin(pulsePhase + i) * w * 0.008;
+          color = HAZARD;
+        }
+        
+        drawNode(pos.x, pos.y, baseRadius, color, pulse);
+      });
+      
+      // Draw original path (through bottleneck)
+      const pathPoints = originalPath.map(i => nodePositions[i]);
+      const pathOpacity = easeOutCubic(Math.min(t * 1.5, 1));
+      ctx.globalAlpha = pathOpacity;
+      drawLine(pathPoints, CHALK, w * 0.003);
+      ctx.globalAlpha = 1;
+      
+      // Bottleneck flash indicator
+      if (t > 0.4) {
+        const flashT = (t - 0.4) / 0.6;
+        const flashIntensity = Math.abs(Math.sin(flashT * Math.PI * 3));
+        const bnPos = nodePositions[3];
+        
+        ctx.beginPath();
+        ctx.arc(bnPos.x, bnPos.y, w * 0.025, 0, Math.PI * 2);
+        ctx.strokeStyle = HAZARD;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = flashIntensity * 0.8;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+    
+    // === BEAT 2: Mechanism (2.2 - 4.8s) ===
+    else if (loopTime < beat2End) {
+      const beatTime = loopTime - beat1End;
+      const t = beatTime / (beat2End - beat1End);
+      
+      // Title fades out
+      if (t < 0.3) {
+        const fadeOut = 1 - t / 0.3;
+        ctx.globalAlpha = fadeOut;
+        ctx.font = `700 ${w * 0.06}px 'Space Grotesk'`;
+        ctx.fillStyle = CHALK;
+        ctx.textAlign = 'center';
+        ctx.fillText('CONGESTED GRID', w * 0.5, h * 0.18);
+        ctx.globalAlpha = 1;
+      }
+      
+      // REROUTE label appears
+      if (t > 0.2) {
+        const labelT = (t - 0.2) / 0.8;
+        ctx.font = `500 ${w * 0.035}px 'IBM Plex Mono'`;
+        ctx.fillStyle = SIGNAL;
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = easeOutCubic(labelT);
+        ctx.fillText('REROUTE', w * 0.5, h * 0.18);
+        ctx.globalAlpha = 1;
+      }
+      
+      // Draw nodes (bottleneck still visible but dimmer)
+      nodes.forEach((node, i) => {
+        const pos = nodePositions[i];
+        const baseRadius = w * 0.012;
+        let color = CHALK;
+        let alpha = 0.6;
+        
+        if (node.bottleneck) {
+          color = HAZARD;
+          alpha = 0.4;
+        }
+        
+        ctx.globalAlpha = alpha;
+        drawNode(pos.x, pos.y, baseRadius, color);
+        ctx.globalAlpha = 1;
+      });
+      
+      // Original path (dimmed)
+      const origPoints = originalPath.map(i => nodePositions[i]);
+      ctx.globalAlpha = 0.3;
+      drawLine(origPoints, CHALK, w * 0.002);
+      ctx.globalAlpha = 1;
+      
+      // Teal reroute draws progressively
+      const routeProgress = easeInOutQuad(Math.min(t * 1.2, 1));
+      const reroutePoints = reroutePath.map(i => nodePositions[i]);
+      drawPartialLine(reroutePoints, routeProgress, SIGNAL, w * 0.004);
+    }
+    
+    // === BEAT 3: Payoff (4.8 - 7.4s) ===
+    else if (loopTime < beat3End) {
+      const beatTime = loopTime - beat2End;
+      const t = beatTime / (beat3End - beat2End);
+      
+      // Capacity bar grows
+      const barWidth = w * 0.4;
+      const barHeight = h * 0.04;
+      const barX = w * 0.3;
+      const barY = h * 0.75;
+      const fillProgress = easeOutCubic(Math.min(t * 1.5, 1));
+      
+      // Bar background
+      ctx.fillStyle = '#2a2d33';
+      ctx.fillRect(barX, barY, barWidth, barHeight);
+      
+      // Bar fill
+      ctx.fillStyle = SIGNAL;
+      ctx.fillRect(barX, barY, barWidth * fillProgress, barHeight);
+      
+      // Count-up text
+      const countValue = Math.floor(fillProgress * 18);
+      ctx.font = `500 ${w * 0.025}px 'IBM Plex Mono'`;
+      ctx.fillStyle = CHALK;
+      ctx.textAlign = 'left';
+      ctx.fillText(`+${countValue}% headroom`, barX, barY - h * 0.02);
+      
+      // Volt Route brand lands hero-scale
+      if (t > 0.3) {
+        const brandT = (t - 0.3) / 0.7;
+        const brandScale = easeOutBack(brandT);
+        
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.45);
+        ctx.scale(brandScale, brandScale);
+        ctx.font = `700 ${w * 0.08}px 'Space Grotesk'`;
+        ctx.fillStyle = CHALK;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Volt Route', 0, 0);
+        ctx.restore();
+      }
+      
+      // Show completed diagram small at top
+      const diagramScale = 0.4;
+      const diagramOffsetY = h * 0.08;
+      
+      ctx.save();
+      ctx.translate(0, diagramOffsetY);
+      ctx.scale(diagramScale, diagramScale);
+      
+      // Nodes
+      nodes.forEach((node, i) => {
+        const pos = getNodePos(node, w / diagramScale, h / diagramScale);
+        const color = node.bottleneck ? HAZARD : SIGNAL;
+        drawNode(pos.x, pos.y, w * 0.008, color);
+      });
+      
+      // Reroute path complete
+      const rp = reroutePath.map(i => getNodePos(nodes[i], w / diagramScale, h / diagramScale));
+      drawLine(rp, SIGNAL, w * 0.003);
+      
+      ctx.restore();
+    }
+    
+    // === BEAT 4: Hold (7.4 - 9.2s) ===
+    else if (loopTime < beat4End) {
+      const beatTime = loopTime - beat3End;
+      const t = beatTime / (beat4End - beat3End);
+      
+      // Subtle grid shimmer
+      const shimmer = Math.sin(loopTime * 2) * 0.02;
+      
+      // Brand centered
+      ctx.font = `700 ${w * 0.09}px 'Space Grotesk'`;
+      ctx.fillStyle = CHALK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.globalAlpha = 0.95 + shimmer;
+      ctx.fillText('Volt Route', w * 0.5, h * 0.4);
+      ctx.globalAlpha = 1;
+      
+      // Metric below
+      ctx.font = `400 ${w * 0.022}px 'IBM Plex Mono'`;
+      ctx.fillStyle = SIGNAL;
+      ctx.fillText('+18% headroom', w * 0.5, h * 0.52);
+      
+      // Hazard stripe accent as thin rule
+      const stripeY = h * 0.65;
+      const stripeGradient = ctx.createLinearGradient(w * 0.2, 0, w * 0.8, 0);
+      stripeGradient.addColorStop(0, 'transparent');
+      stripeGradient.addColorStop(0.3, HAZARD);
+      stripeGradient.addColorStop(0.7, HAZARD);
+      stripeGradient.addColorStop(1, 'transparent');
+      
+      ctx.fillStyle = stripeGradient;
+      ctx.fillRect(w * 0.2, stripeY, w * 0.6, 2);
+      
+      // Mini diagram
+      const miniScale = 0.25;
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.78);
+      ctx.scale(miniScale, miniScale);
+      
+      nodes.forEach((node, i) => {
+        const pos = getNodePos(node, w / miniScale, h / miniScale);
+        const color = node.bottleneck ? HAZARD : SIGNAL;
+        drawNode(pos.x - w/(miniScale*2), pos.y - h/(miniScale*2), w * 0.01, color);
+      });
+      
+      const rp = reroutePath.map(i => {
+        const pos = getNodePos(nodes[i], w / miniScale, h / miniScale);
+        return { x: pos.x - w/(miniScale*2), y: pos.y - h/(miniScale*2) };
+      });
+      drawLine(rp, SIGNAL, w * 0.004);
+      
+      ctx.restore();
+    }
+    
+    // === BLACK (9.2 - 10s) ===
+    else {
+      // Hard cut to black - already handled by clear
+    }
+  }
+  
+  function renderPayoffCard(w, h, opacity) {
+    // Final static payoff for reduced motion
+    ctx.globalAlpha = opacity;
+    
+    ctx.font = `700 ${w * 0.09}px 'Space Grotesk'`;
+    ctx.fillStyle = CHALK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Volt Route', w * 0.5, h * 0.4);
+    
+    ctx.font = `400 ${w * 0.022}px 'IBM Plex Mono'`;
+    ctx.fillStyle = SIGNAL;
+    ctx.fillText('+18% headroom', w * 0.5, h * 0.52);
+    
+    // Hazard stripe
+    const stripeY = h * 0.65;
+    const stripeGradient = ctx.createLinearGradient(w * 0.2, 0, w * 0.8, 0);
+    stripeGradient.addColorStop(0, 'transparent');
+    stripeGradient.addColorStop(0.3, HAZARD);
+    stripeGradient.addColorStop(0.7, HAZARD);
+    stripeGradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = stripeGradient;
+    ctx.fillRect(w * 0.2, stripeY, w * 0.6, 2);
+    
+    ctx.globalAlpha = 1;
+  }
+  
+  function animate(time) {
+    if (isPlaying) {
+      render(time);
+    }
+    requestAnimationFrame(animate);
+  }
+  
+  // Controls
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      startTime = performance.now();
+      isPlaying = true;
+    }
+  });
+  
+  canvas.addEventListener('click', () => {
+    startTime = performance.now();
+    isPlaying = true;
+  });
+  
+  // Check reduced motion preference changes
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (e) => {
+    reducedMotion = e.matches;
+  });
+  
+  // Start
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

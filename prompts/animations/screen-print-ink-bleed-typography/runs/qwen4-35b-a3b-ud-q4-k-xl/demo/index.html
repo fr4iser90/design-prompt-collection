@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Screen Print Ink Bleed</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#F5F2EA}
+body{display:flex;align-items:center;justify-content:center;position:relative}
+
+.paper-bg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-color:#F5F2EA;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E");
+}
+.fiber-layer{
+  position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0.025;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='500'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.015 0.6' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='500' height='500' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+
+.scene{position:relative;width:100vmin;height:100vmin;z-index:2;display:flex;align-items:center;justify-content:center}
+.print-svg{width:100%;height:100%;will-change:filter}
+
+.main-letter{
+  font-family:'Playfair Display',Georgia,'Times New Roman',serif;
+  font-weight:900;font-size:68vmin;fill:#0F0F0F;
+  transform-origin:center center;
+  animation:entrance 0.7s cubic-bezier(0.22,1,0.36,1) forwards;
+  opacity:0;
+}
+.cyan-ghost{
+  font-family:'Playfair Display',Georgia,'Times New Roman',serif;
+  font-weight:900;font-size:68vmin;fill:#00AEEF;opacity:0.07;
+  animation:cyanDrift 10s ease-in-out infinite alternate;
+}
+.magenta-ghost{
+  font-family:'Playfair Display',Georgia,'Times New Roman',serif;
+  font-weight:900;font-size:68vmin;fill:#EC008C;opacity:0.04;
+  animation:magentaDrift 12s ease-in-out infinite alternate;
+}
+
+.reg-mark{stroke:#D9D4C7;stroke-width:0.6;fill:none}
+.reg-dot{fill:#D9D4C7}
+.reg-cyan{stroke:#00AEEF;stroke-width:0.4;fill:none;opacity:0.25}
+
+@keyframes entrance{
+  0%{opacity:0;transform:scale(0.97)}
+  60%{opacity:1;transform:scale(1.005)}
+  100%{opacity:1;transform:scale(1)}
+}
+@keyframes cyanDrift{
+  0%{transform:translate(0px,0px)}
+  100%{transform:translate(3px,-2px)}
+}
+@keyframes magentaDrift{
+  0%{transform:translate(0px,0px)}
+  100%{transform:translate(-2px,2.5px)}
+}
+
+.label{
+  position:fixed;bottom:clamp(12px,3vh,30px);left:50%;transform:translateX(-50%);
+  font-family:'Playfair Display',Georgia,serif;font-size:clamp(9px,1.2vw,14px);
+  letter-spacing:0.35em;text-transform:uppercase;color:#B5AFA2;z-index:10;
+  user-select:none;white-space:nowrap;
+}
+
+@media(prefers-reduced-motion:reduce){
+  .main-letter,.cyan-ghost,.magenta-ghost{animation:none!important;opacity:1!important;transform:none!important}
+  .label{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="paper-bg"></div>
+<div class="fiber-layer"></div>
+
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <!-- Paper grain texture overlay -->
+    <filter id="paperGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" seed="2" result="grain"/>
+      <feColorMatrix in="grain" type="saturate" values="0" result="bwGrain"/>
+      <feComponentTransfer in="bwGrain" result="subtleGrain">
+        <feFuncA type="linear" slope="0.06"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="subtleGrain" mode="multiply"/>
+    </filter>
+
+    <!-- Main ink bleed filter -->
+    <filter id="inkBleed" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence id="bleedTurb" type="turbulence" baseFrequency="0.018" numOctaves="4" seed="8" result="noise"/>
+      <feDisplacementMap id="bleedDisp" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="displaced"/>
+      <feGaussianBlur id="bleedBlur" in="displaced" stdDeviation="0" result="softened"/>
+      <!-- Edge darkening where ink pools -->
+      <feMorphology in="displaced" operator="dilate" radius="0.5" result="thickened"/>
+      <feGaussianBlur in="thickened" stdDeviation="1.5" result="pooledEdge"/>
+      <feColorMatrix in="pooledEdge" type="matrix" values="0.3 0 0 0 0  0 0.3 0 0 0  0 0 0.3 0 0  0 0 0 0.4 0" result="poolDark"/>
+      <feMerge>
+        <feMergeNode in="poolDark"/>
+        <feMergeNode in="softened"/>
+      </feMerge>
+    </filter>
+
+    <!-- Softer filter for ghost layers -->
+    <filter id="ghostFilter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence type="turbulence" baseFrequency="0.02" numOctaves="3" seed="12" result="gn"/>
+      <feDisplacementMap in="SourceGraphic" in2="gn" scale="3" xChannelSelector="R" yChannelSelector="G" result="gd"/>
+      <feGaussianBlur in="gd" stdDeviation="1.2"/>
+    </filter>
+
+    <!-- Ink texture that interacts with paper -->
+    <filter id="inkTexture" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="1.5" numOctaves="5" seed="3" result="tex"/>
+      <feColorMatrix in="tex" type="saturate" values="0" result="bwTex"/>
+      <feComponentTransfer in="bwTex" result="subTex">
+        <feFuncA type="linear" slope="0.12"/>
+      </feComponentTransfer>
+      <feComposite in="SourceGraphic" in2="subTex" operator="in" result="texturedInk"/>
+      <feBlend in="SourceGraphic" in2="texturedInk" mode="multiply"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="scene">
+  <svg class="print-svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Large serif letter A with screen-print ink bleed effect on textured paper">
+
+    <!-- Registration marks - corners -->
+    <g class="reg-marks">
+      <!-- Top-left -->
+      <line x1="30" y1="50" x2="50" y2="50" class="reg-mark"/>
+      <line x1="40" y1="40" x2="40" y2="60" class="reg-mark"/>
+      <circle cx="40" cy="40" r="8" class="reg-mark"/>
+      <circle cx="40" cy="40" r="2" class="reg-dot"/>
+      <!-- Top-right -->
+      <line x1="750" y1="50" x2="770" y2="50" class="reg-mark"/>
+      <line x1="760" y1="40" x2="760" y2="60" class="reg-mark"/>
+      <circle cx="760" cy="40" r="8" class="reg-mark"/>
+      <circle cx="760" cy="40" r="2" class="reg-dot"/>
+      <!-- Bottom-left -->
+      <line x1="30" y1="750" x2="50" y2="750" class="reg-mark"/>
+      <line x1="40" y1="740" x2="40" y2="760" class="reg-mark"/>
+      <circle cx="40" cy="760" r="8" class="reg-mark"/>
+      <circle cx="40" cy="760" r="2" class="reg-dot"/>
+      <!-- Bottom-right -->
+      <line x1="750" y1="750" x2="770" y2="750" class="reg-mark"/>
+      <line x1="760" y1="740" x2="760" y2="760" class="reg-mark"/>
+      <circle cx="760" cy="760" r="8" class="reg-mark"/>
+      <circle cx="760" cy="760" r="2" class="reg-dot"/>
+      <!-- Cyan registration cross -->
+      <line x1="390" y1="770" x2="410" y2="770" class="reg-cyan"/>
+      <line x1="400" y1="760" x2="400" y2="780" class="reg-cyan"/>
+    </g>
+
+    <!-- Magenta misregistration ghost -->
+    <text x="400" y="600" text-anchor="middle" class="magenta-ghost" filter="url(#ghostFilter)">A</text>
+
+    <!-- Cyan misregistration ghost -->
+    <text x="400" y="600" text-anchor="middle" class="cyan-ghost" filter="url(#ghostFilter)">A</text>
+
+    <!-- Main black ink letter -->
+    <text x="400" y="600" text-anchor="middle" class="main-letter" id="mainLetter" filter="url(#inkBleed)">A</text>
+
+    <!-- Subtle paper fiber interaction on the letter edges -->
+    <text x="400" y="600" text-anchor="middle" 
+          style="font-family:'Playfair Display',Georgia,serif;font-weight:900;font-size:68vmin;fill:none;stroke:#D9D4C7;stroke-width:0.3;opacity:0.15"
+          filter="url(#ghostFilter)">A</text>
+  </svg>
+</div>
+
+<div class="label">Screen Print · Ink Bleed</div>
+
+<script>
+(function(){
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(prefersReduced) return;
+
+  const dispEl = document.getElementById('bleedDisp');
+  const blurEl = document.getElementById('bleedBlur');
+  const turbEl = document.getElementById('bleedTurb');
+  const mainLetter = document.getElementById('mainLetter');
+
+  // Animation state
+  let startTime = null;
+  let isHovering = false;
+  let hoverBlend = 0; // 0 = normal, 1 = reversed (drying)
+
+  // Easing functions
+  function easeInOutSine(t){ return -(Math.cos(Math.PI*t)-1)/2; }
+  function easeOutCubic(t){ return 1-Math.pow(1-t,3); }
+  function easeInCubic(t){ return t*t*t; }
+
+  // Main animation loop
+  const CYCLE_DURATION = 8000; // ms for full breathe cycle
+  const ENTRANCE_DELAY = 800; // wait for entrance to complete
+
+  function animate(timestamp){
+    if(!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+
+    // Smooth hover blending
+    const hoverTarget = isHovering ? 1 : 0;
+    hoverBlend += (hoverTarget - hoverBlend) * 0.03;
+
+    if(elapsed < ENTRANCE_DELAY){
+      // During entrance, keep minimal bleed
+      requestAnimationFrame(animate);
+      return;
+    }
+
+    const animTime = elapsed - ENTRANCE_DELAY;
+    const cycleProgress = (animTime % CYCLE_DURATION) / CYCLE_DURATION;
+
+    // Create a breathing curve: sharp → bleed → hold → recover → sharp
+    // Using multiple phases for organic feel
+    let bleedAmount;
+    if(cycleProgress < 0.4){
+      // Phase 1: Gradual bleed out (0 → max)
+      bleedAmount = easeInOutSine(cycleProgress / 0.4);
+    } else if(cycleProgress < 0.55){
+      // Phase 2: Hold at max softness with subtle variation
+      const holdT = (cycleProgress - 0.4) / 0.15;
+      bleedAmount = 1.0 + Math.sin(holdT * Math.PI * 2) * 0.05;
+    } else if(cycleProgress < 0.85){
+      // Phase 3: Slow recovery back to sharp
+      bleedAmount = 1.0 - easeInOutSine((cycleProgress - 0.55) / 0.3);
+    } else {
+      // Phase 4: Hold sharp briefly
+      bleedAmount = 0;
+    }
+
+    // Apply hover reversal (dry effect reduces bleed)
+    bleedAmount *= (1.0 - hoverBlend * 0.6);
+
+    // Map bleed amount to filter parameters
+    const maxScale = 12;
+    const maxBlur = 1.8;
+    const currentScale = bleedAmount * maxScale;
+    const currentBlur = bleedAmount * maxBlur;
+
+    // Slowly vary turbulence for organic movement
+    const turbShift = Math.sin(animTime * 0.0003) * 0.004;
+    const currentFreq = 0.018 + turbShift;
+
+    dispEl.setAttribute('scale', currentScale.toFixed(2));
+    blurEl.setAttribute('stdDeviation', currentBlur.toFixed(3));
+    turbEl.setAttribute('baseFrequency', currentFreq.toFixed(5));
+
+    requestAnimationFrame(animate);
+  }
+
+  requestAnimationFrame(animate);
+
+  // Hover interaction
+  mainLetter.addEventListener('mouseenter', ()=>{ isHovering = true; });
+  mainLetter.addEventListener('mouseleave', ()=>{ isHovering = false; });
+  mainLetter.style.cursor = 'pointer';
+
+  // Touch support
+  mainLetter.addEventListener('touchstart', (e)=>{
+    e.preventDefault();
+    isHovering = !isHovering;
+  }, {passive:false});
+
+  // Update SVG text font-size based on viewport for responsiveness
+  function updateSizes(){
+    const vMin = Math.min(window.innerWidth, window.innerHeight);
+    const fontSize = (vMin * 0.68).toFixed(0);
+    const texts = document.querySelectorAll('.print-svg text');
+    texts.forEach(t=>{
+      t.style.fontSize = fontSize + 'px';
+    });
+  }
+  updateSizes();
+  window.addEventListener('resize', updateSizes);
+})();
+</script>
+</body>
+</html>

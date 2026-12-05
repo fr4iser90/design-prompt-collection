@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beacon — Maritime Navigation AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&family=Roboto+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --void: #05141f;
+  --depth: #0a2535;
+  --signal: #00ff9d;
+  --glass: rgba(255,255,255,0.1);
+  --glass-mid: rgba(255,255,255,0.15);
+  --text-secondary: rgba(255,255,255,0.55);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--void);
+  color: #fff;
+  font-family: 'Roboto Mono', monospace;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── NAVIGATION ─── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 40px;
+  background: linear-gradient(180deg, rgba(5,20,31,0.95) 0%, transparent 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.nav-logo {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 900; font-size: 20px; letter-spacing: 4px;
+  text-transform: uppercase; color: #fff;
+  display: flex; align-items: center; gap: 10px;
+}
+
+.nav-logo .logo-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 12px var(--signal), 0 0 24px rgba(0,255,157,0.3);
+  animation: logoPulse 3s ease-in-out infinite;
+}
+
+@keyframes logoPulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 12px var(--signal), 0 0 24px rgba(0,255,157,0.3); }
+  50% { opacity: 0.6; box-shadow: 0 0 6px var(--signal); }
+}
+
+.nav-links { display: flex; gap: 32px; list-style: none; }
+
+.nav-links a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+  font-family: 'Roboto Mono', monospace;
+  transition: color 0.3s, text-shadow 0.3s;
+  position: relative; padding: 4px 0;
+}
+
+.nav-links a:hover {
+  color: var(--signal);
+  text-shadow: 0 0 10px rgba(0,255,157,0.4);
+}
+
+.nav-links a::after {
+  content: '';
+  position: absolute; bottom: -2px; left: 50%; width: 0; height: 1px;
+  background: var(--signal);
+  transition: width 0.3s, left 0.3s;
+  box-shadow: 0 0 6px var(--signal);
+}
+
+.nav-links a:hover::after { width: 100%; left: 0; }
+
+.nav-status {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.status-indicator {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--signal);
+  animation: statusBlink 2s ease-in-out infinite;
+}
+
+@keyframes statusBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ─── HERO SECTION ─── */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+
+.hero-bg {
+  position: absolute; inset: 0;
+  background: 
+    radial-gradient(ellipse at 30% 80%, rgba(0,40,60,0.4) 0%, transparent 60%),
+    radial-gradient(ellipse at 70% 20%, rgba(0,25,40,0.3) 0%, transparent 50%),
+    linear-gradient(180deg, var(--void) 0%, #030d15 100%);
+}
+
+/* Ocean wave layers */
+.wave-layer {
+  position: absolute; bottom: 0; left: -10%; right: -10%;
+  height: 200px; opacity: 0.15;
+}
+
+.wave-layer svg { width: 120%; height: 100%; }
+
+.wave-1 { animation: waveDrift 20s ease-in-out infinite; bottom: -20px; }
+.wave-2 { animation: waveDrift 25s ease-in-out infinite reverse; bottom: -10px; opacity: 0.08; }
+
+@keyframes waveDrift {
+  0%, 100% { transform: translateX(-2%) translateY(0); }
+  50% { transform: translateX(2%) translateY(-5px); }
+}
+
+/* Radar Element */
+.radar-container {
+  position: absolute;
+  width: 700px; height: 700px;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.radar-rings {
+  position: absolute; inset: 0;
+  animation: radarExpand 2s ease-out forwards;
+}
+
+@keyframes radarExpand {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.radar-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid var(--glass);
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.radar-ring:nth-child(1) { width: 150px; height: 150px; border-color: rgba(0,255,157,0.15); }
+.radar-ring:nth-child(2) { width: 300px; height: 300px; }
+.radar-ring:nth-child(3) { width: 450px; height: 450px; }
+.radar-ring:nth-child(4) { width: 600px; height: 600px; border-color: rgba(0,255,157,0.05); }
+
+.radar-crosshair-h, .radar-crosshair-v {
+  position: absolute; top: 50%; left: 50%;
+  background: var(--glass);
+}
+.radar-crosshair-h { width: 600px; height: 1px; transform: translate(-50%, -50%); }
+.radar-crosshair-v { width: 1px; height: 600px; transform: translate(-50%, -50%); }
+
+.radar-sweep {
+  position: absolute;
+  width: 600px; height: 600px;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 340deg,
+    rgba(0,255,157,0.08) 355deg,
+    rgba(0,255,157,0.15) 359deg,
+    transparent 360deg
+  );
+  animation: radarSweep 8s linear infinite;
+}
+
+@keyframes radarSweep {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* Radar blips */
+.radar-blip {
+  position: absolute;
+  width: 6px; height: 6px;
+  background: var(--signal);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--signal);
+  animation: blipFade 8s linear infinite;
+}
+
+.radar-blip::after {
+  content: '';
+  position: absolute; inset: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--signal);
+  animation: blipRing 3s ease-out infinite;
+}
+
+@keyframes blipFade {
+  0%, 15% { opacity: 1; }
+  30%, 100% { opacity: 0.1; }
+}
+
+@keyframes blipRing {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(3); opacity: 0; }
+}
+
+.blip-1 { top: 35%; left: 55%; animation-delay: 0s; }
+.blip-2 { top: 60%; left: 38%; animation-delay: 2.5s; }
+.blip-3 { top: 42%; left: 30%; animation-delay: 5s; }
+.blip-4 { top: 28%; left: 45%; animation-delay: 7s; }
+
+/* Hero Content */
+.hero-content {
+  position: relative; z-index: 10;
+  text-align: center;
+  max-width: 800px;
+  padding: 0 24px;
+}
+
+.hero-label {
+  font-size: 11px;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--signal);
+  margin-bottom: 24px;
+  opacity: 0;
+  animation: fadeBlurIn 1s ease-out 0.5s forwards;
+}
+
+.hero-title {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 900;
+  font-size: clamp(36px, 7vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -1px;
+  margin-bottom: 24px;
+  opacity: 0;
+  animation: fadeBlurIn 1s ease-out 0.8s forwards;
+}
+
+.hero-title .accent { color: var(--signal); }
+
+.hero-sub {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+  max-width: 500px;
+  margin: 0 auto 40px;
+  opacity: 0;
+  animation: fadeBlurIn 1s ease-out 1.1s forwards;
+}
+
+@keyframes fadeBlurIn {
+  from { opacity: 0; filter: blur(8px); transform: translateY(12px); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+
+.hero-cta-group {
+  display: flex; gap: 16px; justify-content: center; align-items: center;
+  flex-wrap: wrap;
+  opacity: 0;
+  animation: fadeBlurIn 1s ease-out 1.4s forwards;
+}
+
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 32px;
+  background: var(--signal);
+  color: var(--void);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 12px; font-weight: 500;
+  letter-spacing: 2px; text-transform: uppercase;
+  text-decoration: none;
+  border: none; cursor: pointer;
+  transition: box-shadow 0.3s, transform 0.2s;
+}
+
+.btn-primary:hover {
+  box-shadow: 0 0 20px rgba(0,255,157,0.4), 0 0 40px rgba(0,255,157,0.15);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 32px;
+  background: transparent;
+  color: #fff;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 12px; font-weight: 400;
+  letter-spacing: 2px; text-transform: uppercase;
+  text-decoration: none;
+  border: 1px solid var(--glass-mid);
+  cursor: pointer;
+  transition: border-color 0.3s, color 0.3s;
+}
+
+.btn-secondary:hover {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+/* Hero data readout */
+.hero-data {
+  position: absolute; bottom: 40px; left: 40px; right: 40px;
+  display: flex; justify-content: space-between;
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: rgba(255,255,255,0.3);
+  z-index: 10;
+}
+
+.data-item { display: flex; align-items: center; gap: 8px; }
+.data-value { color: var(--signal); font-weight: 500; }
+
+/* Scroll indicator */
+.scroll-indicator {
+  position: absolute; bottom: 80px; left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  opacity: 0;
+  animation: fadeBlurIn 1s ease-out 2s forwards;
+}
+
+.scroll-line {
+  width: 1px; height: 40px;
+  background: linear-gradient(180deg, var(--signal), transparent);
+  animation: scrollPulse 2s ease-in-out infinite;
+}
+
+@keyframes scrollPulse {
+  0%, 100% { opacity: 1; transform: scaleY(1); }
+  50% { opacity: 0.3; transform: scaleY(0.6); }
+}
+
+/* ─── SIGNAL SECTION (Map/Points) ─── */
+.signal-section {
+  position: relative;
+  padding: 120px 40px;
+  overflow: hidden;
+}
+
+.section-grid {
+  position: absolute; inset: 0;
+  background-image: 
+    linear-gradient(var(--glass) 1px, transparent 1px),
+    linear-gradient(90deg, var(--glass) 1px, transparent 1px);
+  background-size: 60px 60px;
+  opacity: 0.3;
+}
+
+.map-container {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+  align-items: center;
+}
+
+.map-visual {
+  position: relative;
+  aspect-ratio: 1;
+  max-width: 450px;
+}
+
+.map-circle {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid var(--glass);
+}
+
+.map-circle:nth-child(1) { inset: 10%; border-color: rgba(0,255,157,0.08); }
+.map-circle:nth-child(2) { inset: 25%; }
+.map-circle:nth-child(3) { inset: 40%; border-color: rgba(0,255,157,0.06); }
+
+.map-point {
+  position: absolute;
+  width: 8px; height: 8px;
+  background: var(--signal);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.3s;
+}
+
+.map-point:hover { transform: scale(1.5); }
+
+.map-point::before {
+  content: '';
+  position: absolute; inset: -6px;
+  border-radius: 50%;
+  border: 1px solid var(--signal);
+  animation: pointPing 3s ease-out infinite;
+}
+
+@keyframes pointPing {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(4); opacity: 0; }
+}
+
+.map-point .tooltip {
+  position: absolute;
+  bottom: calc(100% + 12px); left: 50%;
+  transform: translateX(-50%);
+  background: var(--depth);
+  border: 1px solid var(--glass-mid);
+  padding: 10px 14px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.map-point:hover .tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-4px);
+}
+
+.tooltip-label { color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; }
+.tooltip-value { color: var(--signal); font-weight: 500; }
+
+.point-1 { top: 20%; left: 65%; }
+.point-1::before { animation-delay: 0s; }
+.point-2 { top: 55%; left: 30%; }
+.point-2::before { animation-delay: 1s; }
+.point-3 { top: 70%; left: 70%; }
+.point-3::before { animation-delay: 2s; }
+.point-4 { top: 35%; left: 45%; }
+.point-4::before { animation-delay: 0.5s; }
+
+.map-info h2 {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.2;
+  margin-bottom: 20px;
+}
+
+.map-info p {
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-secondary);
+  margin-bottom: 32px;
+}
+
+.stat-row {
+  display: flex; gap: 40px;
+}
+
+.stat-item {}
+
+.stat-number {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  color: var(--signal);
+  margin-bottom: 4px;
+}
+
+.stat-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+/* ─── CAPABILITIES SECTION ─── */
+.capabilities {
+  position: relative;
+  padding: 120px 40px;
+}
+
+.capabilities-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.cap-header {
+  text-align: center;
+  margin-bottom: 80px;
+}
+
+.cap-label {
+  font-size: 11px;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--signal);
+  margin-bottom: 16px;
+}
+
+.cap-title {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 42px);
+}
+
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+}
+
+.cap-card {
+  background: var(--depth);
+  border: 1px solid var(--glass);
+  padding: 40px 32px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.4s, transform 0.3s;
+}
+
+.cap-card:hover {
+  border-color: rgba(0,255,157,0.3);
+  transform: translateY(-4px);
+}
+
+.cap-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--signal), transparent);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.cap-card:hover::before { opacity: 1; }
+
+.cap-icon {
+  width: 48px; height: 48px;
+  margin-bottom: 24px;
+}
+
+.cap-icon svg {
+  width: 100%; height: 100%;
+  stroke: var(--signal);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+  transition: stroke-dashoffset 1s ease;
+}
+
+.cap-card:hover .cap-icon svg {
+  stroke-dashoffset: 0;
+}
+
+.cap-card h3 {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  margin-bottom: 12px;
+  letter-spacing: 0.5px;
+}
+
+.cap-card p {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+}
+
+.cap-card .card-number {
+  position: absolute;
+  top: 16px; right: 20px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(255,255,255,0.15);
+}
+
+/* ─── FOOTER ─── */
+footer {
+  padding: 40px;
+  border-top: 1px solid var(--glass);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.footer-brand {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 4px;
+  color: #fff;
+}
+
+/* ─── SCROLL ANIMATIONS ─── */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ─── MOBILE ─── */
+@media (max-width: 768px) {
+  nav { padding: 16px 20px; }
+  .nav-links { display: none; }
+  
+  .hero-data { 
+    flex-direction: column; gap: 8px; 
+    left: 20px; right: 20px; bottom: 20px;
+  }
+  
+  .radar-container { width: 350px; height: 350px; }
+  .radar-ring:nth-child(1) { width: 80px; height: 80px; }
+  .radar-ring:nth-child(2) { width: 160px; height: 160px; }
+  .radar-ring:nth-child(3) { width: 240px; height: 240px; }
+  .radar-ring:nth-child(4) { width: 320px; height: 320px; }
+  .radar-crosshair-h { width: 320px; }
+  .radar-crosshair-v { height: 320px; }
+  .radar-sweep { width: 320px; height: 320px; }
+  
+  .map-container { grid-template-columns: 1fr; gap: 40px; }
+  .map-visual { max-width: 300px; margin: 0 auto; }
+  
+  .cap-grid { grid-template-columns: 1fr; }
+  
+  .stat-row { gap: 24px; }
+  
+  footer { flex-direction: column; gap: 16px; text-align: center; }
+  
+  .scroll-indicator { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .radar-sweep { animation: none; opacity: 0.1; }
+  .wave-layer { animation: none; }
+  .radar-blip { animation: none; opacity: 0.5; }
+  .radar-blip::after { animation: none; display: none; }
+  .status-indicator { animation: none; }
+  .logo-dot { animation: none; }
+  .scroll-line { animation: none; }
+  .map-point::before { animation: none; display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Navigation -->
+<nav>
+  <div class="nav-logo">
+    <span class="logo-dot"></span>
+    Beacon
+  </div>
+  <ul class="nav-links">
+    <li><a href="#capabilities">Capabilities</a></li>
+    <li><a href="#signal">Signal Map</a></li>
+    <li><a href="#">Fleet</a></li>
+    <li><a href="#">Docs</a></li>
+  </ul>
+  <div class="nav-status">
+    <span class="status-indicator"></span>
+    System Active
+  </div>
+</nav>
+
+<!-- Hero Section -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  
+  <!-- Wave layers -->
+  <div class="wave-layer wave-1">
+    <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+      <path d="M0,120 C360,80 720,160 1080,100 C1260,70 1380,110 1440,90 L1440,200 L0,200 Z" fill="rgba(0,255,157,0.03)"/>
+    </svg>
+  </div>
+  <div class="wave-layer wave-2">
+    <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+      <path d="M0,140 C240,100 480,170 720,120 C960,70 1200,150 1440,110 L1440,200 L0,200 Z" fill="rgba(0,255,157,0.02)"/>
+    </svg>
+  </div>
+  
+  <!-- Radar -->
+  <div class="radar-container">
+    <div class="radar-rings">
+      <div class="radar-ring"></div>
+      <div class="radar-ring"></div>
+      <div class="radar-ring"></div>
+      <div class="radar-ring"></div>
+    </div>
+    <div class="radar-crosshair-h"></div>
+    <div class="radar-crosshair-v"></div>
+    <div class="radar-sweep"></div>
+    <div class="radar-blip blip-1"></div>
+    <div class="radar-blip blip-2"></div>
+    <div class="radar-blip blip-3"></div>
+    <div class="radar-blip blip-4"></div>
+  </div>
+  
+  <!-- Content -->
+  <div class="hero-content">
+    <p class="hero-label">Maritime Navigation AI</p>
+    <h1 class="hero-title">Navigate the<br><span class="accent">Unknown.</span></h1>
+    <p class="hero-sub">Autonomous vessel intelligence for open-ocean navigation. Real-time signal processing, predictive routing, and collision avoidance—powered by deep-sea neural networks.</p>
+    <div class="hero-cta-group">
+      <a href="#" class="btn-primary">Request Access →</a>
+      <a href="#capabilities" class="btn-secondary">Explore Capabilities</a>
+    </div>
+  </div>
+  
+  <!-- Data readout -->
+  <div class="hero-data">
+    <div class="data-item">LAT <span class="data-value">51.5074° N</span></div>
+    <div class="data-item">LON <span class="data-value">0.1278° W</span></div>
+    <div class="data-item">HDG <span class="data-value">247°</span></div>
+    <div class="data-item">SPD <span class="data-value">14.2 kn</span></div>
+  </div>
+  
+  <div class="scroll-indicator">
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- Signal / Map Section -->
+<section class="signal-section" id="signal">
+  <div class="section-grid"></div>
+  <div class="map-container">
+    <div class="map-visual reveal">
+      <div class="map-circle"></div>
+      <div class="map-circle"></div>
+      <div class="map-circle"></div>
+      <div class="map-point point-1">
+        <div class="tooltip">
+          <div class="tooltip-label">Vessel Alpha</div>
+          <div class="tooltip-value">Cargo • 12.4kn • OK</div>
+        </div>
+      </div>
+      <div class="map-point point-2">
+        <div class="tooltip">
+          <div class="tooltip-label">Buoy Station 7</div>
+          <div class="tooltip-value">Signal • Nominal</div>
+        </div>
+      </div>
+      <div class="map-point point-3">
+        <div class="tooltip">
+          <div class="tooltip-label">Contact Delta</div>
+          <div class="tooltip-value">Unidentified • Tracking</div>
+        </div>
+      </div>
+      <div class="map-point point-4">
+        <div class="tooltip">
+          <div class="tooltip-label">Beacon Relay</div>
+          <div class="tooltip-value">Active • 98.7%</div>
+        </div>
+      </div>
+    </div>
+    <div class="map-info reveal">
+      <h2>Full-Spectrum<br>Situational Awareness</h2>
+      <p>Beacon processes millions of data points per second—AIS transponders, radar returns, satellite telemetry, and acoustic signatures—to build a living picture of your operational domain.</p>
+      <div class="stat-row">
+        <div class="stat-item">
+          <div class="stat-number">2.4M</div>
+          <div class="stat-label">Signals/sec</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-number">99.97%</div>
+          <div class="stat-label">Uptime</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-number"><12ms</div>
+          <div class="stat-label">Latency</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Capabilities Section -->
+<section class="capabilities" id="capabilities">
+  <div class="section-grid" style="opacity:0.15;"></div>
+  <div class="capabilities-inner">
+    <div class="cap-header reveal">
+      <p class="cap-label">Core Systems</p>
+      <h2 class="cap-title">Built for the Open Ocean</h2>
+    </div>
+    <div class="cap-grid">
+      <div class="cap-card reveal">
+        <span class="card-number">01</span>
+        <div class="cap-icon">
+          <svg viewBox="0 0 48 48">
+            <circle cx="24" cy="24" r="18"/>
+            <line x1="24" y1="6" x2="24" y2="2"/>
+            <line x1="24" y1="46" x2="24" y2="42"/>
+            <line x1="6" y1="24" x2="2" y2="24"/>
+            <line x1="46" y1="24" x2="42" y2="24"/>
+            <path d="M24,24 L24,10"/>
+            <path d="M24,24 L34,30"/>
+          </svg>
+        </div>
+        <h3>Predictive Routing</h3>
+        <p>Neural models trained on 40 years of maritime weather patterns forecast optimal courses with fuel-efficiency scoring in real time.</p>
+      </div>
+      <div class="cap-card reveal">
+        <span class="card-number">02</span>
+        <div class="cap-icon">
+          <svg viewBox="0 0 48 48">
+            <path d="M8,38 L8,18 L16,18 L16,38"/>
+            <path d="M20,38 L20,12 L28,12 L28,38"/>
+            <path d="M32,38 L32,22 L40,22 L40,38"/>
+            <line x1="4" y1="38" x2="44" y2="38"/>
+          </svg>
+        </div>
+        <h3>Signal Classification</h3>
+        <p>Differentiate friendly vessels, commercial traffic, and unknown contacts using multi-modal sensor fusion and behavioral analysis.</p>
+      </div>
+      <div class="cap-card reveal">
+        <span class="card-number">03</span>
+        <div class="cap-icon">
+          <svg viewBox="0 0 48 48">
+            <path d="M24,4 L24,44"/>
+            <path d="M14,14 L24,4 L34,14"/>
+            <circle cx="24" cy="28" r="8"/>
+            <path d="M18,28 L24,22 L30,28"/>
+            <line x1="8" y1="44" x2="40" y2="44"/>
+          </svg>
+        </div>
+        <h3>Collision Avoidance</h3>
+        <p>Sub-second threat assessment with COLREG-compliant evasion suggestions. Autonomous or human-in-the-loop decision support.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="footer-brand">BEACON</div>
+  <div>© 2024 Beacon Maritime Systems. All rights reserved.</div>
+</footer>
+
+<script>
+// Intersection Observer for scroll reveals
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Parallax waves on scroll
+let ticking = false;
+window.addEventListener('scroll', () => {
+  if (!ticking) {
+    requestAnimationFrame(() => {
+      const scrolled = window.pageYOffset;
+      const waves = document.querySelectorAll('.wave-layer');
+      waves.forEach((wave, i) => {
+        const speed = 0.1 + i * 0.05;
+        wave.style.transform = `translateY(${scrolled * speed}px)`;
+      });
+      ticking = false;
+    });
+    ticking = true;
+  }
+});
+
+// Live data simulation
+function updateData() {
+  const items = document.querySelectorAll('.data-value');
+  const hdg = (240 + Math.random() * 20).toFixed(0);
+  const spd = (13 + Math.random() * 3).toFixed(1);
+  if (items[2]) items[2].textContent = hdg + '°';
+  if (items[3]) items[3].textContent = spd + ' kn';
+}
+setInterval(updateData, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brine Evaporation Surface Tension</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#f7fafc;display:flex;align-items:center;justify-content:center;font-family:'Inter',system-ui,sans-serif}
+canvas{display:block;width:min(100vw,100vh);height:min(100vw,100vh);max-width:1080px;max-height:1080px}
+#label{position:fixed;bottom:clamp(16px,4vw,40px);left:50%;transform:translateX(-50%);font-size:clamp(9px,1.2vw,13px);font-weight:300;letter-spacing:.25em;text-transform:uppercase;color:#8899a6;opacity:0;transition:opacity 2s ease;pointer-events:none;white-space:nowrap}
+#label.visible{opacity:.6}
+@media(prefers-reduced-motion:reduce){#label{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="label">Brine Evaporation · NaCl Crystallization</div>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const label=document.getElementById('label');
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let W,H,cx,cy,S;
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const size=Math.min(window.innerWidth,window.innerHeight,1080);
+  canvas.width=size*dpr;
+  canvas.height=size*dpr;
+  canvas.style.width=size+'px';
+  canvas.style.height=size+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  W=H=size;cx=W/2;cy=H/2;S=size/1080;
+}
+resize();
+window.addEventListener('resize',()=>{resize()});
+
+// --- SIMPLEX NOISE ---
+class SimplexNoise{constructor(s=Math.random){this.p=new Uint8Array(256);for(let i=0;i<256;i++)this.p[i]=i;for(let i=255;i>0;i--){const j=s()*i|0;[this.p[i],this.p[j]]=[this.p[j],this.p[i]]}this.perm=new Uint8Array(512);this.mod=new Uint8Array(512);for(let i=0;i<512;i++){this.perm[i]=this.p[i&255];this.mod[i]=this.perm[i]%12}}noise2D(x,y){const F2=.5*(Math.sqrt(3)-1),G2=(3-Math.sqrt(3))/6;const s=(x+y)*F2;const i=Math.floor(x+s),j=Math.floor(y+s);const t=(i+j)*G2;const X0=t-(x),Y0=t-(y);let i1,j1;if(X0>Y0){i1=1;j1=0}else{i1=0;j1=1}const x1=X0-i1+G2,y1=Y0-j1+G2,x2=X0-1+2*G2,y2=Y0-1+2*G2;const ii=i&255,jj=j&255;const grad3=[[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];const gi0=this.mod[ii+this.perm[jj]],gi1=this.mod[i1+ii+this.perm[j1+jj]],gi2=this.mod[1+ii+this.perm[jj+1]];let n0=0,n1=0,n2=0;let t0=.5-x0*x0-y0*y0;if(t0>=0){t0*=t0;n0=t0*t0*(grad3[gi0][0]*x0+grad3[gi0][1]*y0)}let t1=.5-x1*x1-y1*y1;if(t1>=0){t1*=t1;n1=t1*t1*(grad3[gi1][0]*x1+grad3[gi1][1]*y1)}let t2=.5-x2*x2-y2*y2;if(t2>=0){t2*=t2;n2=t2*t2*(grad3[gi2][0]*x2+grad3[gi2][1]*y2)}return 70*(n0+n1+n2)}}
+let seed=42;function seededRandom(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}
+const noise=new SimplexNoise(seededRandom);
+
+// --- CRYSTAL SYSTEM ---
+class CrystalBranch{
+  constructor(x,y,angle,length,depth,maxDepth,parent){
+    this.x=x;this.y=y;this.angle=angle;this.length=length;this.depth=depth;this.maxDepth=maxDepth;
+    this.growth=0;this.targetGrowth=1;this.speed=.008+Math.random()*.012;
+    this.children=[];this.spawned=false;this.parent=parent;
+    this.branchPoints=[{x:x,y:y}];
+    this.thickness=Math.max(.5,(maxDepth-depth+1)*1.5*S);
+    this.shimmerPhase=Math.random()*Math.PI*2;
+    this.freezeTime=0;
+  }
+  update(dt){
+    if(this.growth<this.targetGrowth){
+      this.growth+=this.speed*dt;
+      if(this.growth>1)this.growth=1;
+    }
+    if(!this.spawned&&this.growth>.6&&this.depth<this.maxDepth){
+      this.spawned=true;
+      const tipX=this.x+Math.cos(this.angle)*this.length*this.growth;
+      const tipY=this.y+Math.sin(this.angle)*this.length*this.growth;
+      const numBranches=Math.random()>.3?2:1;
+      for(let i=0;i<numBranches;i++){
+        const branchAngle=this.angle+(i===0?1:-1)*(Math.PI/6+Math.random()*Math.PI/6);
+        const bLen=this.length*(.5+Math.random()*.3);
+        this.children.push(new CrystalBranch(tipX,tipY,branchAngle,bLen,this.depth+1,this.maxDepth,this));
+      }
+      // Side branches along the stem
+      if(this.depth<this.maxDepth-1&&Math.random()>.5){
+        const midT=.3+Math.random()*.4;
+        const mx=this.x+Math.cos(this.angle)*this.length*midT;
+        const my=this.y+Math.sin(this.angle)*this.length*midT;
+        const sideAngle=this.angle+(Math.random()>.5?1:-1)*(Math.PI/4+Math.random()*Math.PI/4);
+        this.children.push(new CrystalBranch(mx,my,sideAngle,this.length*.35,this.depth+2,this.maxDepth,this));
+      }
+    }
+    this.children.forEach(c=>c.update(dt));
+  }
+  draw(ctx,time,waterRadius){
+    const dist=Math.sqrt((this.x-cx)**2+(this.y-cy)**2);
+    if(dist>waterRadius*1.1)return;
+    const g=this.growth;
+    if(g<=0)return;
+    const ex=this.x+Math.cos(this.angle)*this.length*g;
+    const ey=this.y+Math.sin(this.angle)*this.length*g;
+    
+    // Shadow
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(this.x+2*S,this.y+3*S);
+    ctx.lineTo(ex+2*S,ey+3*S);
+    ctx.strokeStyle='rgba(74,85,104,'+(.15*(1-g*.3))+')';
+    ctx.lineWidth=this.thickness+2*S;
+    ctx.lineCap='round';
+    ctx.stroke();
+    ctx.restore();
+    
+    // Main crystal body
+    const shimmer=reducedMotion?.5:(.5+.15*Math.sin(time*2+this.shimmerPhase));
+    const alpha=Math.min(1,g*2)*(.7+shimmer*.3);
+    
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(this.x,this.y);
+    ctx.lineTo(ex,ey);
+    
+    // Crystal gradient - white with pale blue edge
+    const grad=ctx.createLinearGradient(this.x,this.y,ex,ey);
+    grad.addColorStop(0,`rgba(255,255,255,${alpha})`);
+    grad.addColorStop(.5,`rgba(230,240,242,${alpha*.9})`);
+    grad.addColorStop(1,`rgba(255,255,255,${alpha})`);
+    ctx.strokeStyle=grad;
+    ctx.lineWidth=this.thickness;
+    ctx.lineCap='round';
+    ctx.stroke();
+    
+    // Highlight edge
+    ctx.beginPath();
+    ctx.moveTo(this.x-this.thickness*.3,this.y-this.thickness*.3);
+    ctx.lineTo(ex-this.thickness*.3,ey-this.thickness*.3);
+    ctx.strokeStyle=`rgba(255,255,255,${alpha*.6})`;
+    ctx.lineWidth=this.thickness*.3;
+    ctx.stroke();
+    ctx.restore();
+    
+    // Crystal facet at tip (small diamond shape)
+    if(g>.8&&this.depth<3){
+      const sz=this.thickness*1.5;
+      ctx.save();
+      ctx.translate(ex,ey);
+      ctx.rotate(this.angle);
+      ctx.beginPath();
+      ctx.moveTo(sz,0);ctx.lineTo(0,sz*.6);ctx.lineTo(-sz*.5,0);ctx.lineTo(0,-sz*.6);ctx.closePath();
+      ctx.fillStyle=`rgba(255,255,255,${alpha*.5})`;
+      ctx.fill();
+      ctx.strokeStyle=`rgba(176,196,222,${alpha*.3})`;
+      ctx.lineWidth=.5*S;
+      ctx.stroke();
+      ctx.restore();
+    }
+    
+    this.children.forEach(c=>c.draw(ctx,time,waterRadius));
+  }
+}
+
+// --- STATE ---
+const CYCLE_DURATION=25;
+let startTime=null;
+let waterBaseRadius;
+let crystals=[];
+let nucleationSites=[];
+let ripples=[];
+let phase='pool';
+let meniscusWobble=[];
+
+function initSim(){
+  waterBaseRadius=Math.min(W,H)*.38;
+  crystals=[];
+  nucleationSites=[];
+  ripples=[];
+  
+  // Generate nucleation sites around the pool
+  const numSites=12+Math.floor(Math.random()*8);
+  for(let i=0;i<numSites;i++){
+    const angle=Math.random()*Math.PI*2;
+    const dist=waterBaseRadius*(.5+Math.random()*.45);
+    nucleationSites.push({
+      x:cx+Math.cos(angle)*dist,
+      y:cy+Math.sin(angle)*dist,
+      triggerTime:3+Math.random()*15,
+      maxDepth:3+Math.floor(Math.random()*3),
+      baseAngle:Math.random()*Math.PI*2,
+      spawned:false
+    });
+  }
+  
+  // Meniscus wobble points
+  meniscusWobble=[];
+  const numPts=120;
+  for(let i=0;i<numPts;i++){
+    meniscusWobble.push({phase:Math.random()*Math.PI*2,freq:.5+Math.random()*1.5,amp:.005+Math.random()*.015});
+  }
+}
+
+function spawnCrystal(site,time){
+  if(site.spawned)return;
+  site.spawned=true;
+  const numMain=3+Math.floor(Math.random()*4);
+  for(let i=0;i<numMain;i++){
+    const angle=site.baseAngle+i*(Math.PI*2/numMain)+Math.random()*.3;
+    const len=(15+Math.random()*25)*S;
+    const c=new CrystalBranch(site.x,site.y,angle,len,0,site.maxDepth,null);
+    c.speed=.006+Math.random()*.01;
+    crystals.push(c);
+  }
+  // Spawn ripple from nucleation
+  ripples.push({x:site.x,y:site.y,radius:0,maxRadius:30*S,alpha:.3,time:0});
+}
+
+// --- DRAWING ---
+function drawBackground(){
+  // Glass surface with subtle texture
+  const bgGrad=ctx.createRadialGradient(cx,cy*.8,0,cx,cy,Math.max(W,H)*.8);
+  bgGrad.addColorStop(0,'#ffffff');
+  bgGrad.addColorStop(.5,'#f8fbfd');
+  bgGrad.addColorStop(1,'#eef3f7');
+  ctx.fillStyle=bgGrad;
+  ctx.fillRect(0,0,W,H);
+  
+  // Subtle glass grain
+  ctx.save();
+  ctx.globalAlpha=.015;
+  for(let i=0;i<200;i++){
+    const gx=Math.random()*W;
+    const gy=Math.random()*H;
+    const gs=1+Math.random()*2;
+    ctx.fillStyle=Math.random()>.5?'#b0c4de':'#8899a6';
+    ctx.fillRect(gx,gy,gs*S,gs*S);
+  }
+  ctx.restore();
+}
+
+function getMeniscusRadius(angle,waterLevel,time){
+  let r=waterBaseRadius*waterLevel;
+  
+  // Noise-based irregularity
+  const n=noise.noise2D(Math.cos(angle)*2+time*.1,Math.sin(angle)*2+time*.05);
+  r+=n*waterBaseRadius*.06;
+  
+  // Meniscus wobble
+  const idx=((angle/(Math.PI*2))*meniscusWobble.length)|0;
+  const w=meniscusWobble[((idx%meniscusWobble.length)+meniscusWobble.length)%meniscusWobble.length];
+  if(w)r+=Math.sin(time*w.freq+w.phase)*w.amp*waterBaseRadius;
+  
+  return r;
+}
+
+function drawWaterPool(waterLevel,time){
+  if(waterLevel<=.01)return;
+  
+  const steps=180;
+  const pts=[];
+  for(let i=0;i<=steps;i++){
+    const angle=(i/steps)*Math.PI*2;
+    const r=getMeniscusRadius(angle,waterLevel,time);
+    pts.push({x:cx+Math.cos(angle)*r,y:cy+Math.sin(angle)*r,angle:angle,r:r});
+  }
+  
+  // Water body fill
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++){
+    ctx.lineTo(pts[i].x,pts[i].y);
+  }
+  ctx.closePath();
+  
+  // Gradient fill - saline water
+  const wGrad=ctx.createRadialGradient(cx-W*.05,cy-H*.05,0,cx,cy,waterBaseRadius*waterLevel*1.2);
+  wGrad.addColorStop(0,`rgba(230,240,242,${waterLevel*.5})`);
+  wGrad.addColorStop(.4,`rgba(200,220,230,${waterLevel*.4})`);
+  wGrad.addColorStop(.8,`rgba(176,196,222,${waterLevel*.35})`);
+  wGrad.addColorStop(1,`rgba(176,196,222,${waterLevel*.25})`);
+  ctx.fillStyle=wGrad;
+  ctx.fill();
+  ctx.restore();
+  
+  // Surface ripples (concentric wave distortion)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.closePath();
+  ctx.clip();
+  
+  const numRings=8;
+  for(let ring=0;ring<numRings;ring++){
+    const ringR=waterBaseRadius*waterLevel*(ring/numRings);
+    const rippleOffset=reducedMotion?0:Math.sin(time*1.5-ring*.8)*3*S;
+    const currentR=ringR+rippleOffset;
+    if(currentR<=0)continue;
+    
+    ctx.beginPath();
+    ctx.arc(cx,cy,currentR,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(176,196,222,${(.06-waterLevel*.02)*(1-ring/numRings)})`;
+    ctx.lineWidth=1.5*S;
+    ctx.stroke();
+  }
+  
+  // Caustic-like light patterns on water surface
+  if(!reducedMotion){
+    for(let i=0;i<6;i++){
+      const ca=time*.3+i*1.7;
+      const crx=cx+Math.cos(ca)*waterBaseRadius*waterLevel*.3;
+      const cry=cy+Math.sin(ca*.7)*waterBaseRadius*waterLevel*.3;
+      const crad=20*S+Math.sin(time+i)*10*S;
+      
+      const cGrad=ctx.createRadialGradient(crx,cry,0,crx,cry,crad);
+      cGrad.addColorStop(0,`rgba(255,255,255,${.08*waterLevel})`);
+      cGrad.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=cGrad;
+      ctx.beginPath();
+      ctx.arc(crx,cry,crad,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  
+  // MENISCUS EDGE - the critical visual element
+  // Outer glow of surface tension
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.closePath();
+  ctx.strokeStyle=`rgba(176,196,222,${waterLevel*.4})`;
+  ctx.lineWidth=6*S;
+  ctx.filter=`blur(${3*S}px)`;
+  ctx.stroke();
+  ctx.filter='none';
+  ctx.restore();
+  
+  // Sharp meniscus line
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.closePath();
+  
+  // Meniscus gradient stroke
+  const mGrad=ctx.createLinearGradient(cx-waterBaseRadius,cy,cx+waterBaseRadius,cy);
+  mGrad.addColorStop(0,`rgba(136,153,166,${waterLevel*.6})`);
+  mGrad.addColorStop(.3,`rgba(176,196,222,${waterLevel*.8})`);
+  mGrad.addColorStop(.5,`rgba(200,215,230,${waterLevel*.5})`);
+  mGrad.addColorStop(.7,`rgba(176,196,222,${waterLevel*.8})`);
+  mGrad.addColorStop(1,`rgba(136,153,166,${waterLevel*.6})`);
+  ctx.strokeStyle=mGrad;
+  ctx.lineWidth=2.5*S;
+  ctx.stroke();
+  ctx.restore();
+  
+  // Inner meniscus highlight (refraction effect)
+  ctx.save();
+  ctx.beginPath();
+  for(let i=0;i<pts.length;i++){
+    const innerR=pts[i].r-4*S;
+    const ix=cx+Math.cos(pts[i].angle)*innerR;
+    const iy=cy+Math.sin(pts[i].angle)*innerR;
+    if(i===0)ctx.moveTo(ix,iy);else ctx.lineTo(ix,iy);
+  }
+  ctx.closePath();
+  ctx.strokeStyle=`rgba(255,255,255,${waterLevel*.5})`;
+  ctx.lineWidth=1.5*S;
+  ctx.stroke();
+  ctx.restore();
+  
+  // Drop shadow under meniscus
+  ctx.save();
+  ctx.beginPath();
+  for(let i=0;i<pts.length;i++){
+    const outerR=pts[i].r+3*S;
+    const ox=cx+Math.cos(pts[i].angle)*outerR;
+    const oy=cy+Math.sin(pts[i].angle)*outerR+2*S;
+    if(i===0)ctx.moveTo(ox,oy);else ctx.lineTo(ox,oy);
+  }
+  ctx.closePath();
+  ctx.strokeStyle=`rgba(74,85,104,${waterLevel*.12})`;
+  ctx.lineWidth=4*S;
+  ctx.filter=`blur(${2*S}px)`;
+  ctx.stroke();
+  ctx.filter='none';
+  ctx.restore();
+}
+
+function drawThinFilm(waterLevel){
+  if(waterLevel>.01&&waterLevel<.15){
+    // Thin iridescent film left behind
+    ctx.save();
+    const filmAlpha=(.15-waterLevel)/.15*.08;
+    const fGrad=ctx.createRadialGradient(cx,cy,0,cx,cy,waterBaseRadius*.9);
+    fGrad.addColorStop(0,`rgba(230,240,242,${filmAlpha})`);
+    fGrad.addColorStop(.7,`rgba(200,215,230,${filmAlpha*.5})`);
+    fGrad.addColorStop(1,'rgba(200,215,230,0)');
+    ctx.fillStyle=fGrad;
+    ctx.beginPath();
+    ctx.arc(cx,cy,waterBaseRadius*.9,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawSaltResidue(waterLevel){
+  // Salt ring where water used to be
+  if(waterLevel<.95){
+    ctx.save();
+    const residueAlpha=Math.min(.3,(1-waterLevel)*.4);
+    const innerR=waterBaseRadius*waterLevel;
+    const outerR=waterBaseRadius;
+    
+    // Granular salt texture ring
+    for(let a=0;a<Math.PI*2;a+=.02){
+      const r1=innerR+Math.random()*(outerR-innerR);
+      const sx=cx+Math.cos(a)*r1+(Math.random()-.5)*5*S;
+      const sy=cy+Math.sin(a)*r1+(Math.random()-.5)*5*S;
+      const ss=(.5+Math.random()*2)*S;
+      ctx.fillStyle=`rgba(255,255,255,${residueAlpha*(.3+Math.random()*.7)})`;
+      ctx.fillRect(sx,sy,ss,ss);
+      
+      // Tiny shadow
+      ctx.fillStyle=`rgba(136,153,166,${residueAlpha*.3})`;
+      ctx.fillRect(sx+1*S,sy+1*S,ss*.5,ss*.5);
+    }
+    ctx.restore();
+  }
+}
+
+function drawNucleationFlash(x,y,progress){
+  if(progress<=0||progress>=1)return;
+  const flashAlpha=Math.sin(progress*Math.PI)*.4;
+  const flashR=10*S*progress;
+  
+  ctx.save();
+  const fGrad=ctx.createRadialGradient(x,y,0,x,y,flashR);
+  fGrad.addColorStop(0,`rgba(255,255,255,${flashAlpha})`);
+  fGrad.addColorStop(.5,`rgba(230,240,242,${flashAlpha*.5})`);
+  fGrad.addColorStop(1,'rgba(230,240,242,0)');
+  ctx.fillStyle=fGrad;
+  ctx.beginPath();
+  ctx.arc(x,y,flashR,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRipples(time){
+  ripples.forEach(r=>{
+    r.time+=.016;
+    r.radius=r.time*60*S;
+    r.alpha=Math.max(0,.3-r.time*.3);
+    if(r.alpha<=0)return;
+    
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(r.x,r.y,r.radius,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(176,196,222,${r.alpha})`;
+    ctx.lineWidth=1*S;
+    ctx.stroke();
+    ctx.restore();
+  });
+  ripples=ripples.filter(r=>r.alpha>0);
+}
+
+function drawVignetteAndDOF(){
+  // Shallow depth of field - blur edges
+  const dofGrad=ctx.createRadialGradient(cx,cy,Math.min(W,H)*.25,cx,cy,Math.max(W,H)*.55);
+  dofGrad.addColorStop(0,'rgba(247,250,252,0)');
+  dofGrad.addColorStop(.7,'rgba(247,250,252,0)');
+  dofGrad.addColorStop(1,'rgba(240,244,248,.4)');
+  ctx.fillStyle=dofGrad;
+  ctx.fillRect(0,0,W,H);
+  
+  // Soft vignette
+  const vigGrad=ctx.createRadialGradient(cx,cy,Math.min(W,H)*.3,cx,cy,Math.max(W,H)*.7);
+  vigGrad.addColorStop(0,'rgba(0,0,0,0)');
+  vigGrad.addColorStop(1,'rgba(0,0,0,.04)');
+  ctx.fillStyle=vigGrad;
+  ctx.fillRect(0,0,W,H);
+}
+
+// Ambient floating particles (very subtle dust/debris in solution)
+let particles=[];
+function initParticles(){
+  particles=[];
+  for(let i=0;i<30;i++){
+    particles.push({
+      x:cx+(Math.random()-.5)*waterBaseRadius*1.5,
+      y:cy+(Math.random()-.5)*waterBaseRadius*1.5,
+      vx:(Math.random()-.5)*.2*S,
+      vy:(Math.random()-.5)*.2*S,
+      size:(.5+Math.random()*1.5)*S,
+      alpha:.05+Math.random()*.1
+    });
+  }
+}
+
+function drawParticles(time,waterLevel){
+  particles.forEach(p=>{
+    if(reducedMotion)return;
+    p.x+=p.vx;p.y+=p.vy;
+    // Gentle drift toward center as water recedes
+    const dx=cx-p.x,dy=cy-p.y;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist>waterBaseRadius*waterLevel){
+      p.vx+=dx/dist*.01*S;
+      p.vy+=dy/dist*.01*S;
+    }
+    p.vx*=.99;p.vy*=.99;
+    
+    const inWater=dist<waterBaseRadius*waterLevel;
+    if(inWater){
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+      ctx.fillStyle=`rgba(176,196,222,${p.alpha*waterLevel})`;
+      ctx.fill();
+    }
+  });
+}
+
+// --- MAIN LOOP ---
+initSim();
+initParticles();
+
+if(reducedMotion){
+  // Show final state
+  setTimeout(()=>label.classList.add('visible'),500);
+}
+
+let lastTime=0;
+function animate(timestamp){
+  if(!startTime)startTime=timestamp;
+  const elapsed=(timestamp-startTime)/1000;
+  const time=reducedMotion?CYCLE_DURATION*.5:elapsed;
+  const cycleTime=time%CYCLE_DURATION;
+  
+  // Water level: starts at 1, drops over time
+  // Phase timing:
+  // 0-3s: full pool with gentle rippling
+  // 3-18s: gradual evaporation + crystal nucleation
+  // 18-22s: mostly evaporated, thin film
+  // 22-25s: hold, then reset
+  
+  let waterLevel;
+  if(cycleTime<3){
+    waterLevel=1;
+  }else if(cycleTime<20){
+    waterLevel=1-((cycleTime-3)/17)*.92;
+    // Ease out curve
+    const t=(cycleTime-3)/17;
+    waterLevel=1-t*t*.92;
+  }else if(cycleTime<23){
+    waterLevel=.08*(1-(cycleTime-20)/3);
+  }else{
+    waterLevel=0;
+  }
+  
+  // Check nucleation
+  if(!reducedMotion){
+    nucleationSites.forEach(site=>{
+      if(!site.spawned&&cycleTime>site.triggerTime&&cycleTime<20){
+        spawnCrystal(site,cycleTime);
+      }
+    });
+  }else{
+    // Spawn all for static view
+    nucleationSites.forEach(site=>{
+      if(!site.spawned){spawnCrystal(site,0);site.spawned=true;}
+    });
+  }
+  
+  // Update crystals
+  crystals.forEach(c=>c.update(reducedMotion?100:1));
+  
+  // --- RENDER ---
+  ctx.clearRect(0,0,W,H);
+  drawBackground();
+  drawSaltResidue(waterLevel);
+  drawThinFilm(waterLevel);
+  drawWaterPool(waterLevel,time);
+  drawRipples(time);
+  drawParticles(time,waterLevel);
+  
+  // Draw crystals
+  const currentWaterRadius=waterBaseRadius*waterLevel;
+  crystals.forEach(c=>c.draw(ctx,time,currentWaterRadius));
+  
+  // Nucleation flashes
+  nucleationSites.forEach(site=>{
+    if(site.spawned){
+      const progress=(cycleTime-site.triggerTime)/2;
+      drawNucleationFlash(site.x,site.y,progress);
+    }
+  });
+  
+  drawVignetteAndDOF();
+  
+  // Reset cycle
+  if(cycleTime>CYCLE_DURATION-.1&&!reducedMotion){
+    initSim();
+    initParticles();
+    startTime=timestamp;
+  }
+  
+  if(elapsed>2)label.classList.add('visible');
+  
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

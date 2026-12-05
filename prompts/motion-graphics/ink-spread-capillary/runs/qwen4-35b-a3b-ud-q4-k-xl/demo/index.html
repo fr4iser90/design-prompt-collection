@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wet Ink Spread — Absorb Press</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #F0F0F0;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Cormorant Garamond', 'Baskerville', 'Georgia', serif;
+  }
+
+  .scene {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  /* ── SVG filter source (hidden) ─────────────────────── */
+  .filter-svg {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  /* ── Ink word ───────────────────────────────────────── */
+  .ink-word {
+    position: relative;
+    font-size: 15vw;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: #000000;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ink-word span {
+    display: inline-block;
+  }
+
+  /* Halo layer — same text, grey, behind the core */
+  .ink-halo {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    font-size: 15vw;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: #808080;
+    user-select: none;
+    pointer-events: none;
+    opacity: 0;
+    will-change: opacity, transform;
+  }
+
+  .ink-core-wrap {
+    position: relative;
+    will-change: filter;
+  }
+
+  /* ── Caption ────────────────────────────────────────── */
+  .caption {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1.5vw;
+    font-weight: 400;
+    color: #808080;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-top: 2rem;
+    user-select: none;
+  }
+
+  /* ── Brand mark ─────────────────────────────────────── */
+  .brand {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.7rem;
+    color: #808080;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    opacity: 0.6;
+    user-select: none;
+  }
+
+  /* ── Responsive ─────────────────────────────────────── */
+  @media (max-width: 768px) {
+    .ink-word, .ink-halo {
+      font-size: 20vw;
+    }
+    .caption {
+      font-size: 3vw;
+    }
+  }
+
+  /* ── Reduced motion ─────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .ink-halo { opacity: 0 !important; }
+    .ink-core-wrap { filter: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Hidden SVG with filters -->
+<svg class="filter-svg" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Core displacement filter for sharp ink edges -->
+    <filter id="ink-core-filter" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence id="turb-core" type="fractalNoise" baseFrequency="0.015" numOctaves="3" seed="42" result="noise"/>
+      <feDisplacementMap id="disp-core" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <!-- Halo displacement filter — more aggressive spread, greyer output -->
+    <filter id="ink-halo-filter" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feTurbulence id="turb-halo" type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="7" result="noiseH"/>
+      <feDisplacementMap id="disp-halo" in="SourceGraphic" in2="noiseH" scale="0" xChannelSelector="R" yChannelSelector="G" result="displacedH"/>
+      <!-- Dilate to expand the halo outward -->
+      <feMorphology id="morph-halo" in="displacedH" operator="dilate" radius="0" result="spreadH"/>
+      <!-- Lighten toward grey and reduce opacity via color matrix -->
+      <feColorMatrix in="spreadH" type="matrix"
+        values="0.3 0 0 0 0.3
+                0 0.3 0 0 0.3
+                0 0 0.3 0 0.3
+                0 0 0 0.5 0" result="greyH"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="scene">
+  <div class="ink-core-wrap" id="coreWrap">
+    <div class="ink-halo" id="haloText" aria-hidden="true">INK</div>
+    <div class="ink-word" id="inkText"><span>INK</span></div>
+  </div>
+  <div class="caption">CAPILLARY ACTION SIMULATION</div>
+</div>
+
+<div class="brand">Absorb Press</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Reduced motion check
+  const mrmq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (mrmq.matches) return; // static sharp state — do nothing
+
+  // DOM refs
+  const coreWrap  = document.getElementById('coreWrap');
+  const haloText  = document.getElementById('haloText');
+  const dispCore  = document.getElementById('disp-core');
+  const dispHalo  = document.getElementById('disp-halo');
+  const turbCore  = document.getElementById('turb-core');
+  const turbHalo  = document.getElementById('turb-halo');
+  const morphHalo = document.getElementById('morph-halo');
+
+  // Timeline constants (ms)
+  const TOTAL   = 8000;
+  const SHARP   = 2000;
+  const BLEED   = 6000;
+  // DRY ends at TOTAL
+
+  // Max displacement values
+  const MAX_SCALE_CORE = 18;
+  const MAX_SCALE_HALO = 28;
+  const MAX_FREQ_START = 0.015;
+  const MAX_FREQ_END   = 0.025;
+  const MAX_DILATE     = 2;
+
+  // Easing functions
+  function easeInOutCubic(t) {
+    return t < 0.5
+      ? 4 * t * t * t
+      : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeInQuad(t) {
+    return t * t;
+  }
+
+  function easeOutQuad(t) {
+    return t * (2 - t);
+  }
+
+  let startTime = null;
+  let rafId = null;
+
+  function setAttributes(el, attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+  }
+
+  function tick(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = (timestamp - startTime) % TOTAL;
+
+    let coreScale = 0;
+    let haloScale = 0;
+    let haloOpacity = 0;
+    let coreFreq = MAX_FREQ_START;
+    let haloFreq = 0.012;
+    let dilateR = 0;
+
+    if (elapsed < SHARP) {
+      // Sharp state — everything at rest
+      coreScale = 0;
+      haloScale = 0;
+      haloOpacity = 0;
+      dilateR = 0;
+      coreFreq = MAX_FREQ_START;
+      haloFreq = 0.012;
+
+    } else if (elapsed < BLEED) {
+      // Bleed phase: 2000 → 6000 (4 seconds)
+      const raw = (elapsed - SHARP) / (BLEED - SHARP); // 0..1
+      const t = easeInOutCubic(raw);
+
+      coreScale = MAX_SCALE_CORE * t;
+      haloScale = MAX_SCALE_HALO * t;
+      haloOpacity = 0.7 * t;
+      dilateR = MAX_DILATE * t;
+
+      // Subtle frequency shift — finer grain as ink spreads
+      coreFreq = MAX_FREQ_START + (MAX_FREQ_END - MAX_FREQ_START) * t * 0.5;
+      haloFreq = 0.012 + 0.008 * t;
+
+    } else {
+      // Dry phase: 6000 → 8000 (2 seconds)
+      const raw = (elapsed - BLEED) / (TOTAL - BLEED); // 0..1
+      const t = 1 - easeOutQuad(raw); // ease back to 0
+
+      coreScale = MAX_SCALE_CORE * t;
+      haloScale = MAX_SCALE_HALO * t;
+      haloOpacity = 0.7 * t;
+      dilateR = MAX_DILATE * t;
+
+      coreFreq = MAX_FREQ_START + (MAX_FREQ_END - MAX_FREQ_START) * t * 0.5;
+      haloFreq = 0.012 + 0.008 * t;
+    }
+
+    // Apply to SVG filter attributes
+    dispCore.setAttribute('scale', coreScale.toFixed(2));
+    turbCore.setAttribute('baseFrequency', coreFreq.toFixed(5));
+
+    dispHalo.setAttribute('scale', haloScale.toFixed(2));
+    turbHalo.setAttribute('baseFrequency', haloFreq.toFixed(5));
+    morphHalo.setAttribute('radius', dilateR.toFixed(2));
+
+    // Apply CSS filter to core text
+    if (coreScale > 0.1) {
+      coreWrap.style.filter = 'url(#ink-core-filter)';
+    } else {
+      coreWrap.style.filter = 'none';
+    }
+
+    // Apply filter & opacity to halo
+    if (haloOpacity > 0.01) {
+      haloText.style.filter = 'url(#ink-halo-filter)';
+      haloText.style.opacity = haloOpacity.toFixed(3);
+      // Slight scale to push halo slightly larger
+      const s = 1 + 0.01 * (haloScale / MAX_SCALE_HALO);
+      haloText.style.transform = 'scale(' + s.toFixed(4) + ')';
+    } else {
+      haloText.style.filter = 'none';
+      haloText.style.opacity = '0';
+      haloText.style.transform = 'scale(1)';
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // Start animation
+  rafId = requestAnimationFrame(tick);
+
+  // Restart on space or click
+  function restart() {
+    startTime = null;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      restart();
+    }
+  });
+
+  document.addEventListener('click', restart);
+
+  // Listen for reduced motion changes
+  mrmq.addEventListener('change', function () {
+    if (mrmq.matches) {
+      if (rafId) cancelAnimationFrame(rafId);
+      coreWrap.style.filter = 'none';
+      haloText.style.opacity = '0';
+      haloText.style.filter = 'none';
+    } else {
+      restart();
+    }
+  });
+})();
+</script>
+</body>
+</html>

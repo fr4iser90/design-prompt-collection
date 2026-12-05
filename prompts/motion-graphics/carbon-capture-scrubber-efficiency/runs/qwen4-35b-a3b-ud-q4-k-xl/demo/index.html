@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GreenStack — Flue Gas Scrubbing</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700;900&family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1B262C}
+body{display:flex;align-items:center;justify-content:center;font-family:'Archivo',system-ui,sans-serif;color:#EDF5F1}
+#scene{position:relative;width:100vw;height:calc(100vw*9/16);max-height:100vh;max-width:calc(100vh*16/9);overflow:hidden;background:#1B262C}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+.ov{position:absolute;z-index:10;pointer-events:none;opacity:0;transition:opacity .3s ease}
+.ov.vis{opacity:1}
+.lbl{font-family:'Archivo',sans-serif;font-weight:700;font-size:clamp(.7rem,1.4vw,1.3rem);text-transform:uppercase;letter-spacing:.08em;background:rgba(27,38,44,.88);padding:.35em .7em;border-left:3px solid #3282B8;line-height:1.3}
+.lbl .sub{color:#3282B8}
+#t-prob{top:4%;left:3%}
+#t-mech{top:4%;right:3%;border-left:none;border-right:3px solid #3282B8;text-align:right}
+#t-payoff{bottom:4%;left:50%;transform:translateX(-50%);white-space:nowrap}
+#t-clean{top:5%;right:3%;border-left:none;border-right:3px solid #EDF5F1;text-align:right}
+#t-captured{bottom:4%;left:3%;border-left-color:#0F4C5C}
+#counter{position:absolute;bottom:4%;right:3%;z-index:10;pointer-events:none;opacity:0;transition:opacity .3s ease;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:clamp(1.2rem,3vw,2.8rem);color:#3282B8;background:rgba(27,38,44,.88);padding:.2em .5em;text-align:right;line-height:1.2}
+#counter.vis{opacity:1}
+#counter .clbl{font-size:.4em;font-weight:400;color:#EDF5F1;display:block;letter-spacing:.1em}
+#lockup{position:absolute;top:0;left:0;width:100%;height:100%;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .4s ease}
+#lockup.vis{opacity:1}
+#logo{display:flex;flex-direction:column;gap:clamp(3px,.5vw,6px);margin-bottom:clamp(8px,2vw,24px);transform:scale(.7);transition:transform .5s cubic-bezier(.34,1.56,.64,1)}
+#lockup.vis #logo{transform:scale(1)}
+.lr{width:clamp(40px,8vw,90px);height:clamp(10px,2vw,22px);background:#0F4C5C}
+.lr:nth-child(2){width:clamp(34px,6.5vw,74px);background:#3282B8}
+.lr:nth-child(3){width:clamp(28px,5vw,58px);background:#0F4C5C}
+#brand{font-family:'Archivo',sans-serif;font-weight:900;font-size:clamp(1rem,3.2vw,2.6rem);color:#EDF5F1;letter-spacing:.04em}
+#tagline{font-family:'IBM Plex Mono',monospace;font-weight:400;font-size:clamp(.55rem,1.3vw,1rem);color:#3282B8;margin-top:clamp(4px,.8vw,12px);letter-spacing:.06em}
+@media(prefers-reduced-motion:reduce){
+.ov,#counter,#lockup{transition:none!important}
+#lockup{opacity:1!important}#lockup #logo{transform:scale(1)!important}
+}
+</style>
+</head>
+<body>
+<div id="scene">
+<canvas id="c"></canvas>
+<div class="ov lbl" id="t-prob"><span class="sub">PROBLEM:</span> CO₂ EMISSIONS</div>
+<div class="ov lbl" id="t-mech"><span class="sub">MECHANISM:</span> SOLVENT BINDING</div>
+<div class="ov lbl" id="t-payoff"><span class="sub">PAYOFF:</span> 99% CAPTURE</div>
+<div class="ov lbl" id="t-clean">CLEAN AIR ↑</div>
+<div class="ov lbl" id="t-captured">CAPTURED CO₂ ↓</div>
+<div id="counter"><span class="clbl">CAPTURE RATE</span><span id="cnum">0%</span></div>
+<div id="lockup">
+<div id="logo"><div class="lr"></div><div class="lr"></div><div class="lr"></div></div>
+<div id="brand">GreenStack</div>
+<div id="tagline">99% Capture Efficiency</div>
+</div>
+</div>
+<script>
+(function(){
+const C=document.getElementById('c'),X=C.getContext('2d');
+const COL={bg:'#1B262C',txt:'#EDF5F1',teal:'#0F4C5C',cyan:'#3282B8',smoke:'#4A5568',grid:'#2D3748'};
+const DUR=8000;
+let W,H,S,TW,TH,TX,TY,PW,PH,pipeY,drainY,nozzleY,inletL;
+let smoke=[],co2=[],solvent=[],clean=[],drain=[];
+let t0=null,paused=false,rafId;
+const rmq=window.matchMedia('(prefers-reduced-motion:reduce)');
+
+function resize(){
+const sc=document.getElementById('scene');
+const r=sc.getBoundingClientRect();
+const dpr=Math.min(window.devicePixelRatio||1,2);
+C.width=r.width*dpr;C.height=r.height*dpr;
+X.setTransform(dpr,0,0,dpr,0,0);
+W=r.width;H=r.height;
+S=Math.min(W,H)/1080;
+TW=200*S;TH=460*S;
+TX=(W-TW)/2;TY=(H-TH)/2+10*S;
+PW=TW*.38;PH=55*S;
+pipeY=TY+TH-PH*2.2;
+drainY=TY+TH;
+nozzleY=TY+22*S;
+inletL=TX-W*.18;
+}
+
+function rnd(a,b){return a+(b-a)*Math.random()}
+function lerp(a,b,t){return a+(b-a)*t}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function easeOut(t){return 1-Math.pow(1-t,3)}
+function easeInOut(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2}
+
+class SmokeParticle{
+constructor(delay){this.reset(delay)}
+reset(delay=0){
+this.x=inletL-rnd(0,40*S);this.y=pipeY+rnd(-PH*.3,PH*.3);
+this.vx=rnd(120,200)*S;this.vy=rnd(-30,-10)*S;
+this.r=rnd(4,14)*S;this.life=0;this.maxLife=rnd(1.5,3);
+this.op=rnd(.5,.85);this.delay=delay;this.active=false;
+this.swirl=rnd(-1,1);
+}
+update(dt,t){
+if(t<this.delay)return;
+this.active=true;
+this.life+=dt;
+if(this.life>this.maxLife){this.reset(t*.3);return}
+this.x+=this.vx*dt;this.y+=this.vy*dt;
+if(this.x>TX+10*S){
+this.vy=-rnd(60,140)*S;
+this.vx*=.3;
+this.vx+=Math.sin(this.life*4+this.swirl*6)*30*S;
+}
+this.vy-=15*S*dt;
+this.vx*=.995;
+const prog=this.life/this.maxLife;
+this.currentOp=this.op*(1-prog*prog);
+this.currentR=this.r*(1+prog*.5);
+}
+draw(){
+if(!this.active||this.currentOp<=0)return;
+X.beginPath();X.arc(this.x,this.y,this.currentR,0,Math.PI*2);
+X.fillStyle=`rgba(74,85,104,${this.currentOp})`;X.fill();
+}
+}
+
+class CO2Mol{
+constructor(delay){this.reset(delay)}
+reset(delay=0){
+this.x=TX+rnd(20,TW-20)*S/S;this.x=TX+rnd(TW*.1,TW*.9);
+this.y=TY+TH-rnd(20,60)*S;
+this.vx=rnd(-15,15)*S;this.vy=-rnd(50,100)*S;
+this.r=3.5*S;this.life=0;this.maxLife=rnd(2,3.5);
+this.captured=false;this.capTimer=0;this.delay=delay;this.active=false;
+}
+update(dt,t){
+if(t<this.delay)return;
+this.active=true;
+if(this.captured){this.capTimer+=dt;if(this.capTimer>.4)this.reset(t*.5);return}
+this.life+=dt;
+if(this.life>this.maxLife||this.y<TY+10*S){this.reset(t*.3);return}
+this.x+=this.vx*dt;this.y+=this.vy*dt;
+this.vx+=rnd(-40,40)*S*dt;
+if(this.x<TX+this.r){this.x=TX+this.r;this.vx=Math.abs(this.vx)}
+if(this.x>TX+TW-this.r){this.x=TX+TW-this.r;this.vx=-Math.abs(this.vx)}
+}
+draw(){
+if(!this.active||this.captured)return;
+X.beginPath();X.arc(this.x,this.y,this.r,0,Math.PI*2);
+X.fillStyle=COL.cyan;X.globalAlpha=.9;X.fill();X.globalAlpha=1;
+}
+}
+
+class SolventDrop{
+constructor(delay){this.reset(delay)}
+reset(delay=0){
+this.x=TX+rnd(TW*.08,TW*.92);
+this.y=nozzleY+rnd(0,15*S);
+this.vx=rnd(-8,8)*S;this.vy=rnd(40,80)*S;
+this.r=rnd(2.5,5)*S;this.life=0;this.maxLife=rnd(2,4);
+this.loaded=false;this.loadTimer=0;this.delay=delay;this.active=false;
+this.baseR=this.r;
+}
+update(dt,t){
+if(t<this.delay)return;
+this.active=true;
+if(this.loaded){this.loadTimer+=dt;this.r=this.baseR*(1+this.loadTimer*1.5);if(this.loadTimer>2){this.reset(t*.2)}return}
+this.life+=dt;
+if(this.y>TY+TH-10*S||this.life>this.maxLife){this.reset(t*.1);return}
+this.x+=this.vx*dt;this.y+=this.vy*dt;
+this.vy+=20*S*dt;
+if(this.x<TX+this.r){this.x=TX+this.r;this.vx=Math.abs(this.vx)*.5}
+if(this.x>TX+TW-this.r){this.x=TX+TW-this.r;this.vx=-Math.abs(this.vx)*.5}
+}
+draw(){
+if(!this.active)return;
+const col=this.loaded?COL.teal:COL.cyan;
+const op=this.loaded?.8:.45;
+X.beginPath();X.arc(this.x,this.y,this.r,0,Math.PI*2);
+X.fillStyle=col;X.globalAlpha=op;X.fill();
+if(this.loaded&&this.loadTimer<.3){
+X.beginPath();X.arc(this.x,this.y,this.r+this.loadTimer*30*S,0,Math.PI*2);
+X.strokeStyle=COL.cyan;X.globalAlpha=1-this.loadTimer/.3;X.lineWidth=1.5*S;X.stroke();
+}
+X.globalAlpha=1;
+}
+}
+
+class CleanLine{
+constructor(i,total){this.i=i;this.total=total;this.progress=0;this.active=false}
+update(dt,t,phase){
+if(phase>=2){this.active=true;this.progress=Math.min(1,this.progress+dt*1.2)}
+else{this.active=false;this.progress=0}
+}
+draw(){
+if(!this.active||this.progress<=0)return;
+const cx=TX+TW/2;
+const spread=TW*.35;
+const x=cx+(this.i-this.total/2)*(spread/this.total)*2;
+const startY=TY-5*S;
+const endY=startY-80*S*this.progress;
+X.beginPath();X.moveTo(x,startY);X.lineTo(x,endY);
+X.strokeStyle=COL.txt;X.globalAlpha=.7*this.progress;
+X.lineWidth=2*S;X.lineCap='round';X.stroke();X.globalAlpha=1;
+X.beginPath();X.moveTo(x-4*S,endY+6*S);X.lineTo(x,endY);X.lineTo(x+4*S,endY+6*S);
+X.strokeStyle=COL.txt;X.globalAlpha=.7*this.progress;X.lineWidth=1.5*S;X.stroke();X.globalAlpha=1;
+}
+}
+
+class DrainDrop{
+constructor(delay){this.delay=delay;this.active=false;this.progress=0;this.r=rnd(3,7)*S}
+update(dt,t,phase){
+if(phase>=2){this.active=true;this.progress=Math.min(1,this.progress+dt*.8)}
+else{this.active=false;this.progress=0}
+}
+draw(){
+if(!this.active)return;
+const dx=TX+TW/2;
+const dy=drainY+10*S;
+for(let i=0;i<3;i++){
+const px=dx+i*25*S*this.progress;
+const py=dy+i*8*S*this.progress;
+if(px>TX+TW+W*.1)continue;
+X.beginPath();X.ellipse(px,py,this.r,this.r*.6,i*.3,0,Math.PI*2);
+X.fillStyle=COL.teal;X.globalAlpha=.7*this.progress;X.fill();X.globalAlpha=1;
+}
+}
+}
+
+// Init particles
+const NS=60,NC=40,ND=50,NCL=7,NDN=3;
+for(let i=0;i<NS;i++)smoke.push(new SmokeParticle(rnd(0,.8)));
+for(let i=0;i<NC;i++)co2.push(new CO2Mol(rnd(1.2,3.5)));
+for(let i=0;i<ND;i++)solvent.push(new SolventDrop(rnd(1.0,3.5)));
+for(let i=0;i<NCL;i++)clean.push(new CleanLine(i,NCL));
+for(let i=0;i<NDN;i++)drain.push(new DrainDrop(rnd(3.5,5)));
+
+function checkCollisions(){
+for(const c of co2){
+if(c.captured||!c.active)continue;
+for(const s of solvent){
+if(s.loaded||!s.active)continue;
+const dx=c.x-s.x,dy=c.y-s.y;
+const dist=Math.sqrt(dx*dx+dy*dy);
+if(dist<c.r+s.r+2*S){
+c.captured=true;c.capTimer=0;
+s.loaded=true;s.loadTimer=0;
+break;
+}
+}
+}
+}
+
+function drawTower(progress){
+if(progress<=0)return;
+const p=easeOut(Math.min(1,progress/.8));
+X.save();
+X.strokeStyle=COL.teal;X.lineWidth=3*S;X.lineJoin='miter';
+// Tower body
+const perim=2*(TW+TH);
+X.setLineDash([perim]);X.lineDashOffset=perim*(1-p);
+X.strokeRect(TX,TY,TW,TH);
+X.setLineDash([]);
+// Internal trays
+if(p>.5){
+const trayAlpha=Math.min(1,(p-.5)*4);
+X.globalAlpha=trayAlpha*.4;
+X.strokeStyle=COL.teal;X.lineWidth=1.5*S;
+for(let i=1;i<6;i++){
+const y=TY+TH*i/6;
+X.beginPath();X.moveTo(TX+5*S,y);X.lineTo(TX+TW-5*S,y);X.stroke();
+}
+X.globalAlpha=1;
+}
+// Inlet pipe
+if(p>.3){
+const pp=Math.min(1,(p-.3)/.4);
+X.globalAlpha=pp;X.strokeStyle=COL.teal;X.lineWidth=2.5*S;
+X.beginPath();
+X.moveTo(inletL,pipeY-PH/2);X.lineTo(TX,pipeY-PH/2);
+X.moveTo(inletL,pipeY+PH/2);X.lineTo(TX,pipeY+PH/2);
+X.stroke();
+// Arrow inside pipe
+const ax=lerp(inletL,TX-10*S,pp);
+X.beginPath();X.moveTo(ax,pipeY-6*S);X.lineTo(ax+12*S,pipeY);X.lineTo(ax,pipeY+6*S);
+X.strokeStyle=COL.smoke;X.lineWidth=2*S;X.stroke();
+X.globalAlpha=1;
+}
+// Nozzles at top
+if(p>.6){
+const np=Math.min(1,(p-.6)/.3);
+X.globalAlpha=np;
+const nCount=5;
+for(let i=0;i<nCount;i++){
+const nx=TX+TW*(i+.5)/nCount;
+X.beginPath();
+X.moveTo(nx-6*S,TY);X.lineTo(nx,TY+12*S);X.lineTo(nx+6*S,TY);
+X.strokeStyle=COL.cyan;X.lineWidth=2*S;X.stroke();
+}
+X.globalAlpha=1;
+}
+// Drain pipe at bottom
+if(p>.4){
+const dp=Math.min(1,(p-.4)/.3);
+X.globalAlpha=dp;X.strokeStyle=COL.teal;X.lineWidth=2.5*S;
+X.beginPath();
+X.moveTo(TX+TW/2-10*S,TY+TH);X.lineTo(TX+TW/2-10*S,TY+TH+30*S);
+X.moveTo(TX+TW/2+10*S,TY+TH);X.lineTo(TX+TW/2+10*S,TY+TH+30*S);
+X.stroke();
+X.globalAlpha=1;
+}
+// Labels on tower
+if(p>.7){
+X.globalAlpha=Math.min(1,(p-.7)*3);
+X.font=`${700} ${9*S}px 'IBM Plex Mono',monospace`;
+X.fillStyle=COL.teal;X.textAlign='center';
+X.fillText('SCRUBBER TOWER',TX+TW/2,TY-8*S);
+X.globalAlpha=1;
+}
+X.restore();
+}
+
+function drawGrid(alpha){
+if(alpha<=0)return;
+X.save();X.globalAlpha=alpha*.15;X.strokeStyle=COL.grid;X.lineWidth=1;
+const gs=40*S;
+for(let x=gs;x<W;x+=gs){X.beginPath();X.moveTo(x,0);X.lineTo(x,H);X.stroke()}
+for(let y=gs;y<H;y+=gs){X.beginPath();X.moveTo(0,y);X.lineTo(W,y);X.stroke()}
+X.restore();
+}
+
+function getPhase(t){
+if(t<1.5)return 0;
+if(t<4.0)return 1;
+if(t<6.0)return 2;
+return 3;
+}
+
+function updateOverlays(t){
+const phase=getPhase(t);
+const tp=document.getElementById('t-prob');
+const tm=document.getElementById('t-mech');
+const tpo=document.getElementById('t-payoff');
+const tc=document.getElementById('t-clean');
+const tcap=document.getElementById('t-captured');
+const cnt=document.getElementById('counter');
+const cn=document.getElementById('cnum');
+const lk=document.getElementById('lockup');
+
+tp.classList.toggle('vis',phase===0);
+tm.classList.toggle('vis',phase===1);
+tcap.classList.toggle('vis',phase===2);
+tc.classList.toggle('vis',phase===2);
+cnt.classList.toggle('vis',phase===2);
+lk.classList.toggle('vis',phase===3);
+
+if(phase===2){
+const pct=clamp(Math.floor(((t-4)/1.5)*99),0,99);
+cn.textContent=pct+'%';
+}else if(phase===3){
+cn.textContent='99%';
+}
+}
+
+function resetAll(){
+smoke.forEach(s=>s.reset(rnd(0,.8)));
+co2.forEach(c=>c.reset(rnd(1.2,3.5)));
+solvent.forEach(s=>s.reset(rnd(1.0,3.5)));
+clean.forEach(c=>{c.progress=0;c.active=false});
+drain.forEach(d=>{d.progress=0;d.active=false});
+}
+
+let lastT=0;
+function frame(ts){
+if(paused){rafId=requestAnimationFrame(frame);return}
+if(!t0)t0=ts;
+let elapsed=((ts-t0)%DUR)/1000;
+let dt=(elapsed-lastT);
+if(dt<0||dt>.5)dt=1/60; // loop wrap or pause
+lastT=elapsed;
+
+const phase=getPhase(elapsed);
+
+X.clearRect(0,0,W,H);
+X.fillStyle=COL.bg;X.fillRect(0,0,W,H);
+
+// Grid (more visible in lockup)
+const gridAlpha=phase===3?1:(elapsed<1?.3:.1);
+drawGrid(gridAlpha);
+
+// Scene opacity for lockup fade
+let sceneAlpha=1;
+if(phase===3){
+sceneAlpha=clamp(1-(elapsed-6)/.5,.15,1);
+}
+
+X.save();
+X.globalAlpha=sceneAlpha;
+
+// Tower
+drawTower(elapsed<6?elapsed:2);
+
+// Particles based on phase
+if(phase<3){
+// Smoke
+if(phase<=1){
+smoke.forEach(s=>{s.update(dt,elapsed);s.draw()});
+}
+// CO2 molecules
+if(phase>=1){
+co2.forEach(c=>{c.update(dt,elapsed);c.draw()});
+solvent.forEach(s=>{s.update(dt,elapsed);s.draw()});
+checkCollisions();
+}
+// Clean air lines
+if(phase>=2){
+clean.forEach(c=>{c.update(dt,elapsed,phase);c.draw()});
+drain.forEach(d=>{d.update(dt,elapsed,phase);d.draw()});
+}
+}
+
+X.restore();
+
+updateOverlays(elapsed);
+
+rafId=requestAnimationFrame(frame);
+}
+
+function start(){
+resize();
+resetAll();
+t0=null;lastT=0;
+if(rmq.matches){
+// Static final state
+X.clearRect(0,0,W,H);
+X.fillStyle=COL.bg;X.fillRect(0,0,W,H);
+drawGrid(1);
+drawTower(2);
+document.getElementById('lockup').classList.add('vis');
+document.getElementById('cnum').textContent='99%';
+return;
+}
+rafId=requestAnimationFrame(frame);
+}
+
+// Restart on space or click
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();start()}});
+document.getElementById('scene').addEventListener('click',()=>start());
+window.addEventListener('resize',()=>{resize()});
+rmq.addEventListener('change',()=>start());
+
+start();
+})();
+</script>
+</body>
+</html>

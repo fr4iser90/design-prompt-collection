@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anodized Titanium Blotter</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&family=Roboto+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--text:#333;--bg:#f8f8f8;--plate-w:560px;--plate-h:340px}
+body{font-family:'Roboto Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.container{max-width:1100px;margin:0 auto;padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:36px;min-height:100vh;justify-content:center}
+header{text-align:center}
+header h1{font-family:'Inter',sans-serif;font-weight:300;font-size:clamp(18px,3vw,26px);letter-spacing:.28em;text-transform:uppercase;color:#222;line-height:1.4}
+header p{font-size:11px;color:#999;margin-top:8px;letter-spacing:.08em}
+.workspace{display:flex;gap:48px;align-items:center;width:100%;justify-content:center}
+.plate-area{position:relative;flex-shrink:0}
+.plate-wrapper{perspective:900px}
+#plateCanvas{border-radius:6px;cursor:crosshair;display:block;box-shadow:0 2px 8px rgba(0,0,0,.08),0 12px 40px rgba(0,0,0,.10),0 1px 0 rgba(255,255,255,.5) inset;opacity:0;transform:translateY(40px);transition:opacity .8s ease,transform .8s cubic-bezier(.16,1,.3,1)}
+#plateCanvas.visible{opacity:1;transform:translateY(0)}
+.plate-edge{position:absolute;bottom:-3px;left:3px;right:3px;height:6px;background:linear-gradient(to bottom,rgba(0,0,0,.12),rgba(0,0,0,.03));border-radius:0 0 6px 6px;filter:blur(1px);z-index:-1}
+.controls{display:flex;flex-direction:column;gap:28px;min-width:220px;max-width:280px}
+.control-group label{display:block;font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:#aaa;margin-bottom:10px}
+.voltage-display{font-size:28px;font-weight:300;letter-spacing:.04em;color:#222;margin-bottom:4px}
+.voltage-unit{font-size:12px;color:#bbb;margin-left:2px}
+.slider-container{position:relative;padding:4px 0}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;background:linear-gradient(to right,#d4af37,#c9a84c,#b8944a,#8a7db8,#6a7fbf,#4a90e2,#5a7ab5,#7b6aad,#9b59b6,#6a9a6e,#2ecc71);border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#e0e0e0 40%,#b0b0b0);box-shadow:0 1px 4px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.06);cursor:grab;transition:box-shadow .2s}
+input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;box-shadow:0 1px 6px rgba(0,0,0,.3),0 0 0 2px rgba(0,0,0,.08)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#e0e0e0 40%,#b0b0b0);box-shadow:0 1px 4px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.06);border:none;cursor:grab}
+.voltage-marks{display:flex;justify-content:space-between;margin-top:6px;font-size:9px;color:#ccc;letter-spacing:.05em}
+.hex-display{display:flex;align-items:center;gap:12px}
+.hex-value{font-size:22px;font-weight:400;letter-spacing:.08em;color:#222;font-variant-numeric:tabular-nums}
+.copy-btn{font-family:'Roboto Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:8px 16px;border:1px solid #ddd;background:#fff;color:#666;border-radius:4px;cursor:pointer;transition:all .2s}
+.copy-btn:hover{border-color:#bbb;color:#333}
+.copy-btn:active{background:#f5f5f5}
+.copy-btn.copied{border-color:#2ecc71;color:#2ecc71}
+.color-name{font-size:11px;color:#999;letter-spacing:.06em;margin-top:-16px}
+@media(max-width:860px){
+.workspace{flex-direction:column;gap:32px}
+.controls{max-width:100%;width:100%;align-items:stretch}
+#plateCanvas{width:min(90vw,400px)!important;height:auto!important}
+.container{padding:28px 16px;gap:28px}
+}
+@media(prefers-reduced-motion:reduce){
+#plateCanvas{transition:none!important;opacity:1!important;transform:none!important}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Anodized Titanium Blotter</h1>
+<p>Thin-film interference color selection</p>
+</header>
+<div class="workspace">
+<div class="plate-area">
+<div class="plate-wrapper">
+<canvas id="plateCanvas"></canvas>
+</div>
+<div class="plate-edge"></div>
+</div>
+<div class="controls">
+<div class="control-group">
+<label>Voltage</label>
+<div class="voltage-display"><span id="voltageVal">12</span><span class="voltage-unit">V</span></div>
+<div class="slider-container">
+<input type="range" id="voltageSlider" min="12" max="120" value="12" step="0.5">
+<div class="voltage-marks"><span>12V</span><span>40V</span><span>70V</span><span>100V</span><span>120V</span></div>
+</div>
+</div>
+<div class="control-group">
+<label>Surface Color</label>
+<div class="hex-display">
+<span class="hex-value" id="hexValue">#D4AF37</span>
+<button class="copy-btn" id="copyBtn">Copy</button>
+</div>
+</div>
+<div class="color-name" id="colorName">Straw Gold</div>
+</div>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('plateCanvas');
+const ctx=canvas.getContext('2d');
+const slider=document.getElementById('voltageSlider');
+const voltageVal=document.getElementById('voltageVal');
+const hexValue=document.getElementById('hexValue');
+const copyBtn=document.getElementById('copyBtn');
+const colorNameEl=document.getElementById('colorName');
+
+const DPR=Math.min(window.devicePixelRatio||1,2);
+let W,H;
+let baseVoltage=12,targetVoltage=12,currentVoltage=12;
+let mouseX=-999,mouseY=-999,smoothMX=-999,smoothMY=-999;
+let grainPattern=null;
+let animTime=0;
+let isDragging=false;
+let reduceMotion=false;
+
+try{reduceMotion=window.matchMedia('(prefers-reduced-motion:reduce)').matches}catch(e){}
+
+function setSize(){
+const container=canvas.parentElement;
+const maxW=Math.min(560,window.innerWidth-48);
+const maxH=maxW*0.6;
+W=Math.round(maxW);H=Math.round(maxH);
+canvas.width=W*DPR;canvas.height=H*DPR;
+canvas.style.width=W+'px';canvas.style.height=H+'px';
+ctx.setTransform(DPR,0,0,DPR,0,0);
+grainPattern=null;
+}
+
+// Interference color from voltage (oxide thickness proxy)
+function interferenceColor(v,norm){
+// Voltage maps to oxide thickness -> thin film interference colors
+// Sequence: Silver->Straw->Bronze->Purple->Blue->Teal->Green
+const stops=[
+{t:0.00,r:180,g:178,b:175}, // natural titanium silver
+{t:0.06,r:195,g:185,b:155}, // pale champagne
+{t:0.12,r:212,g:175,b:55},  // straw gold #d4af37
+{t:0.20,r:190,g:140,b:50},  // deep gold
+{t:0.28,r:160,g:100,b:70},  // bronze/copper
+{t:0.36,r:140,g:70,b:100},  // wine
+{t:0.44,r:100,g:60,b:150},  // deep purple
+{t:0.52,r:74,g:144,b:226},  // blue #4a90e2
+{t:0.60,r:60,g:130,b:200},  // medium blue
+{t:0.68,r:50,g:150,b:170},  // teal
+{t:0.76,r:60,g:160,b:130},  // sea green
+{t:0.85,r:46,g:204,b:113},  // green #2ecc71
+{t:1.00,r:80,g:190,b:140}   // shifted green
+];
+norm=Math.max(0,Math.min(1,norm));
+let i=0;
+for(;i<stops.length-1;i++){if(norm<=stops[i+1].t)break}
+const a=stops[i],b=stops[Math.min(i+1,stops.length-1)];
+const range=b.t-a.t||1;
+const t=(norm-a.t)/range;
+const st=t*t*(3-2*t); // smoothstep
+return{
+r:Math.round(a.r+(b.r-a.r)*st),
+g:Math.round(a.g+(b.g-a.g)*st),
+b:Math.round(a.b+(b.b-a.b)*st)
+};
+}
+
+function getColorName(v){
+if(v<20)return'Straw Gold';
+if(v<35)return'Deep Bronze';
+if(v<50)return'Vintage Purple';
+if(v<65)return'Midnight Blue';
+if(v<80)return'Ocean Teal';
+if(v<100)return'Forest Green';
+return'Emerald Shift';
+}
+
+function rgbToHex(r,g,b){
+return'#'+[r,g,b].map(c=>c.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+function generateGrain(){
+const gw=W*2,gh=H*2;
+const offCanvas=document.createElement('canvas');
+offCanvas.width=gw;offCanvas.height=gh;
+const octx=offCanvas.getContext('2d');
+const imgData=octx.createImageData(gw,gh);
+const d=imgData.data;
+// Horizontal brushed lines
+for(let y=0;y<gh;y++){
+const lineBias=(Math.random()-0.5)*18;
+for(let x=0;x<gw;x++){
+const idx=(y*gw+x)*4;
+const noise=(Math.random()-0.5)*25+lineBias;
+// Add some longer streaks
+const streak=Math.sin(x*0.02+y*0.003)*4;
+const v=Math.max(0,Math.min(255,128+noise+streak));
+d[idx]=v;d[idx+1]=v;d[idx+2]=v;d[idx+3]=255;
+}
+}
+octx.putImageData(imgData,0,0);
+grainPattern=offCanvas;
+}
+
+function render(time){
+animTime=time*0.001;
+
+// Smooth voltage interpolation
+if(!isDragging){
+currentVoltage+=(targetVoltage-currentVoltage)*0.12;
+}else{
+currentVoltage+=(targetVoltage-currentVoltage)*0.25;
+}
+if(Math.abs(currentVoltage-targetVoltage)<0.05)currentVoltage=targetVoltage;
+
+// Smooth mouse
+if(mouseX>-500){
+smoothMX+=(mouseX-smoothMX)*0.08;
+smoothMY+=(mouseY-smoothMY)*0.08;
+}else{
+smoothMX+=(-999-smoothMX)*0.03;
+smoothMY+=(-999-smoothMY)*0.03;
+}
+
+const norm=(currentVoltage-12)/108;
+const baseCol=interferenceColor(currentVoltage,norm);
+
+ctx.clearRect(0,0,W,H);
+
+// === BASE METAL LAYER ===
+// Base gradient - metallic feel
+const baseGrad=ctx.createLinearGradient(0,0,W*0.3,H);
+baseGrad.addColorStop(0,`rgb(${Math.min(255,baseCol.r+20)},${Math.min(255,baseCol.g+20)},${Math.min(255,baseCol.b+20)})`);
+baseGrad.addColorStop(0.3,`rgb(${baseCol.r},${baseCol.g},${baseCol.b})`);
+baseGrad.addColorStop(0.7,`rgb(${Math.max(0,baseCol.r-15)},${Math.max(0,baseCol.g-15)},${Math.max(0,baseCol.b-15)})`);
+baseGrad.addColorStop(1,`rgb(${Math.min(255,baseCol.r+10)},${Math.min(255,baseCol.g+10)},${Math.min(255,baseCol.b+10)})`);
+ctx.fillStyle=baseGrad;
+roundRect(ctx,0,0,W,H,6);
+ctx.fill();
+
+// === THIN FILM INTERFERENCE BANDS ===
+// Simulate the angular dependence of thin-film interference
+ctx.save();
+roundRect(ctx,0,0,W,H,6);
+ctx.clip();
+
+// Ambient specular highlight that slowly moves
+const specAngle=reduceMotion?0:animTime*0.15;
+const specX=W*0.5+Math.cos(specAngle)*W*0.3;
+const specY=H*0.35+Math.sin(specAngle*0.7)*H*0.2;
+
+// Create interference band pattern
+for(let y=0;y<H;y+=2){
+for(let x=0;x<W;x+=2){
+// Distance from center creates radial variation (simulates varying angle)
+const cx=(x/W-0.5)*2;
+const cy=(y/H-0.5)*2;
+const dist=Math.sqrt(cx*cx+cy*cy)*0.7;
+
+// Thin film thickness varies across surface
+const thicknessOffset=dist*0.15+Math.sin(y*0.015+x*0.008)*0.03;
+const localNorm=Math.max(0,Math.min(1,norm+thicknessOffset));
+const localCol=interferenceColor(0,localNorm);
+
+// Specular contribution
+const sdx=x-specX,sdy=y-specY;
+const specDist=Math.sqrt(sdx*sdx+sdy*sdy);
+const specIntensity=Math.max(0,1-specDist/(W*0.6))*0.12;
+
+// Mouse-driven iridescence shift
+let mouseShift=0;
+if(smoothMX>-500){
+const mdx=x-smoothMX,mdy=y-smoothMY;
+const mDist=Math.sqrt(mdx*mdx+mdy*mdy);
+const mInfluence=Math.max(0,1-mDist/(W*0.4));
+mouseShift=mInfluence*0.08*Math.sin(mDist*0.02-animTime*2);
+}
+
+const finalNorm=Math.max(0,Math.min(1,localNorm+mouseShift));
+const fc=interferenceColor(0,finalNorm);
+
+const r=Math.min(255,Math.max(0,fc.r+specIntensity*200));
+const g=Math.min(255,Math.max(0,fc.g+specIntensity*200));
+const b=Math.min(255,Math.max(0,fc.b+specIntensity*200));
+
+ctx.fillStyle=`rgb(${r|0},${g|0},${b|0})`;
+ctx.fillRect(x,y,2,2);
+}
+}
+ctx.restore();
+
+// === BRUSHED GRAIN OVERLAY ===
+if(grainPattern){
+ctx.save();
+ctx.globalAlpha=0.06;
+ctx.globalCompositeOperation='overlay';
+roundRect(ctx,0,0,W,H,6);
+ctx.clip();
+// Tile the grain
+const pat=ctx.createPattern(grainPattern,'repeat');
+ctx.fillStyle=pat;
+ctx.fillRect(0,0,W,H);
+ctx.restore();
+}
+
+// === SPECULAR HIGHLIGHT SWEEP ===
+ctx.save();
+roundRect(ctx,0,0,W,H,6);
+ctx.clip();
+ctx.globalCompositeOperation='screen';
+const hlX=reduceMotion?W*0.3:W*0.3+Math.sin(animTime*0.2)*W*0.15;
+const hlY=H*0.25;
+const hlGrad=ctx.createRadialGradient(hlX,hlY,0,hlX,hlY,W*0.5);
+hlGrad.addColorStop(0,'rgba(255,255,255,0.10)');
+hlGrad.addColorStop(0.5,'rgba(255,255,255,0.03)');
+hlGrad.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=hlGrad;
+ctx.fillRect(0,0,W,H);
+ctx.restore();
+
+// === MOUSE LIGHT EFFECT ===
+if(smoothMX>-500){
+ctx.save();
+roundRect(ctx,0,0,W,H,6);
+ctx.clip();
+ctx.globalCompositeOperation='screen';
+const mlGrad=ctx.createRadialGradient(smoothMX,smoothMY,0,smoothMX,smoothMY,W*0.35);
+mlGrad.addColorStop(0,'rgba(255,255,255,0.14)');
+mlGrad.addColorStop(0.4,'rgba(255,255,255,0.05)');
+mlGrad.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=mlGrad;
+ctx.fillRect(0,0,W,H);
+ctx.restore();
+}
+
+// === EDGE BEVEL ===
+ctx.save();
+roundRect(ctx,0,0,W,H,6);
+ctx.clip();
+// Top edge light
+const topEdge=ctx.createLinearGradient(0,0,0,4);
+topEdge.addColorStop(0,'rgba(255,255,255,0.25)');
+topEdge.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=topEdge;
+ctx.fillRect(0,0,W,4);
+// Bottom edge shadow
+const botEdge=ctx.createLinearGradient(0,H-3,0,H);
+botEdge.addColorStop(0,'rgba(0,0,0,0)');
+botEdge.addColorStop(1,'rgba(0,0,0,0.10)');
+ctx.fillStyle=botEdge;
+ctx.fillRect(0,H-3,W,3);
+// Left edge
+const leftEdge=ctx.createLinearGradient(0,0,3,0);
+leftEdge.addColorStop(0,'rgba(255,255,255,0.12)');
+leftEdge.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=leftEdge;
+ctx.fillRect(0,0,3,H);
+// Right edge shadow
+const rightEdge=ctx.createLinearGradient(W-2,0,W,0);
+rightEdge.addColorStop(0,'rgba(0,0,0,0)');
+rightEdge.addColorStop(1,'rgba(0,0,0,0.06)');
+ctx.fillStyle=rightEdge;
+ctx.fillRect(W-2,0,2,H);
+ctx.restore();
+
+// Update UI
+const displayCol=interferenceColor(currentVoltage,norm);
+const hex=rgbToHex(displayCol.r,displayCol.g,displayCol.b);
+hexValue.textContent=hex;
+voltageVal.textContent=Math.round(currentVoltage);
+colorNameEl.textContent=getColorName(currentVoltage);
+
+requestAnimationFrame(render);
+}
+
+function roundRect(c,x,y,w,h,r){
+c.beginPath();
+c.moveTo(x+r,y);
+c.lineTo(x+w-r,y);
+c.quadraticCurveTo(x+w,y,x+w,y+r);
+c.lineTo(x+w,y+h-r);
+c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+c.lineTo(x+r,y+h);
+c.quadraticCurveTo(x,y+h,x,y+h-r);
+c.lineTo(x,y+r);
+c.quadraticCurveTo(x,y,x+r,y);
+c.closePath();
+}
+
+// Events
+slider.addEventListener('input',function(){
+targetVoltage=parseFloat(this.value);
+});
+slider.addEventListener('mousedown',()=>{isDragging=true});
+slider.addEventListener('touchstart',()=>{isDragging=true},{passive:true});
+window.addEventListener('mouseup',()=>{isDragging=false});
+window.addEventListener('touchend',()=>{isDragging=false});
+
+canvas.addEventListener('mousemove',function(e){
+const rect=canvas.getBoundingClientRect();
+mouseX=e.clientX-rect.left;
+mouseY=e.clientY-rect.top;
+});
+canvas.addEventListener('mouseleave',function(){
+mouseX=-999;mouseY=-999;
+});
+canvas.addEventListener('touchmove',function(e){
+e.preventDefault();
+const rect=canvas.getBoundingClientRect();
+const touch=e.touches[0];
+mouseX=touch.clientX-rect.left;
+mouseY=touch.clientY-rect.top;
+},{passive:false});
+canvas.addEventListener('touchend',function(){
+mouseX=-999;mouseY=-999;
+});
+
+copyBtn.addEventListener('click',function(){
+const hex=hexValue.textContent;
+navigator.clipboard.writeText(hex).then(()=>{
+copyBtn.textContent='Copied';
+copyBtn.classList.add('copied');
+setTimeout(()=>{
+copyBtn.textContent='Copy';
+copyBtn.classList.remove('copied');
+},1500);
+}).catch(()=>{
+// Fallback
+const ta=document.createElement('textarea');
+ta.value=hexValue.textContent;
+document.body.appendChild(ta);
+ta.select();
+document.execCommand('copy');
+document.body.removeChild(ta);
+copyBtn.textContent='Copied';
+copyBtn.classList.add('copied');
+setTimeout(()=>{copyBtn.textContent='Copy';copyBtn.classList.remove('copied')},1500);
+});
+});
+
+window.addEventListener('resize',()=>{setSize();generateGrain()});
+
+// Init
+setSize();
+generateGrain();
+
+// Entrance animation
+requestAnimationFrame(()=>{
+setTimeout(()=>{canvas.classList.add('visible')},100);
+});
+
+requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

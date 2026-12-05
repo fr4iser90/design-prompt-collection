@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vault — Digital Document Preservation</title>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Merriweather:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --paper:#f4f1ea;
+  --ink:#2c2c2c;
+  --seal:#d32f2f;
+  --folder:#e0dcd3;
+  --folder-dark:#ccc7bc;
+  --ink-faded:rgba(44,44,44,.55);
+  --grain-opacity:.04;
+}
+
+html{scroll-behavior:smooth;font-size:16px}
+
+body{
+  background-color:var(--paper);
+  color:var(--ink);
+  font-family:'Merriweather',Georgia,'Times New Roman',serif;
+  line-height:1.7;
+  overflow-x:hidden;
+  position:relative;
+}
+
+/* Paper noise texture overlay */
+body::before{
+  content:'';
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:9999;
+  opacity:var(--grain-opacity);
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:200px 200px;
+}
+
+/* Faint ledger grid on hero */
+.hero{
+  background-image:
+    linear-gradient(rgba(44,44,44,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(44,44,44,.03) 1px, transparent 1px);
+  background-size:28px 28px;
+}
+
+/* ===== TYPOGRAPHY ===== */
+h1,h2,h3{font-family:'Merriweather',serif;font-weight:900;line-height:1.15}
+.label,.mono{font-family:'Special Elite',Courier,monospace;text-transform:uppercase;letter-spacing:.08em}
+
+a{color:var(--ink);text-decoration:none;position:relative}
+a:hover .hand-underline{
+  transform:scaleX(1);
+}
+.hand-underline{
+  position:absolute;
+  bottom:-3px;left:0;right:0;
+  height:3px;
+  background:var(--ink);
+  transform:scaleX(0);
+  transform-origin:left;
+  transition:transform .3s ease;
+  clip-path:polygon(0% 40%,3% 60%,7% 30%,12% 70%,18% 35%,24% 65%,30% 40%,37% 60%,44% 30%,50% 65%,57% 38%,63% 62%,70% 35%,76% 68%,82% 40%,88% 60%,94% 35%,100% 55%,100% 100%,0% 100%);
+}
+
+/* ===== NAVIGATION ===== */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  padding:1rem 2rem;
+  display:flex;align-items:center;justify-content:space-between;
+  background:rgba(244,241,234,.92);
+  backdrop-filter:blur(6px);
+  border-bottom:1px solid rgba(44,44,44,.08);
+}
+.nav-brand{
+  font-family:'Special Elite',monospace;
+  font-size:1.1rem;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+}
+.nav-links{display:flex;gap:2rem;list-style:none}
+.nav-links a{font-family:'Special Elite',monospace;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase}
+
+/* ===== HERO ===== */
+.hero{
+  min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;
+  padding:6rem 2rem 4rem;
+  position:relative;
+}
+.hero-label{
+  font-size:.75rem;
+  color:var(--ink-faded);
+  margin-bottom:1.5rem;
+}
+.hero h1{
+  font-size:clamp(2.5rem,7vw,5.5rem);
+  letter-spacing:.04em;
+  margin-bottom:.5rem;
+  position:relative;
+}
+.hero-sub{
+  font-size:clamp(.95rem,2vw,1.15rem);
+  max-width:540px;
+  color:var(--ink-faded);
+  margin-top:1rem;
+  font-weight:400;
+}
+
+/* Stamp graphic */
+.stamp{
+  display:inline-flex;align-items:center;justify-content:center;
+  border:4px solid var(--seal);
+  border-radius:50%;
+  color:var(--seal);
+  font-family:'Special Elite',monospace;
+  text-transform:uppercase;
+  letter-spacing:.2em;
+  mix-blend-mode:multiply;
+  position:relative;
+}
+.stamp::before{
+  content:'';
+  position:absolute;inset:4px;
+  border:2px solid var(--seal);
+  border-radius:50%;
+}
+/* Ink bleed / rough edge effect */
+.stamp::after{
+  content:'';
+  position:absolute;inset:-2px;
+  border-radius:50%;
+  opacity:.15;
+  background:var(--seal);
+  filter:blur(3px);
+}
+
+.hero-stamp{
+  width:clamp(140px,20vw,220px);
+  height:clamp(140px,20vw,220px);
+  font-size:clamp(1.2rem,3vw,2rem);
+  position:absolute;
+  right:clamp(5%,12%,18%);
+  bottom:clamp(10%,20%,25%);
+  transform:rotate(-10deg) scale(1.1);
+  opacity:0;
+  animation:stampLand .5s cubic-bezier(.35,.1,.2,1) .5s forwards;
+}
+.hero-stamp-inner{
+  z-index:1;
+  display:flex;flex-direction:column;align-items:center;gap:0;
+}
+.hero-stamp-inner .stamp-year{
+  font-size:.5em;
+  letter-spacing:.3em;
+  opacity:.7;
+}
+
+@keyframes stampLand{
+  0%{opacity:0;transform:rotate(-15deg) scale(1.3)}
+  60%{opacity:1;transform:rotate(-9deg) scale(.95)}
+  80%{transform:rotate(-10.5deg) scale(1.02)}
+  100%{opacity:.85;transform:rotate(-10deg) scale(1)}
+}
+
+.hero-cta{
+  margin-top:2.5rem;
+  display:inline-block;
+  padding:.9rem 2.5rem;
+  background:var(--seal);
+  color:var(--paper);
+  font-family:'Special Elite',monospace;
+  font-size:.85rem;
+  text-transform:uppercase;
+  letter-spacing:.15em;
+  border:none;
+  cursor:pointer;
+  position:relative;
+  transition:transform .2s ease, box-shadow .2s ease;
+}
+.hero-cta:hover{
+  transform:translateY(-2px);
+  box-shadow:0 4px 16px rgba(211,47,47,.25);
+}
+
+/* ===== SECTION SHARED ===== */
+section{padding:5rem 2rem}
+.section-label{
+  font-size:.7rem;
+  color:var(--ink-faded);
+  margin-bottom:.75rem;
+}
+.section-title{
+  font-size:clamp(1.6rem,4vw,2.5rem);
+  margin-bottom:2.5rem;
+}
+
+/* Scroll reveal */
+.reveal{
+  opacity:0;
+  transform:translateY(60px) rotateX(5deg);
+  transition:opacity .7s ease, transform .7s ease;
+  transform-origin:center bottom;
+}
+.reveal.visible{
+  opacity:1;
+  transform:translateY(0) rotateX(0deg);
+}
+
+/* ===== COLLECTIONS GRID ===== */
+.collections{
+  max-width:1100px;
+  margin:0 auto;
+}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:2rem;
+}
+
+/* Folder card */
+.folder-card{
+  background:var(--folder);
+  position:relative;
+  padding:0 0 1.5rem 0;
+  border:1px solid var(--folder-dark);
+  transition:transform .3s ease, box-shadow .3s ease;
+  cursor:pointer;
+}
+.folder-card:hover{
+  transform:translateY(-4px);
+  box-shadow:0 8px 24px rgba(44,44,44,.1);
+}
+.folder-card:hover .folder-tab{
+  transform:translateY(-4px);
+  box-shadow:0 -2px 8px rgba(44,44,44,.08);
+}
+.folder-card:hover .card-stamp{
+  animation:wiggle .4s ease;
+}
+
+@keyframes wiggle{
+  0%,100%{transform:rotate(-12deg)}
+  25%{transform:rotate(-10deg)}
+  50%{transform:rotate(-14deg)}
+  75%{transform:rotate(-11deg)}
+}
+
+.folder-tab{
+  display:inline-block;
+  background:var(--folder);
+  border:1px solid var(--folder-dark);
+  border-bottom:none;
+  padding:.5rem 1.2rem;
+  font-family:'Special Elite',monospace;
+  font-size:.75rem;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  position:relative;
+  top:0;left:16px;
+  transition:transform .3s ease, box-shadow .3s ease;
+  margin-bottom:-1px;
+  z-index:2;
+}
+
+.folder-body{
+  padding:1.2rem;
+  position:relative;
+}
+.folder-thumb{
+  width:100%;
+  aspect-ratio:16/10;
+  background:var(--folder-dark);
+  margin-bottom:1rem;
+  position:relative;
+  overflow:hidden;
+  filter:sepia(.15);
+}
+/* Decorative placeholder patterns for thumbnails */
+.folder-thumb::before{
+  content:'';
+  position:absolute;inset:0;
+  opacity:.3;
+}
+.folder-card:nth-child(1) .folder-thumb::before{
+  background:repeating-linear-gradient(0deg,transparent,transparent 12px,rgba(44,44,44,.08) 12px,rgba(44,44,44,.08) 13px);
+}
+.folder-card:nth-child(2) .folder-thumb::before{
+  background:repeating-linear-gradient(90deg,transparent,transparent 18px,rgba(44,44,44,.06) 18px,rgba(44,44,44,.06) 19px);
+}
+.folder-card:nth-child(3) .folder-thumb::before{
+  background:radial-gradient(circle at 30% 40%,rgba(44,44,44,.06) 0%,transparent 50%),
+             radial-gradient(circle at 70% 60%,rgba(44,44,44,.04) 0%,transparent 40%);
+}
+.folder-card:nth-child(4) .folder-thumb::before{
+  background:repeating-conic-gradient(from 0deg,transparent 0deg 85deg,rgba(44,44,44,.04) 85deg 90deg);
+}
+.folder-card:nth-child(5) .folder-thumb::before{
+  background:linear-gradient(135deg,transparent 40%,rgba(44,44,44,.05) 40%,rgba(44,44,44,.05) 42%,transparent 42%,transparent 58%,rgba(44,44,44,.05) 58%,rgba(44,44,44,.05) 60%,transparent 60%);
+}
+.folder-card:nth-child(6) .folder-thumb::before{
+  background:repeating-linear-gradient(45deg,transparent,transparent 10px,rgba(44,44,44,.04) 10px,rgba(44,44,44,.04) 11px);
+}
+
+.folder-title{
+  font-size:1rem;
+  font-weight:700;
+  margin-bottom:.3rem;
+}
+.folder-meta{
+  font-family:'Special Elite',monospace;
+  font-size:.7rem;
+  color:var(--ink-faded);
+  letter-spacing:.05em;
+}
+
+.card-stamp{
+  position:absolute;
+  top:8px;right:8px;
+  width:52px;height:52px;
+  border:2.5px solid var(--seal);
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Special Elite',monospace;
+  font-size:.5rem;
+  color:var(--seal);
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  transform:rotate(-12deg);
+  mix-blend-mode:multiply;
+  opacity:.8;
+  line-height:1.1;
+  text-align:center;
+}
+.card-stamp::before{
+  content:'';position:absolute;inset:3px;
+  border:1.5px solid var(--seal);border-radius:50%;
+}
+
+/* ===== VERIFIED SECTION ===== */
+.verified-section{
+  text-align:center;
+  max-width:700px;
+  margin:0 auto;
+  padding:6rem 2rem;
+}
+.verified-stamp-wrap{
+  display:flex;justify-content:center;margin:2.5rem 0;
+}
+.verified-stamp{
+  width:clamp(120px,18vw,180px);
+  height:clamp(120px,18vw,180px);
+  font-size:clamp(.9rem,2vw,1.3rem);
+  transform:rotate(-10deg) scale(1.3);
+  opacity:0;
+  transition:none;
+}
+.verified-stamp.stamped{
+  animation:stampVerified .5s cubic-bezier(.35,.1,.2,1) forwards;
+}
+@keyframes stampVerified{
+  0%{opacity:0;transform:rotate(-18deg) scale(1.3)}
+  55%{opacity:1;transform:rotate(-8deg) scale(.94)}
+  75%{transform:rotate(-11deg) scale(1.03)}
+  100%{opacity:.85;transform:rotate(-10deg) scale(1)}
+}
+.verified-text{
+  font-size:1rem;
+  color:var(--ink-faded);
+  max-width:480px;
+  margin:0 auto;
+  font-weight:400;
+}
+
+/* ===== PROCESS SECTION ===== */
+.process{
+  max-width:900px;
+  margin:0 auto;
+  text-align:center;
+}
+.process-steps{
+  display:flex;
+  justify-content:center;
+  gap:3rem;
+  flex-wrap:wrap;
+  margin-top:1rem;
+}
+.step{
+  display:flex;flex-direction:column;align-items:center;
+  width:180px;
+}
+.step-icon{
+  width:72px;height:72px;
+  border:3px solid var(--ink);
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.8rem;
+  margin-bottom:1rem;
+  position:relative;
+}
+.step-icon::after{
+  content:'';position:absolute;inset:3px;
+  border:1.5px solid var(--ink);
+  border-radius:50%;
+  opacity:.3;
+}
+.step-label{
+  font-family:'Special Elite',monospace;
+  font-size:.75rem;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  margin-bottom:.4rem;
+}
+.step-desc{
+  font-size:.85rem;
+  color:var(--ink-faded);
+  font-weight:400;
+}
+
+/* Arrow between steps */
+.step-arrow{
+  display:flex;align-items:center;
+  font-family:'Special Elite',monospace;
+  font-size:1.5rem;
+  color:var(--ink-faded);
+  align-self:flex-start;
+  margin-top:1.2rem;
+}
+
+/* ===== FOOTER ===== */
+footer{
+  border-top:1px solid rgba(44,44,44,.1);
+  padding:3rem 2rem;
+  text-align:center;
+}
+.footer-brand{
+  font-family:'Special Elite',monospace;
+  font-size:.85rem;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+  margin-bottom:.5rem;
+}
+.footer-note{
+  font-size:.75rem;
+  color:var(--ink-faded);
+  font-family:'Special Elite',monospace;
+  letter-spacing:.05em;
+}
+
+/* ===== PAPER CURL EFFECT ON CARDS ===== */
+.folder-card::after{
+  content:'';
+  position:absolute;
+  bottom:0;right:0;
+  width:30px;height:30px;
+  background:linear-gradient(135deg,var(--paper) 45%,var(--folder-dark) 50%,var(--folder) 55%);
+  clip-path:polygon(100% 0,0% 100%,100% 100%);
+  filter:drop-shadow(-1px -1px 1px rgba(44,44,44,.06));
+}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:768px){
+  nav{padding:.8rem 1rem}
+  .nav-links{gap:1rem}
+  .nav-links a{font-size:.7rem}
+  
+  .hero{min-height:90vh;padding:5rem 1.5rem 3rem}
+  .hero-stamp{
+    position:relative;
+    right:auto;bottom:auto;
+    margin-top:2rem;
+  }
+  
+  section{padding:3rem 1.25rem}
+  
+  .grid{grid-template-columns:1fr}
+  
+  .folder-card{
+    border-left:4px solid var(--folder-dark);
+  }
+  .folder-tab{
+    left:0;
+  }
+  
+  .process-steps{gap:1.5rem}
+  .step-arrow{display:none}
+  
+  .verified-stamp-wrap{margin:1.5rem 0}
+}
+
+@media(max-width:480px){
+  .hero h1{font-size:2rem}
+  .nav-links{display:none}
+}
+
+/* ===== REDUCED MOTION ===== */
+@media(prefers-reduced-motion:reduce){
+  .reveal{
+    opacity:1;
+    transform:none;
+    transition:none;
+  }
+  .hero-stamp{
+    animation:none;
+    opacity:.85;
+    transform:rotate(-10deg) scale(1);
+  }
+  .verified-stamp{
+    transition:none;
+  }
+  .verified-stamp.stamped{
+    animation:none;
+    opacity:.85;
+    transform:rotate(-10deg) scale(1);
+  }
+  .folder-card{transition:none}
+  .folder-tab{transition:none}
+  .hero-cta{transition:none}
+  .hand-underline{transition:none}
+  .card-stamp{animation:none !important}
+}
+</style>
+</head>
+<body>
+
+<!-- Navigation -->
+<nav>
+  <div class="nav-brand">Vault</div>
+  <ul class="nav-links">
+    <li><a href="#collections">Collections<span class="hand-underline"></span></a></li>
+    <li><a href="#process">Process<span class="hand-underline"></span></a></li>
+    <li><a href="#verify">Verify<span class="hand-underline"></span></a></li>
+  </ul>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-label label">Est. 2024 — Document Preservation Authority</div>
+  <h1>PERMANENCE,<br>SEALED.</h1>
+  <p class="hero-sub">Your documents preserved with archival precision. Immutable. Verified. Eternal.</p>
+  <button class="hero-cta">Begin Preservation</button>
+  <div class="stamp hero-stamp" aria-hidden="true">
+    <div class="hero-stamp-inner">
+      <span>Archived</span>
+      <span class="stamp-year">Vault</span>
+    </div>
+  </div>
+</section>
+
+<!-- Collections Grid -->
+<section id="collections" class="collections">
+  <div class="reveal">
+    <div class="section-label label">Ref: VC-2024-COL</div>
+    <h2 class="section-title">Recent Collections</h2>
+  </div>
+  <div class="grid">
+    <div class="folder-card reveal" style="transition-delay:.05s">
+      <div class="folder-tab">Legal Records</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Property Deeds — Series IV</div>
+        <div class="folder-meta mono">1,247 docs · Last filed 12 Jun 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+    <div class="folder-card reveal" style="transition-delay:.1s">
+      <div class="folder-tab">Medical Files</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Patient Intake Archives</div>
+        <div class="folder-meta mono">3,891 docs · Last filed 08 Jun 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+    <div class="folder-card reveal" style="transition-delay:.15s">
+      <div class="folder-tab">Financial</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Quarterly Filings 2020–24</div>
+        <div class="folder-meta mono">562 docs · Last filed 01 Jun 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+    <div class="folder-card reveal" style="transition-delay:.2s">
+      <div class="folder-tab">Correspondence</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Diplomatic Letters Vol. IX</div>
+        <div class="folder-meta mono">2,105 docs · Last filed 28 May 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+    <div class="folder-card reveal" style="transition-delay:.25s">
+      <div class="folder-tab">Patents</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Technical Drawings Archive</div>
+        <div class="folder-meta mono">874 docs · Last filed 22 May 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+    <div class="folder-card reveal" style="transition-delay:.3s">
+      <div class="folder-tab">Historical</div>
+      <div class="folder-body">
+        <div class="folder-thumb" role="img" aria-label="Document preview"></div>
+        <div class="folder-title">Municipal Records 1887–1923</div>
+        <div class="folder-meta mono">12,440 docs · Last filed 15 May 2025</div>
+        <div class="card-stamp">Verified</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Verified Section -->
+<section id="verify" class="verified-section">
+  <div class="reveal">
+    <div class="section-label label">Authentication Protocol</div>
+    <h2 class="section-title">Every Document,<br>Officially Sealed</h2>
+    <p class="verified-text">Each file entering the Vault receives a cryptographic seal—our digital equivalent of an archivist's stamp. Once sealed, records are immutable and independently verifiable in perpetuity.</p>
+    <div class="verified-stamp-wrap">
+      <div class="stamp verified-stamp" id="verifiedStamp" aria-hidden="true">
+        <div class="hero-stamp-inner">
+          <span>Verified</span>
+          <span class="stamp-year">Vault</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Process Section -->
+<section id="process" class="process">
+  <div class="reveal">
+    <div class="section-label label">Procedure Manual §3</div>
+    <h2 class="section-title">The Preservation Process</h2>
+    <div class="process-steps">
+      <div class="step">
+        <div class="step-icon">📄</div>
+        <div class="step-label">Ingest</div>
+        <div class="step-desc">Documents are received and catalogued with unique archive identifiers.</div>
+      </div>
+      <div class="step-arrow" aria-hidden="true">→</div>
+      <div class="step">
+        <div class="step-icon">✒️</div>
+        <div class="step-label">Preserve</div>
+        <div class="step-desc">Files are encrypted, checksummed, and distributed across secure vaults.</div>
+      </div>
+      <div class="step-arrow" aria-hidden="true">→</div>
+      <div class="step">
+        <div class="step-icon">🔴</div>
+        <div class="step-label">Seal</div>
+        <div class="step-desc">A permanent verification stamp is applied. The record is now immutable.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="footer-brand">Vault — Digital Preservation Authority</div>
+  <div class="footer-note">All records sealed under Chain Custody Protocol v4.2</div>
+</footer>
+
+<script>
+// Scroll reveal with perspective drawer effect
+const reveals = document.querySelectorAll('.reveal');
+
+const revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, {
+  threshold: 0.15,
+  rootMargin: '0px 0px -40px 0px'
+});
+
+reveals.forEach(el => revealObserver.observe(el));
+
+// Verified stamp scroll trigger
+const verifiedStamp = document.getElementById('verifiedStamp');
+const stampObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('stamped');
+      stampObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.5 });
+
+if (verifiedStamp) {
+  stampObserver.observe(verifiedStamp);
+}
+
+// Check reduced motion preference
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+if (prefersReducedMotion) {
+  // Immediately show all reveals
+  reveals.forEach(el => el.classList.add('visible'));
+  if (verifiedStamp) verifiedStamp.classList.add('stamped');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pressure Gauge Needle Sync</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  @font-face{font-family:'GaugeLabel';src:local('Arial Narrow'),local('Helvetica Neue Condensed')}
+  body{
+    background:#1a1a2e;
+    min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-family:'Courier New',monospace;color:#fff;overflow-x:hidden;
+    background:radial-gradient(ellipse at 50% 30%,#252540 0%,#0d0d1a 70%);
+  }
+  h1.brand{
+    font-family:'GaugeLabel','Arial Narrow',sans-serif;
+    text-transform:uppercase;letter-spacing:6px;font-size:clamp(18px,3vw,32px);
+    color:#B0C4DE;text-shadow:0 0 20px rgba(176,196,222,.3);
+    margin-bottom:8px;text-align:center;
+  }
+  .subtitle{
+    font-size:clamp(10px,1.5vw,13px);color:#667;letter-spacing:3px;
+    text-transform:uppercase;margin-bottom:24px;text-align:center;
+  }
+  #panel-wrapper{
+    position:relative;width:100%;max-width:1200px;
+    padding:20px;display:flex;justify-content:center;
+  }
+  #panel{
+    display:flex;gap:clamp(16px,3vw,48px);align-items:center;justify-content:center;
+    flex-wrap:wrap;position:relative;
+    background:linear-gradient(180deg,#2a2a3a 0%,#1e1e2e 50%,#16162a 100%);
+    border:2px solid #3a3a4a;border-radius:12px;
+    padding:clamp(20px,3vw,40px) clamp(16px,3vw,50px);
+    box-shadow:inset 0 1px 0 rgba(176,196,222,.1),0 8px 32px rgba(0,0,0,.6),0 0 80px rgba(0,0,0,.3);
+  }
+  #panel.shake{animation:tremble .05s infinite}
+  @keyframes tremble{
+    0%{transform:translate(0,0)}
+    20%{transform:translate(-2px,1px)}
+    40%{transform:translate(1px,-2px)}
+    60%{transform:translate(-1px,2px)}
+    80%{transform:translate(2px,-1px)}
+    100%{transform:translate(0,0)}
+  }
+  .gauge-container{
+    position:relative;display:flex;flex-direction:column;align-items:center;
+  }
+  .gauge-svg-wrap{position:relative;width:clamp(200px,22vw,340px);height:clamp(200px,22vw,340px)}
+  .steam-canvas{
+    position:absolute;top:-80px;left:50%;transform:translateX(-50%);
+    width:120px;height:120px;pointer-events:none;z-index:10;
+  }
+  .gauge-label{
+    font-family:'GaugeLabel','Arial Narrow',sans-serif;
+    text-transform:uppercase;font-weight:bold;font-size:clamp(10px,1.2vw,14px);
+    letter-spacing:3px;color:#8899aa;margin-top:8px;
+  }
+  .digital-readout{
+    font-family:'Courier New',monospace;font-size:clamp(14px,1.8vw,22px);
+    color:#FF4500;margin-top:4px;text-shadow:0 0 8px rgba(255,69,0,.5);
+    min-width:80px;text-align:center;
+  }
+  .digital-readout.normal{color:#B0C4DE;text-shadow:0 0 8px rgba(176,196,222,.3)}
+  .controls{
+    margin-top:24px;display:flex;flex-direction:column;align-items:center;gap:8px;
+  }
+  .controls label{
+    font-family:'GaugeLabel','Arial Narrow',sans-serif;
+    text-transform:uppercase;letter-spacing:3px;font-size:12px;color:#667;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:clamp(200px,40vw,400px);height:6px;
+    background:linear-gradient(90deg,#333 0%,#FF4500 80%,#ff0000 100%);
+    border-radius:3px;outline:none;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#dde4ee,#8899aa);
+    border:2px solid #556;cursor:grab;box-shadow:0 2px 6px rgba(0,0,0,.5);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:20px;height:20px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#dde4ee,#8899aa);
+    border:2px solid #556;cursor:grab;
+  }
+  .status-bar{
+    margin-top:16px;display:flex;align-items:center;gap:12px;
+  }
+  .warning-light{
+    width:12px;height:12px;border-radius:50%;
+    background:#2a2a2a;border:1px solid #444;transition:all .3s;
+  }
+  .warning-light.on{background:#FF4500;box-shadow:0 0 12px #FF4500,0 0 24px rgba(255,69,0,.4)}
+  .warning-light.critical{background:#ff0000;box-shadow:0 0 12px #ff0000,0 0 30px rgba(255,0,0,.6);animation:pulse-light .4s infinite alternate}
+  @keyframes pulse-light{from{opacity:.7}to{opacity:1}}
+  .status-text{
+    font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#556;
+  }
+  .vent-pipe{
+    width:16px;height:24px;
+    background:linear-gradient(90deg,#556,#8899aa,#556);
+    border-radius:3px 3px 0 0;margin:0 auto -2px;position:relative;z-index:5;
+  }
+  @media(max-width:768px){
+    #panel{flex-direction:column;gap:20px}
+    .gauge-svg-wrap{width:220px;height:220px}
+  }
+  @media(prefers-reduced-motion:reduce){
+    #panel.shake{animation:none}
+    .warning-light.critical{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<h1 class="brand">Pressure Gauge Needle Sync</h1>
+<p class="subtitle">Industrial Monitoring System — Sympathetic Vibration Array</p>
+
+<div id="panel-wrapper">
+  <div id="panel"></div>
+</div>
+
+<div class="controls">
+  <label for="load-slider">System Load</label>
+  <input type="range" id="load-slider" min="0" max="100" value="25">
+</div>
+
+<div class="status-bar">
+  <div class="warning-light" id="warn-light"></div>
+  <span class="status-text" id="status-text">Nominal</span>
+</div>
+
+<script>
+(function(){
+  const GAUGE_COUNT = 3;
+  const LABELS = ['PRIMARY LOOP','SECONDARY LOOP','AUXILIARY FEED'];
+  const ANGLE_START = -225; // degrees
+  const ANGLE_END = 45;     // degrees
+  const SWEEP = ANGLE_END - ANGLE_START; // 270
+  const RED_START = 80;
+
+  let targetLoad = 25;
+  let criticalShake = false;
+
+  // Physics state per gauge
+  const gauges = [];
+
+  class Gauge {
+    constructor(index){
+      this.index = index;
+      this.value = 20 + Math.random()*10; // current displayed %
+      this.velocity = 0;
+      this.target = this.value;
+      this.idlePhase = Math.random()*Math.PI*2;
+      this.sympatheticJitter = 0;
+      this.sympatheticDecay = 0;
+      this.lastValue = this.value;
+      this.steamParticles = [];
+      this.el = null;
+      this.n needleEl = null;
+      this.readoutEl = null;
+      this.warningLight = null;
+      this.rimEl = null;
+    }
+  }
+
+  // Build DOM
+  const panel = document.getElementById('panel');
+  const warnLight = document.getElementById('warn-light');
+  const statusText = document.getElementById('status-text');
+
+  for(let i=0;i<GAUGE_COUNT;i++){
+    const g = new Gauge(i);
+    gauges.push(g);
+
+    const container = document.createElement('div');
+    container.className = 'gauge-container';
+
+    // Vent pipe
+    const vent = document.createElement('div');
+    vent.className = 'vent-pipe';
+    container.appendChild(vent);
+
+    // SVG wrap
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'gauge-svg-wrap';
+
+    // Steam canvas
+    const steamCanvas = document.createElement('canvas');
+    steamCanvas.className = 'steam-canvas';
+    steamCanvas.width = 120;
+    steamCanvas.height = 120;
+    svgWrap.appendChild(steamCanvas);
+
+    // SVG gauge
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS,'svg');
+    svg.setAttribute('viewBox','0 0 300 300');
+    svg.setAttribute('width','100%');
+    svg.setAttribute('height','100%');
+    svg.style.overflow = 'visible';
+
+    // Defs for gradients and filters
+    const defs = document.createElementNS(svgNS,'defs');
+
+    // Rim gradient
+    const rimGrad = document.createElementNS(svgNS,'linearGradient');
+    rimGrad.id = 'rim'+i;
+    rimGrad.innerHTML = '<stop offset="0%" stop-color="#dde4ee"/><stop offset="30%" stop-color="#B0C4DE"/><stop offset="50%" stop-color="#8899aa"/><stop offset="70%" stop-color="#B0C4DE"/><stop offset="100%" stop-color="#667788"/>';
+    defs.appendChild(rimGrad);
+
+    // Face gradient
+    const faceGrad = document.createElementNS(svgNS,'radialGradient');
+    faceGrad.id = 'face'+i;
+    faceGrad.innerHTML = '<stop offset="0%" stop-color="#3a3a3a"/><stop offset="85%" stop-color="#2a2a2a"/><stop offset="100%" stop-color="#222"/>';
+    defs.appendChild(faceGrad);
+
+    // Glow filter for critical
+    const glowFilter = document.createElementNS(svgNS,'filter');
+    glowFilter.id = 'glow'+i;
+    glowFilter.innerHTML = '<feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>';
+    defs.appendChild(glowFilter);
+
+    svg.appendChild(defs);
+
+    // Outer rim
+    const outerRim = document.createElementNS(svgNS,'circle');
+    outerRim.setAttribute('cx','150');outerRim.setAttribute('cy','150');outerRim.setAttribute('r','140');
+    outerRim.setAttribute('fill','none');outerRim.setAttribute('stroke',`url(#rim${i})`);
+    outerRim.setAttribute('stroke-width','12');
+    svg.appendChild(outerRim);
+
+    // Inner bevel
+    const innerBevel = document.createElementNS(svgNS,'circle');
+    innerBevel.setAttribute('cx','150');innerBevel.setAttribute('cy','150');innerBevel.setAttribute('r','132');
+    innerBevel.setAttribute('fill','none');innerBevel.setAttribute('stroke','#1a1a1a');
+    innerBevel.setAttribute('stroke-width','3');
+    svg.appendChild(innerBevel);
+
+    // Face
+    const face = document.createElementNS(svgNS,'circle');
+    face.setAttribute('cx','150');face.setAttribute('cy','150');face.setAttribute('r','130');
+    face.setAttribute('fill',`url(#face${i})`);
+    svg.appendChild(face);
+
+    // Red zone arc (80-100%)
+    const redArc = describeArc(150,150,115,pctToAngle(RED_START),pctToAngle(100));
+    const redPath = document.createElementNS(svgNS,'path');
+    redPath.setAttribute('d',redArc);
+    redPath.setAttribute('fill','none');
+    redPath.setAttribute('stroke','#FF4500');
+    redPath.setAttribute('stroke-width','8');
+    redPath.setAttribute('opacity','0.7');
+    svg.appendChild(redPath);
+
+    // Tick marks and labels
+    for(let t=0;t<=100;t+=5){
+      const angle = pctToAngle(t);
+      const rad = angle*Math.PI/180;
+      const isMajor = t%20===0;
+      const innerR = isMajor?95:105;
+      const outerR = 118;
+
+      const tick = document.createElementNS(svgNS,'line');
+      tick.setAttribute('x1',150+innerR*Math.cos(rad));
+      tick.setAttribute('y1',150+innerR*Math.sin(rad));
+      tick.setAttribute('x2',150+outerR*Math.cos(rad));
+      tick.setAttribute('y2',150+outerR*Math.sin(rad));
+      tick.setAttribute('stroke',t>=RED_START?'#FF4500':'#ccc');
+      tick.setAttribute('stroke-width',isMajor?'2.5':'1');
+      svg.appendChild(tick);
+
+      if(isMajor){
+        const label = document.createElementNS(svgNS,'text');
+        label.setAttribute('x',150+82*Math.cos(rad));
+        label.setAttribute('y',150+82*Math.sin(rad));
+        label.setAttribute('text-anchor','middle');
+        label.setAttribute('dominant-baseline','central');
+        label.setAttribute('fill',t>=RED_START?'#FF4500':'#999');
+        label.setAttribute('font-size','14');
+        label.setAttribute('font-family','Courier New, monospace');
+        label.textContent = t;
+        svg.appendChild(label);
+      }
+    }
+
+    // PSI label
+    const psiLabel = document.createElementNS(svgNS,'text');
+    psiLabel.setAttribute('x','150');psiLabel.setAttribute('y','190');
+    psiLabel.setAttribute('text-anchor','middle');
+    psiLabel.setAttribute('fill','#667');psiLabel.setAttribute('font-size','11');
+    psiLabel.setAttribute('font-family','Courier New, monospace');
+    psiLabel.setAttribute('letter-spacing','2');
+    psiLabel.textContent = 'PSI × 100';
+    svg.appendChild(psiLabel);
+
+    // Center hub
+    const hub = document.createElementNS(svgNS,'circle');
+    hub.setAttribute('cx','150');hub.setAttribute('cy','150');hub.setAttribute('r','10');
+    hub.setAttribute('fill','#556');hub.setAttribute('stroke','#8899aa');hub.setAttribute('stroke-width','2');
+    svg.appendChild(hub);
+    const hubInner = document.createElementNS(svgNS,'circle');
+    hubInner.setAttribute('cx','150');hubInner.setAttribute('cy','150');hubInner.setAttribute('r','4');
+    hubInner.setAttribute('fill','#334');
+    svg.appendChild(hubInner);
+
+    // Needle
+    const needle = document.createElementNS(svgNS,'polygon');
+    needle.setAttribute('points','150,147 150,153 260,150');
+    needle.setAttribute('fill','#FF4500');
+    needle.setAttribute('filter','');
+    svg.appendChild(needle);
+    g.needleEl = needle;
+
+    // Glass reflection overlay
+    const glass = document.createElementNS(svgNS,'ellipse');
+    glass.setAttribute('cx','130');glass.setAttribute('cy','120');
+    glass.setAttribute('rx','70');glass.setAttribute('ry','50');
+    glass.setAttribute('fill','rgba(255,255,255,0.03)');
+    svg.appendChild(glass);
+
+    // Critical glow ring (hidden by default)
+    const glowRing = document.createElementNS(svgNS,'circle');
+    glowRing.setAttribute('cx','150');glowRing.setAttribute('cy','150');glowRing.setAttribute('r','142');
+    glowRing.setAttribute('fill','none');glowRing.setAttribute('stroke','#FF4500');
+    glowRing.setAttribute('stroke-width','4');glowRing.setAttribute('opacity','0');
+    glowRing.setAttribute('filter',`url(#glow${i})`);
+    svg.appendChild(glowRing);
+    g.glowRing = glowRing;
+
+    svgWrap.appendChild(svg);
+    container.appendChild(svgWrap);
+
+    // Label
+    const lbl = document.createElement('div');
+    lbl.className = 'gauge-label';
+    lbl.textContent = LABELS[i];
+    container.appendChild(lbl);
+
+    // Digital readout
+    const readout = document.createElement('div');
+    readout.className = 'digital-readout normal';
+    readout.textContent = '00.0';
+    container.appendChild(readout);
+    g.readoutEl = readout;
+
+    g.steamCanvas = steamCanvas;
+    g.steamCtx = steamCanvas.getContext('2d');
+
+    panel.appendChild(container);
+  }
+
+  function pctToAngle(pct){
+    return ANGLE_START + (pct/100)*SWEEP;
+  }
+
+  function polarToCartesian(cx,cy,r,angleDeg){
+    const rad = angleDeg*Math.PI/180;
+    return {x:cx+r*Math.cos(rad), y:cy+r*Math.sin(rad)};
+  }
+
+  function describeArc(cx,cy,r,startAngle,endAngle){
+    const start = polarToCartesian(cx,cy,r,startAngle);
+    const end = polarToCartesian(cx,cy,r,endAngle);
+    const largeArc = endAngle-startAngle > 180 ? 1 : 0;
+    return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 1 ${end.x} ${end.y}`;
+  }
+
+  // Slider
+  const slider = document.getElementById('load-slider');
+  slider.addEventListener('input',function(){
+    targetLoad = parseFloat(this.value);
+  });
+
+  // Steam particle class
+  class SteamParticle {
+    constructor(x,y){
+      this.x = x + (Math.random()-0.5)*10;
+      this.y = y;
+      this.vx = (Math.random()-0.5)*0.8;
+      this.vy = -(0.5+Math.random()*1.5);
+      this.life = 1.0;
+      this.decay = 0.008+Math.random()*0.012;
+      this.size = 4+Math.random()*8;
+      this.growRate = 0.3+Math.random()*0.3;
+    }
+    update(){
+      this.x += this.vx;
+      this.y += this.vy;
+      this.vy -= 0.01; // slight acceleration upward
+      this.vx += (Math.random()-0.5)*0.1;
+      this.life -= this.decay;
+      this.size += this.growRate;
+    }
+    draw(ctx){
+      if(this.life<=0)return;
+      ctx.save();
+      ctx.globalAlpha = this.life*0.35;
+      const grad = ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size);
+      grad.addColorStop(0,'rgba(220,220,240,'+this.life*0.4+')');
+      grad.addColorStop(0.5,'rgba(200,200,220,'+this.life*0.2+')');
+      grad.addColorStop(1,'rgba(180,180,200,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Animation loop
+  let lastTime = performance.now();
+  let prevValues = gauges.map(g=>g.value);
+
+  function animate(now){
+    const dt = Math.min((now-lastTime)/1000, 0.05);
+    lastTime = now;
+
+    let anyAbove80 = false;
+    let anyAbove95 = false;
+
+    for(let i=0;i<GAUGE_COUNT;i++){
+      const g = gauges[i];
+
+      // Calculate individual target with some variance
+      const variance = [0, -5, 5][i] || (Math.random()-0.5)*4;
+      g.target = targetLoad + variance;
+
+      // Idle drift (thermal expansion simulation)
+      g.idlePhase += dt*0.3;
+      const idleDrift = Math.sin(g.idlePhase)*1.5 + Math.sin(g.idlePhase*2.7)*0.5;
+      if(targetLoad < 40){
+        g.target += idleDrift;
+      }
+
+      // Mechanical spring physics
+      const stiffness = 120;
+      const damping = 12;
+      const displacement = g.target - g.value;
+      const springForce = displacement * stiffness;
+      const dampForce = -g.velocity * damping;
+
+      // Add friction threshold (stick-slip)
+      const absVel = Math.abs(g.velocity);
+      const friction = absVel > 0.5 ? Math.sign(g.velocity)*0.3 : 0;
+
+      g.velocity += (springForce + dampForce - friction*10) * dt;
+      g.value += g.velocity * dt;
+      g.value = Math.max(0, Math.min(100, g.value));
+
+      // Sympathetic vibration detection
+      const valueDelta = Math.abs(g.value - prevValues[i]);
+      if(valueDelta > 2 && i === detectFastest()){
+        // This gauge moved fast — trigger others
+        for(let j=0;j<GAUGE_COUNT;j++){
+          if(j!==i){
+            gauges[j].sympatheticJitter = (Math.random()-0.5)*8;
+            gauges[j].sympatheticDecay = 0.5;
+          }
+        }
+      }
+
+      // Apply sympathetic jitter
+      if(g.sympatheticDecay > 0){
+        g.sympatheticJitter *= 0.92;
+        g.sympatheticDecay -= dt;
+        g.value += g.sympatheticJitter * dt * 3;
+        g.value = Math.max(0, Math.min(100, g.value));
+      }
+
+      // Twitch effect: add small random impulse occasionally
+      if(Math.random()<0.05){
+        g.velocity += (Math.random()-0.5)*15;
+      }
+
+      prevValues[i] = g.value;
+
+      // Update needle rotation
+      const angle = pctToAngle(g.value);
+      g.needleEl.setAttribute('transform',`rotate(${angle},150,150)`);
+
+      // Update digital readout
+      g.readoutEl.textContent = g.value.toFixed(1).padStart(5,'0');
+      if(g.value >= RED_START){
+        g.readoutEl.className = 'digital-readout';
+        anyAbove80 = true;
+      } else {
+        g.readoutEl.className = 'digital-readout normal';
+      }
+
+      // Critical glow
+      if(g.value > 95){
+        anyAbove95 = true;
+        g.glowRing.setAttribute('opacity', 0.5+Math.sin(now*0.01)*0.3);
+      } else {
+        g.glowRing.setAttribute('opacity','0');
+      }
+
+      // Steam particles
+      if(g.value >= RED_START){
+        const spawnRate = g.value > 95 ? 4 : 2;
+        for(let s=0;s<spawnRate;s++){
+          if(Math.random()<0.6){
+            g.steamParticles.push(new SteamParticle(60,110));
+          }
+        }
+      }
+
+      // Update & draw steam
+      g.steamCtx.clearRect(0,0,120,120);
+      g.steamParticles = g.steamParticles.filter(p=>p.life>0);
+      for(const p of g.steamParticles){
+        p.update();
+        p.draw(g.steamCtx);
+      }
+      // Limit particles
+      if(g.steamParticles.length > 60){
+        g.steamParticles.splice(0,g.steamParticles.length-60);
+      }
+    }
+
+    // Panel shake
+    if(anyAbove95){
+      panel.classList.add('shake');
+      criticalShake = true;
+    } else {
+      panel.classList.remove('shake');
+      criticalShake = false;
+    }
+
+    // Warning light
+    if(anyAbove95){
+      warnLight.className = 'warning-light critical';
+      statusText.textContent = 'CRITICAL OVERPRESSURE';
+      statusText.style.color = '#FF4500';
+    } else if(anyAbove80){
+      warnLight.className = 'warning-light on';
+      statusText.textContent = 'HIGH PRESSURE WARNING';
+      statusText.style.color = '#cc8800';
+    } else {
+      warnLight.className = 'warning-light';
+      statusText.textContent = 'NOMINAL';
+      statusText.style.color = '#556';
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  function detectFastest(){
+    let fastest = 0;
+    let maxDelta = 0;
+    for(let i=0;i<GAUGE_COUNT;i++){
+      const d = Math.abs(gauges[i].velocity);
+      if(d>maxDelta){maxDelta=d;fastest=i;}
+    }
+    return maxDelta > 30 ? fastest : -1;
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

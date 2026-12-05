@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cutout Collage Layer Shift</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #2C2C2C;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 900px;
+    font-family: 'Anton', sans-serif;
+  }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.15s ease-out;
+  }
+
+  /* ── Base layer with revealed typography ── */
+  .base-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+  }
+
+  .base-text {
+    font-family: 'Anton', sans-serif;
+    font-size: clamp(4rem, 14vw, 16rem);
+    color: #1D3557;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 0.85;
+    text-align: center;
+    user-select: none;
+    opacity: 0;
+    animation: revealText 1.8s 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .base-text span {
+    display: block;
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(0.7rem, 1.8vw, 1.4rem);
+    letter-spacing: 0.35em;
+    color: #A8DADC;
+    margin-top: 0.5em;
+    opacity: 0;
+    animation: revealSub 1.4s 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes revealText {
+    from { opacity: 0; transform: scale(0.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes revealSub {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 0.8; transform: translateY(0); }
+  }
+
+  /* ── Paper layers ── */
+  .paper-layer {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+    transform-style: preserve-3d;
+  }
+
+  .cutout {
+    position: absolute;
+    filter: drop-shadow(4px 6px 8px rgba(0,0,0,0.45));
+  }
+
+  /* Layer 3 — Back (slowest drift) */
+  .layer-back { z-index: 2; }
+  /* Layer 2 — Middle (medium, slides right) */
+  .layer-mid { z-index: 3; }
+  /* Layer 1 — Front (fastest, slides left) */
+  .layer-front { z-index: 4; }
+
+  /* ── Entrance animations ── */
+  .layer-back .cutout {
+    animation: enterBack 1.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    opacity: 0;
+  }
+  .layer-mid .cutout {
+    animation: enterMid 1.2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    opacity: 0;
+  }
+  .layer-front .cutout {
+    animation: enterFront 1.0s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    opacity: 0;
+  }
+
+  @keyframes enterBack {
+    from { opacity: 0; transform: translate3d(0, -120%, 0) rotate(-8deg); }
+    to { opacity: 1; transform: translate3d(var(--tx, 0), var(--ty, 0), 0) rotate(var(--rot, 0deg)); }
+  }
+  @keyframes enterMid {
+    from { opacity: 0; transform: translate3d(150%, 0, 0) rotate(12deg); }
+    to { opacity: 1; transform: translate3d(var(--tx, 0), var(--ty, 0), 0) rotate(var(--rot, 0deg)); }
+  }
+  @keyframes enterFront {
+    from { opacity: 0; transform: translate3d(-150%, 0, 0) rotate(-15deg); }
+    to { opacity: 1; transform: translate3d(var(--tx, 0), var(--ty, 0), 0) rotate(var(--rot, 0deg)); }
+  }
+
+  /* Stagger cutouts within each layer */
+  .cutout:nth-child(1) { animation-delay: 0.1s; }
+  .cutout:nth-child(2) { animation-delay: 0.25s; }
+  .cutout:nth-child(3) { animation-delay: 0.4s; }
+  .cutout:nth-child(4) { animation-delay: 0.55s; }
+  .cutout:nth-child(5) { animation-delay: 0.15s; }
+  .cutout:nth-child(6) { animation-delay: 0.3s; }
+
+  /* ── Grain overlay ── */
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0.06;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 200px 200px;
+  }
+
+  /* ── Vignette ── */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
+  }
+
+  /* ── Reduced motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .cutout {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+    .paper-layer {
+      animation: none !important;
+    }
+    .base-text, .base-text span {
+      animation-duration: 0.01ms !important;
+    }
+  }
+
+  /* ── Mobile adjustments ── */
+  @media (max-width: 768px) {
+    .base-text {
+      font-size: clamp(2.5rem, 12vw, 6rem);
+    }
+    .cutout {
+      filter: drop-shadow(3px 4px 6px rgba(0,0,0,0.4));
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene">
+
+  <!-- Base layer with revealed typography -->
+  <div class="base-layer">
+    <div class="base-text">
+      CUTOUT
+      <span>Collage · Layer · Shift</span>
+    </div>
+  </div>
+
+  <!-- SVG Definitions for hand-cut clip paths -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <!-- Irregular rectangle cuts -->
+      <clipPath id="cut1" clipPathUnits="objectBoundingBox">
+        <polygon points="0.02,0.05 0.15,0.01 0.42,0.03 0.68,0.0 0.89,0.04 0.98,0.02 1.0,0.18 0.97,0.45 0.99,0.72 0.96,0.95 0.98,0.99 0.75,0.97 0.52,1.0 0.28,0.96 0.08,0.99 0.0,0.95 0.03,0.68 0.01,0.42 0.02,0.22"/>
+      </clipPath>
+      <clipPath id="cut2" clipPathUnits="objectBoundingBox">
+        <polygon points="0.05,0.02 0.22,0.0 0.55,0.04 0.78,0.01 0.95,0.03 1.0,0.12 0.98,0.38 1.0,0.62 0.97,0.88 0.92,1.0 0.65,0.98 0.35,1.0 0.12,0.97 0.0,0.92 0.02,0.72 0.0,0.48 0.03,0.25"/>
+      </clipPath>
+      <clipPath id="cut3" clipPathUnits="objectBoundingBox">
+        <polygon points="0.03,0.08 0.18,0.02 0.45,0.05 0.72,0.0 0.92,0.06 1.0,0.15 0.96,0.42 0.99,0.65 0.95,0.85 1.0,0.98 0.82,1.0 0.55,0.95 0.3,0.99 0.1,0.96 0.0,0.88 0.04,0.6 0.01,0.35"/>
+      </clipPath>
+      <!-- Torn edge / organic shapes -->
+      <clipPath id="tornStrip" clipPathUnits="objectBoundingBox">
+        <polygon points="0.0,0.12 0.08,0.0 0.25,0.08 0.4,0.02 0.58,0.1 0.72,0.0 0.88,0.06 1.0,0.03 0.98,0.25 1.0,0.5 0.97,0.75 1.0,0.92 0.85,1.0 0.7,0.9 0.55,0.98 0.38,0.88 0.22,1.0 0.08,0.92 0.0,0.97 0.02,0.7 0.0,0.45 0.03,0.2"/>
+      </clipPath>
+      <clipPath id="circleCut" clipPathUnits="objectBoundingBox">
+        <path d="M0.5,0.02 C0.62,0.01 0.78,0.05 0.88,0.12 C0.96,0.2 1.0,0.32 0.99,0.48 C0.98,0.62 0.95,0.75 0.88,0.85 C0.78,0.95 0.65,1.0 0.5,0.99 C0.35,0.98 0.22,0.95 0.12,0.88 C0.04,0.78 0.0,0.65 0.01,0.5 C0.02,0.35 0.05,0.22 0.12,0.12 C0.22,0.04 0.35,0.01 0.5,0.02 Z"/>
+      </clipPath>
+      <clipPath id="jaggedTri" clipPathUnits="objectBoundingBox">
+        <polygon points="0.5,0.0 0.58,0.08 0.72,0.05 0.85,0.18 0.92,0.35 0.98,0.52 0.95,0.68 1.0,0.82 0.88,0.92 0.72,0.98 0.55,0.95 0.42,1.0 0.28,0.96 0.12,0.9 0.02,0.78 0.0,0.6 0.05,0.42 0.02,0.28 0.12,0.15 0.25,0.08 0.38,0.04"/>
+      </clipPath>
+      <clipPath id="longTear" clipPathUnits="objectBoundingBox">
+        <polygon points="0.0,0.15 0.05,0.05 0.18,0.12 0.32,0.0 0.48,0.08 0.62,0.02 0.78,0.1 0.92,0.04 1.0,0.1 0.98,0.35 1.0,0.55 0.97,0.78 1.0,0.9 0.9,1.0 0.75,0.92 0.58,0.98 0.42,0.9 0.28,1.0 0.12,0.94 0.0,0.98 0.02,0.72 0.0,0.48"/>
+      </clipPath>
+    </defs>
+  </svg>
+
+  <!-- LAYER 3 — Back (Off-White, slowest) -->
+  <div class="paper-layer layer-back" id="layerBack">
+    <div class="cutout" style="--tx: 8vw; --ty: 12vh; --rot: -3deg; top: 5%; left: 55%; width: clamp(120px, 22vw, 320px); height: clamp(160px, 30vh, 400px); background: #F1FAEE; clip-path: url(#cut1);"></div>
+    <div class="cutout" style="--tx: 62vw; --ty: 55vh; --rot: 5deg; top: 50%; left: 8%; width: clamp(100px, 18vw, 260px); height: clamp(100px, 18vw, 260px); background: #F1FAEE; clip-path: url(#circleCut);"></div>
+    <div class="cutout" style="--tx: 35vw; --ty: 72vh; --rot: -2deg; top: 68%; left: 40%; width: clamp(140px, 25vw, 360px); height: clamp(60px, 10vh, 120px); background: #F1FAEE; clip-path: url(#longTear);"></div>
+  </div>
+
+  <!-- LAYER 2 — Middle (Teal, medium speed sliding right) -->
+  <div class="paper-layer layer-mid" id="layerMid">
+    <div class="cutout" style="--tx: 20vw; --ty: 8vh; --rot: 7deg; top: 10%; left: 15%; width: clamp(90px, 16vw, 240px); height: clamp(200px, 35vh, 480px); background: #A8DADC; clip-path: url(#tornStrip);"></div>
+    <div class="cutout" style="--tx: 50vw; --ty: 30vh; --rot: -4deg; top: 25%; left: 48%; width: clamp(110px, 20vw, 300px); height: clamp(110px, 20vw, 300px); background: #A8DADC; clip-path: url(#jaggedTri);"></div>
+    <div class="cutout" style="--tx: 72vw; --ty: 65vh; --rot: 3deg; top: 58%; left: 65%; width: clamp(80px, 14vw, 200px); height: clamp(180px, 28vh, 380px); background: #A8DADC; clip-path: url(#cut3);"></div>
+  </div>
+
+  <!-- LAYER 1 — Front (Red, fastest sliding left) -->
+  <div class="paper-layer layer-front" id="layerFront">
+    <div class="cutout" style="--tx: 30vw; --ty: 15vh; --rot: -6deg; top: 8%; left: 30%; width: clamp(100px, 18vw, 280px); height: clamp(140px, 25vh, 350px); background: #E63946; clip-path: url(#cut2);"></div>
+    <div class="cutout" style="--tx: 10vw; --ty: 45vh; --rot: 8deg; top: 40%; left: 5%; width: clamp(70px, 12vw, 180px); height: clamp(70px, 12vw, 180px); background: #E63946; clip-path: url(#circleCut);"></div>
+    <div class="cutout" style="--tx: 55vw; --ty: 70vh; --rot: -3deg; top: 65%; left: 50%; width: clamp(130px, 22vw, 340px); height: clamp(50px, 8vh, 100px); background: #E63946; clip-path: url(#longTear);"></div>
+    <div class="cutout" style="--tx: 78vw; --ty: 20vh; --rot: 4deg; top: 15%; left: 75%; width: clamp(60px, 10vw, 150px); height: clamp(160px, 26vh, 360px); background: #E63946; clip-path: url(#cut1);"></div>
+  </div>
+
+</div>
+
+<div class="vignette"></div>
+<div class="grain"></div>
+
+<script>
+(function() {
+  const scene = document.getElementById('scene');
+  const layerBack = document.getElementById('layerBack');
+  const layerMid = document.getElementById('layerMid');
+  const layerFront = document.getElementById('layerFront');
+
+  const isMobile = window.innerWidth < 768;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (reducedMotion) return;
+
+  // Parallax speeds (relative prime ratios: 0.5x, 1.0x, 1.618x)
+  const speedBack = 0.3;   // px per frame — slow drift
+  const speedMid = 0.8;    // medium — slides right
+  const speedFront = 1.6;  // fast — slides left
+
+  let offsets = { back: 0, mid: 0, front: 0 };
+  let mouseX = 0, mouseY = 0;
+  let targetRotX = 0, targetRotY = 0;
+  let currentRotX = 0, currentRotY = 0;
+  let entranceDone = false;
+  let startTime = null;
+  const ENTRANCE_DURATION = 1800; // ms before parallax starts
+
+  // Mouse/touch interaction for perspective tilt
+  function onPointerMove(e) {
+    const x = e.clientX || (e.touches && e.touches[0] && e.touches[0].clientX) || 0;
+    const y = e.clientY || (e.touches && e.touches[0] && e.touches[0].clientY) || 0;
+    mouseX = (x / window.innerWidth - 0.5) * 2;  // -1 to 1
+    mouseY = (y / window.innerHeight - 0.5) * 2;
+    targetRotY = mouseX * 4;  // max 4 degrees
+    targetRotX = -mouseY * 3;
+  }
+
+  window.addEventListener('mousemove', onPointerMove, { passive: true });
+  window.addEventListener('touchmove', onPointerMove, { passive: true });
+
+  function animate(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+
+    // Smooth perspective interpolation
+    currentRotX += (targetRotX - currentRotX) * 0.08;
+    currentRotY += (targetRotY - currentRotY) * 0.08;
+
+    scene.style.transform = `rotateX(${currentRotX}deg) rotateY(${currentRotY}deg)`;
+
+    if (elapsed > ENTRANCE_DURATION) {
+      entranceDone = true;
+    }
+
+    if (entranceDone) {
+      const axis = isMobile ? 'Y' : 'X';
+
+      if (axis === 'X') {
+        // Horizontal parallax
+        offsets.back -= speedBack * 0.3;
+        offsets.mid += speedMid;
+        offsets.front -= speedFront;
+
+        // Wrap around using modulo
+        const wrapW = window.innerWidth;
+
+        layerBack.style.transform = `translate3d(${offsets.back % wrapW}px, 0, 0)`;
+        layerMid.style.transform = `translate3d(${offsets.mid % wrapW}px, 0, 0)`;
+        layerFront.style.transform = `translate3d(${offsets.front % wrapW}px, 0, 0)`;
+      } else {
+        // Vertical parallax on mobile
+        offsets.back -= speedBack * 0.3;
+        offsets.mid += speedMid * 0.6;
+        offsets.front -= speedFront * 0.6;
+
+        const wrapH = window.innerHeight;
+
+        layerBack.style.transform = `translate3d(0, ${offsets.back % wrapH}px, 0)`;
+        layerMid.style.transform = `translate3d(0, ${offsets.mid % wrapH}px, 0)`;
+        layerFront.style.transform = `translate3d(0, ${offsets.front % wrapH}px, 0)`;
+      }
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  requestAnimationFrame(animate);
+
+  // Handle resize
+  window.addEventListener('resize', function() {
+    // Recalculate mobile state
+  }, { passive: true });
+})();
+</script>
+
+</body>
+</html>

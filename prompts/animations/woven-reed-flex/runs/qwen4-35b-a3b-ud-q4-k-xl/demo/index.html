@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Woven Reed Flex</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #3a2e1d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#canvas-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.brand-title {
+  position: absolute;
+  top: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Georgia', serif;
+  font-size: clamp(1.5rem, 4vw, 3rem);
+  color: #f5e1c4;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 10;
+  text-shadow: 0 2px 8px rgba(58, 46, 29, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  canvas { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <h1 class="brand-title">Woven Reed Flex</h1>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x3a2e1d);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 0, 8);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+// Lighting
+const ambientLight = new THREE.AmbientLight(0xf5e1c4, 0.4);
+scene.add(ambientLight);
+
+const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+directionalLight.position.set(5, 5, 5);
+directionalLight.castShadow = true;
+directionalLight.shadow.mapSize.width = 2048;
+directionalLight.shadow.mapSize.height = 2048;
+directionalLight.shadow.camera.near = 0.5;
+directionalLight.shadow.camera.far = 50;
+scene.add(directionalLight);
+
+const fillLight = new THREE.PointLight(0xd2b48c, 0.6);
+fillLight.position.set(-3, 2, 4);
+scene.add(fillLight);
+
+// Reed material
+const reedMaterial = new THREE.MeshStandardMaterial({
+  color: 0xd2b48c,
+  roughness: 0.6,
+  metalness: 0.1,
+  side: THREE.DoubleSide
+});
+
+// Create vertical reeds with physics simulation
+class Reed {
+  constructor(x, y, length, segments = 20) {
+    this.basePosition = new THREE.Vector3(x, y, 0);
+    this.length = length;
+    this.segments = segments;
+    this.geometry = new THREE.CylinderGeometry(0.08, 0.08, length, segments, 1, false);
+    this.mesh = new THREE.Mesh(this.geometry, reedMaterial.clone());
+    this.mesh.position.copy(this.basePosition);
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    
+    // Store original vertex positions for deformation
+    this.originalPositions = this.geometry.attributes.position.array.slice();
+    this.velocity = new Float32Array(this.geometry.attributes.position.count * 3);
+    this.damping = 0.92;
+    this.stiffness = 0.15;
+  }
+  
+  applyForce(strength, time) {
+    const positions = this.geometry.attributes.position.array;
+    const centerY = this.length / 2;
+    
+    for (let i = 0; i < positions.length; i += 3) {
+      const origY = this.originalPositions[i + 1];
+      const distanceFromCenter = Math.abs(origY - centerY);
+      const normalizedDist = distanceFromCenter / centerY;
+      
+      // Bending force increases toward center
+      const bendFactor = Math.cos(normalizedDist * Math.PI * 0.5) * strength;
+      
+      if (positions[i] !== undefined) {
+        this.velocity[i] += (this.originalPositions[i] + bendFactor * Math.sin(time * 3)) * this.stiffness - positions[i] * 0.1;
+        this.velocity[i + 2] += bendFactor * 0.5 * this.stiffness;
+      }
+    }
+  }
+  
+  update(deltaTime) {
+    const positions = this.geometry.attributes.position.array;
+    
+    for (let i = 0; i < positions.length; i += 3) {
+      this.velocity[i] *= this.damping;
+      this.velocity[i + 2] *= this.damping;
+      
+      positions[i] += this.velocity[i] * deltaTime;
+      positions[i + 2] += this.velocity[i + 2] * deltaTime;
+      
+      // Spring back to original
+      positions[i] += (this.originalPositions[i] - positions[i]) * 0.05;
+      positions[i + 2] += (0 - positions[i + 2]) * 0.05;
+    }
+    
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.computeVertexNormals();
+  }
+}
+
+// Create horizontal strips
+class HorizontalStrip {
+  constructor(y, width, segments = 30) {
+    this.basePosition = new THREE.Vector3(0, y, 0);
+    this.geometry = new THREE.BoxGeometry(width, 0.05, 0.15, segments, 1, 1);
+    this.mesh = new THREE.Mesh(this.geometry, reedMaterial.clone());
+    this.mesh.material.color.setHex(0xc4a574);
+    this.mesh.position.copy(this.basePosition);
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    
+    this.originalPositions = this.geometry.attributes.position.array.slice();
+  }
+  
+  compress(strength) {
+    const positions = this.geometry.attributes.position.array;
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i];
+      const compressionFactor = 1 - Math.abs(x) / 3 * strength * 0.3;
+      positions[i + 2] = this.originalPositions[i + 2] * compressionFactor;
+    }
+    this.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// Create weave structure
+const reeds = [];
+const strips = [];
+const numReeds = 6;
+const spacing = 1.2;
+const startX = -(numReeds - 1) * spacing / 2;
+
+for (let i = 0; i < numReeds; i++) {
+  const reed = new Reed(startX + i * spacing, 0, 4);
+  reeds.push(reed);
+  scene.add(reed.mesh);
+}
+
+const numStrips = 8;
+const stripSpacing = 0.5;
+const startStripY = -(numStrips - 1) * stripSpacing / 2;
+
+for (let i = 0; i < numStrips; i++) {
+  const strip = new HorizontalStrip(startStripY + i * stripSpacing, 8);
+  strips.push(strip);
+  scene.add(strip.mesh);
+}
+
+// Animation state
+let startTime = Date.now();
+let phase = 'rest'; // rest, tension, release, damping
+let cycleTime = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  
+  const currentTime = Date.now();
+  const deltaTime = 0.016; // Fixed timestep
+  cycleTime = ((currentTime - startTime) / 1000) % 4;
+  
+  // Phase management
+  if (cycleTime < 1.5) {
+    phase = 'tension';
+    const strength = Math.sin(cycleTime * Math.PI / 1.5) * 0.8;
+    reeds.forEach(reed => reed.applyForce(strength, currentTime / 1000));
+    strips.forEach(strip => strip.compress(strength));
+  } else if (cycleTime < 2.5) {
+    phase = 'release';
+    const releaseStrength = 1 - (cycleTime - 1.5);
+    reeds.forEach(reed => reed.applyForce(releaseStrength * 0.3, currentTime / 1000));
+  } else {
+    phase = 'damping';
+    reeds.forEach(reed => {
+      reed.damping = 0.95;
+      reed.stiffness = 0.08;
+    });
+  }
+  
+  // Reset damping in rest phase
+  if (phase === 'tension') {
+    reeds.forEach(reed => {
+      reed.damping = 0.92;
+      reed.stiffness = 0.15;
+    });
+  }
+  
+  reeds.forEach(reed => reed.update(deltaTime));
+  
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>

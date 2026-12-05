@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Substation Warning Flag Drop</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1A1A1A;
+  }
+  
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  
+  @media (prefers-reduced-motion: reduce) {
+    canvas {
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  
+  let W, H;
+  const resize = () => {
+    W = canvas.width = window.innerWidth * devicePixelRatio;
+    H = canvas.height = window.innerHeight * devicePixelRatio;
+    ctx.scale(1, 1);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+  
+  // Perlin noise implementation
+  class Perlin {
+    constructor() {
+      this.p = [];
+      for (let i = 0; i < 512; i++) this.p[i] = Math.floor(Math.random() * 256);
+    }
+    fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+    lerp(a, b, t) { return a + t * (b - a); }
+    grad(hash, x, y) {
+      const h = hash & 3;
+      const u = h < 2 ? x : y;
+      const v = h < 2 ? y : x;
+      return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+    }
+    noise(x, y) {
+      const X = Math.floor(x) & 255;
+      const Y = Math.floor(y) & 255;
+      x -= Math.floor(x);
+      y -= Math.floor(y);
+      const u = this.fade(x);
+      const v = this.fade(y);
+      const A = this.p[X] + Y;
+      const B = this.p[X + 1] + Y;
+      return this.lerp(
+        this.lerp(this.grad(this.p[A], x, y), this.grad(this.p[B], x - 1, y), u),
+        this.lerp(this.grad(this.p[A + 1], x, y - 1), this.grad(this.p[B + 1], x - 1, y - 1), u),
+        v
+      );
+    }
+  }
+  
+  const perlin = new Perlin();
+  
+  // Cloth simulation - flag as grid of points
+  const COLS = 20;
+  const ROWS = 14;
+  const FLAG_W = 280;
+  const FLAG_H = 180;
+  
+  class Point {
+    constructor(x, y, pinned = false) {
+      this.x = x;
+      this.y = y;
+      this.ox = x;
+      this.oy = y;
+      this.px = x;
+      this.py = y;
+      this.pinned = pinned;
+      this.vx = 0;
+      this.vy = 0;
+    }
+  }
+  
+  class Constraint {
+    constructor(p1, p2, dist) {
+      this.p1 = p1;
+      this.p2 = p2;
+      this.dist = dist;
+    }
+    solve() {
+      const dx = this.p2.x - this.p1.x;
+      const dy = this.p2.y - this.p1.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d === 0) return;
+      const diff = (this.dist - d) / d * 0.5;
+      const ox = dx * diff;
+      const oy = dy * diff;
+      if (!this.p1.pinned) {
+        this.p1.x -= ox;
+        this.p1.y -= oy;
+      }
+      if (!this.p2.pinned) {
+        this.p2.x += ox;
+        this.p2.y += oy;
+      }
+    }
+  }
+  
+  // Pole position
+  const POLE_X_RATIO = 0.25;
+  let poleX, poleY, flagTopY;
+  
+  const updatePolePos = () => {
+    poleX = W * POLE_X_RATIO;
+    poleY = H * 0.1;
+    flagTopY = H * 0.25;
+  };
+  updatePolePos();
+  window.addEventListener('resize', updatePolePos);
+  
+  // Initialize cloth
+  let points = [];
+  let constraints = [];
+  
+  const initCloth = () => {
+    points = [];
+    constraints = [];
+    
+    const cellW = FLAG_W / (COLS - 1);
+    const cellH = FLAG_H / (ROWS - 1);
+    
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLS; col++) {
+        const x = poleX + 8 + col * cellW;
+        const y = flagTopY + row * cellH;
+        const pinned = col === 0 && (row >= 2 && row <= ROWS - 3);
+        points.push(new Point(x, y, pinned));
+      }
+    }
+    
+    // Horizontal constraints
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLS - 1; col++) {
+        const i = row * COLS + col;
+        constraints.push(new Constraint(points[i], points[i + 1], cellW));
+      }
+    }
+    
+    // Vertical constraints
+    for (let row = 0; row < ROWS - 1; row++) {
+      for (let col = 0; col < COLS; col++) {
+        const i = row * COLS + col;
+        constraints.push(new Constraint(points[i], points[i + COLS], cellH));
+      }
+    }
+    
+    // Diagonal constraints for stability
+    for (let row = 0; row < ROWS - 1; row++) {
+      for (let col = 0; col < COLS - 1; col++) {
+        const i = row * COLS + col;
+        const diagDist = Math.sqrt(cellW * cellW + cellH * cellH);
+        constraints.push(new Constraint(points[i], points[i + COLS + 1], diagDist));
+        constraints.push(new Constraint(points[i + 1], points[i + COLS], diagDist));
+      }
+    }
+  };
+  initCloth();
+  
+  // Wind state
+  let windStrength = 1;
+  let targetWind = 1;
+  let mouseX = 0, mouseY = 0;
+  let isHoveringPole = false;
+  
+  canvas.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX * devicePixelRatio;
+    mouseY = e.clientY * devicePixelRatio;
+    const dist = Math.abs(mouseX - poleX);
+    isHoveringPole = dist < 60 && mouseY > poleY && mouseY < H;
+    targetWind = isHoveringPole ? 2.5 : 1;
+  });
+  
+  canvas.addEventListener('mouseleave', () => {
+    targetWind = 1;
+    isHoveringPole = false;
+  });
+  
+  // Background elements
+  const drawBackground = () => {
+    // Dark gradient background
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#2a2a2a');
+    grad.addColorStop(0.5, '#1A1A1A');
+    grad.addColorStop(1, '#0f0f0f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    
+    // Blurred substation equipment silhouettes
+    ctx.save();
+    ctx.filter = 'blur(8px)';
+    ctx.globalAlpha = 0.15;
+    
+    // Power lines
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const y = H * 0.15 + i * 40;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, y);
+      ctx.quadraticCurveTo(W * 0.7, y + 20, W, y - 10);
+      ctx.stroke();
+    }
+    
+    // Transformer silhouettes
+    ctx.fillStyle = '#333';
+    ctx.fillRect(W * 0.6, H * 0.5, 120, 180);
+    ctx.fillRect(W * 0.75, H * 0.55, 80, 150);
+    ctx.fillRect(W * 0.85, H * 0.6, 100, 130);
+    
+    // Insulators on top
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(W * 0.62 + i * 35, H * 0.45, 15, 30);
+    }
+    
+    ctx.restore();
+    
+    // Ground shadow
+    const groundGrad = ctx.createLinearGradient(0, H * 0.85, 0, H);
+    groundGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    groundGrad.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, H * 0.85, W, H * 0.15);
+  };
+  
+  // Draw weathered pole
+  const drawPole = () => {
+    const poleWidth = 16;
+    const poleHeight = H * 0.9;
+    const px = poleX - poleWidth / 2;
+    const py = H * 0.05;
+    
+    // Main pole body - galvanized steel gradient
+    const poleGrad = ctx.createLinearGradient(px, 0, px + poleWidth, 0);
+    poleGrad.addColorStop(0, '#8a8a8a');
+    poleGrad.addColorStop(0.3, '#C0C0C0');
+    poleGrad.addColorStop(0.5, '#d8d8d8');
+    poleGrad.addColorStop(0.7, '#C0C0C0');
+    poleGrad.addColorStop(1, '#7a7a7a');
+    
+    ctx.fillStyle = poleGrad;
+    ctx.fillRect(px, py, poleWidth, poleHeight);
+    
+    // Weathering - dust and rust spots
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    
+    // Rust spots
+    for (let i = 0; i < 15; i++) {
+      const rx = px + Math.random() * poleWidth;
+      const ry = py + Math.random() * poleHeight;
+      const rs = 2 + Math.random() * 4;
+      ctx.fillStyle = `rgb(${139 + Math.random() * 30}, ${69 + Math.random() * 20}, ${19})`;
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, rs, rs * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Dust streaks
+    ctx.globalAlpha = 0.15;
+    ctx.fillStyle = '#8B7355';
+    for (let i = 0; i < 8; i++) {
+      const sy = py + 100 + Math.random() * (poleHeight - 200);
+      ctx.fillRect(px + 2, sy, poleWidth - 4, 20 + Math.random() * 40);
+    }
+    
+    ctx.restore();
+    
+    // Mounting bracket for flag
+    ctx.fillStyle = '#666';
+    ctx.fillRect(px - 4, flagTopY + 20, poleWidth + 8, 8);
+    ctx.fillRect(px - 4, flagTopY + FLAG_H - 40, poleWidth + 8, 8);
+    
+    // Bolts
+    ctx.fillStyle = '#444';
+    ctx.beginPath();
+    ctx.arc(px + 2, flagTopY + 24, 4, 0, Math.PI * 2);
+    ctx.arc(px + poleWidth - 2, flagTopY + 24, 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Pole cap
+    ctx.fillStyle = '#999';
+    ctx.beginPath();
+    ctx.moveTo(px - 2, py);
+    ctx.lineTo(px + poleWidth + 2, py);
+    ctx.lineTo(px + poleWidth - 2, py - 10);
+    ctx.lineTo(px + 2, py - 10);
+    ctx.closePath();
+    ctx.fill();
+  };
+  
+  // Draw flag shadow on pole
+  const drawFlagShadow = (time) => {
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#000';
+    ctx.filter = 'blur(3px)';
+    
+    // Shadow based on flag deformation
+    const shadowOffset = Math.sin(time * 3) * 5 + 10;
+    
+    ctx.beginPath();
+    ctx.moveTo(poleX + 8, flagTopY);
+    for (let row = 0; row < ROWS; row++) {
+      const idx = row * COLS;
+      const p = points[idx];
+      const shadowX = poleX + 4 + Math.abs(p.y - p.oy) * 0.3 + shadowOffset * 0.2;
+      ctx.lineTo(shadowX, p.y);
+    }
+    for (let row = ROWS - 1; row >= 0; row--) {
+      const idx = row * COLS;
+      ctx.lineTo(poleX + 6, points[idx].y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.restore();
+  };
+  
+  // Simulate physics
+  const simulate = (time) => {
+    // Smooth wind transition
+    windStrength += (targetWind - windStrength) * 0.05;
+    
+    // Base wind with turbulence
+    const baseWindX = 0.8 + Math.sin(time * 2) * 0.3;
+    const gustNoise = perlin.noise(time * 0.5, 0) * 0.5;
+    const gust = Math.max(0, gustNoise) * windStrength;
+    
+    const gravity = 0.15;
+    const damping = 0.99;
+    
+    // Update points
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      if (p.pinned) continue;
+      
+      const col = i % COLS;
+      const row = Math.floor(i / COLS);
+      
+      // Position-based noise for turbulent wind
+      const nx = perlin.noise(col * 0.3 + time * 2, row * 0.3) * 0.6;
+      const ny = perlin.noise(col * 0.3, row * 0.3 + time * 2) * 0.4;
+      
+      // Wind force increases toward the free edge
+      const edgeFactor = col / (COLS - 1);
+      const windForceX = (baseWindX + gust) * edgeFactor * 2.5;
+      const windForceY = ny * edgeFactor * 1.5 + Math.sin(time * 8 + col * 0.5) * 0.3;
+      
+      // Apply forces
+      p.vx += windForceX + nx * windStrength;
+      p.vy += gravity + windForceY;
+      
+      // Velocity damping
+      p.vx *= damping;
+      p.vy *= damping;
+      
+      // Verlet integration
+      p.px = p.x;
+      p.py = p.y;
+      p.x += p.vx;
+      p.y += p.vy;
+    }
+    
+    // Solve constraints multiple times for stiffness
+    for (let iter = 0; iter < 5; iter++) {
+      for (const c of constraints) {
+        c.solve();
+      }
+    }
+  };
+  
+  // Draw flag mesh
+  const drawFlag = () => {
+    // Draw fabric panels with shading
+    for (let row = 0; row < ROWS - 1; row++) {
+      for (let col = 0; col < COLS - 1; col++) {
+        const i = row * COLS + col;
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[i + COLS + 1];
+        const p4 = points[i + COLS];
+        
+        // Calculate normal for lighting (approximate)
+        const dx1 = p2.x - p1.x;
+        const dy1 = p2.y - p1.y;
+        const dz1 = 1; // fake z
+        
+        const dx2 = p4.x - p1.x;
+        const dy2 = p4.y - p1.y;
+        
+        // Simple lighting based on stretch
+        const stretch = Math.sqrt(dx1 * dx1 + dy1 * dy1) / (FLAG_W / COLS);
+        const lightFactor = 0.7 + stretch * 0.15;
+        
+        // Safety orange with variation
+        const r = Math.min(255, Math.floor(255 * lightFactor));
+        const g = Math.min(255, Math.floor(87 * lightFactor));
+        const b = Math.min(255, Math.floor(51 * lightFactor));
+        
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.lineTo(p4.x, p4.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    
+    // Mesh texture overlay
+    ctx.save();
+    ctx.globalAlpha = 0.1;
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 0.5;
+    
+    for (let row = 0; row < ROWS; row++) {
+      ctx.beginPath();
+      for (let col = 0; col < COLS; col++) {
+        const p = points[row * COLS + col];
+        if (col === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+    
+    for (let col = 0; col < COLS; col++) {
+      ctx.beginPath();
+      for (let row = 0; row < ROWS; row++) {
+        const p = points[row * COLS + col];
+        if (row === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    
+    // Edge highlights (stiff edges)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 200, 150, 0.6)';
+    ctx.lineWidth = 2;
+    
+    // Top edge
+    ctx.beginPath();
+    for (let col = 0; col < COLS; col++) {
+      const p = points[col];
+      if (col === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    
+    // Bottom edge
+    ctx.beginPath();
+    for (let col = 0; col < COLS; col++) {
+      const p = points[(ROWS - 1) * COLS + col];
+      if (col === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    
+    // Free edge (right side)
+    ctx.beginPath();
+    for (let row = 0; row < ROWS; row++) {
+      const p = points[row * COLS + COLS - 1];
+      if (row === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+  
+  // Sunlight rays effect
+  const drawLighting = () => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    
+    const sunGrad = ctx.createRadialGradient(W * 0.8, H * 0.1, 0, W * 0.8, H * 0.1, H);
+    sunGrad.addColorStop(0, 'rgba(255, 240, 200, 0.15)');
+    sunGrad.addColorStop(0.5, 'rgba(255, 220, 150, 0.05)');
+    sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  };
+  
+  // Animation loop
+  let startTime = Date.now();
+  
+  const animate = () => {
+    const time = (Date.now() - startTime) / 1000;
+    
+    ctx.clearRect(0, 0, W, H);
+    
+    drawBackground();
+    drawPole();
+    
+    simulate(time);
+    drawFlagShadow(time);
+    drawFlag();
+    drawLighting();
+    
+    requestAnimationFrame(animate);
+  };
+  
+  // Check reduced motion preference
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  
+  if (prefersReducedMotion) {
+    // Static frame
+    drawBackground();
+    drawPole();
+    drawFlag();
+    drawLighting();
+  } else {
+    animate();
+  }
+})();
+</script>
+</body>
+</html>

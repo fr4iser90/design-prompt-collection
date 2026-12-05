@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halftone Dot Mechanism</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #f4f4f0;
+  color: #1a1a1a;
+  font-family: 'Inter', -apple-system, Helvetica, Arial, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem 2.5rem;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 3rem;
+  align-items: start;
+  min-height: 100vh;
+}
+
+/* ---- LEFT COLUMN ---- */
+.col-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 2rem;
+}
+
+.kicker {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ff3366;
+  margin-bottom: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.kicker::before {
+  content: '';
+  width: 28px;
+  height: 2px;
+  background: #ff3366;
+  flex-shrink: 0;
+}
+
+.headline {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: clamp(2.8rem, 5vw, 4.2rem);
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  margin-bottom: 1.75rem;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+.headline:hover { color: #ff3366; }
+
+.body-text {
+  font-size: 0.92rem;
+  line-height: 1.75;
+  color: #555;
+  max-width: 38ch;
+  margin-bottom: 1.5rem;
+}
+
+.hint {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #aaa;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hint-dot {
+  width: 6px; height: 6px;
+  background: #ff3366;
+  border-radius: 50%;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+.mode-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 0.65rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+  margin-top: 1.5rem;
+  padding: 0.4rem 0.8rem;
+  border: 1.5px solid #1a1a1a;
+  display: inline-block;
+  transition: all 300ms ease;
+  user-select: none;
+  cursor: pointer;
+}
+
+.mode-label.cmyk {
+  border-color: #ff3366;
+  color: #ff3366;
+}
+
+/* ---- RIGHT COLUMN ---- */
+.col-image {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  max-height: 82vh;
+}
+
+.image-area {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  will-change: transform;
+}
+
+#halftoneCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---- REGISTRATION MARKS (fixed overlay) ---- */
+.reg-mark {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.reg-mark svg { display: block; }
+
+.reg-tl { top: -22px; left: -22px; }
+.reg-tr { top: -22px; right: -22px; }
+.reg-bl { bottom: -22px; left: -22px; }
+.reg-br { bottom: -22px; right: -22px; }
+
+/* ---- CROP MARKS ---- */
+.crop {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  background: #ff3366;
+}
+
+.crop-h { width: 14px; height: 1px; }
+.crop-v { width: 1px; height: 14px; }
+
+.crop-tl-h { top: -1px; left: -18px; }
+.crop-tl-v { top: -18px; left: -1px; }
+.crop-tr-h { top: -1px; right: -18px; }
+.crop-tr-v { top: -18px; right: -1px; }
+.crop-bl-h { bottom: -1px; left: -18px; }
+.crop-bl-v { bottom: -18px; left: -1px; }
+.crop-br-h { bottom: -1px; right: -18px; }
+.crop-br-v { bottom: -18px; right: -1px; }
+
+/* ---- RESPONSIVE ---- */
+@media (max-width: 860px) {
+  .page {
+    grid-template-columns: 1fr;
+    padding: 1.5rem 1.25rem;
+    gap: 2rem;
+    min-height: auto;
+  }
+  .col-image { order: -1; max-height: 55vh; aspect-ratio: 3/4; }
+  .col-text { padding-top: 0; }
+  .headline { font-size: clamp(2.2rem, 8vw, 3.2rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- LEFT: TEXT -->
+  <div class="col-text">
+    <div class="kicker">Screen Printing Study №04</div>
+    <h1 class="headline" id="headline">Halftone<br>Dot<br>Mechanism</h1>
+    <p class="body-text">An interactive study in the mechanics of screen printing. Hover to shift the halftone angle from 15° to 45° and increase dot gain — watch clarity dissolve into abstraction. Click the image or label to toggle CMYK separation view.</p>
+    <div class="hint"><span class="hint-dot"></span> Hover image or headline · Click to change mode</div>
+    <div class="mode-label" id="modeLabel">Mode: Monochrome</div>
+  </div>
+
+  <!-- RIGHT: IMAGE -->
+  <div class="col-image">
+    <div class="image-area" id="imageArea">
+      <canvas id="halftoneCanvas"></canvas>
+
+      <!-- Registration marks -->
+      <div class="reg-mark reg-tl"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#ff3366" stroke-width="1"/><line x1="8" y1="0" x2="8" y2="16" stroke="#ff3366" stroke-width="0.75"/><line x1="0" y1="8" x2="16" y2="8" stroke="#ff3366" stroke-width="0.75"/></svg></div>
+      <div class="reg-mark reg-tr"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#ff3366" stroke-width="1"/><line x1="8" y1="0" x2="8" y2="16" stroke="#ff3366" stroke-width="0.75"/><line x1="0" y1="8" x2="16" y2="8" stroke="#ff3366" stroke-width="0.75"/></svg></div>
+      <div class="reg-mark reg-bl"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#ff3366" stroke-width="1"/><line x1="8" y1="0" x2="8" y2="16" stroke="#ff3366" stroke-width="0.75"/><line x1="0" y1="8" x2="16" y2="8" stroke="#ff3366" stroke-width="0.75"/></svg></div>
+      <div class="reg-mark reg-br"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#ff3366" stroke-width="1"/><line x1="8" y1="0" x2="8" y2="16" stroke="#ff3366" stroke-width="0.75"/><line x1="0" y1="8" x2="16" y2="8" stroke="#ff3366" stroke-width="0.75"/></svg></div>
+
+      <!-- Crop marks -->
+      <div class="crop crop-h crop-tl-h"></div><div class="crop crop-v crop-tl-v"></div>
+      <div class="crop crop-h crop-tr-h"></div><div class="crop crop-v crop-tr-v"></div>
+      <div class="crop crop-h crop-bl-h"></div><div class="crop crop-v crop-bl-v"></div>
+      <div class="crop crop-h crop-br-h"></div><div class="crop crop-v crop-br-v"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── State ──────────────────────────────────────
+  let currentAngle = 15;
+  let targetAngle  = 15;
+  let currentDotScale = 1.0;
+  let targetDotScale  = 1.0;
+  let isCMYK = false;
+  let animating = false;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── Elements ───────────────────────────────────
+  const canvas   = document.getElementById('halftoneCanvas');
+  const ctx      = canvas.getContext('2d', { willReadFrequently: true });
+  const imgArea  = document.getElementById('imageArea');
+  const headline = document.getElementById('headline');
+  const modeLbl  = document.getElementById('modeLabel');
+
+  // ── Source Image (procedural portrait) ─────────
+  const srcW = 400, srcH = 500;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = srcW;
+  offscreen.height = srcH;
+  const octx = offscreen.getContext('2d');
+
+  function generateSource() {
+    const w = srcW, h = srcH;
+
+    // Background gradient (sky-like)
+    const bg = octx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#e8e4e0');
+    bg.addColorStop(0.35, '#d0ccc8');
+    bg.addColorStop(1, '#b8b4b0');
+    octx.fillStyle = bg;
+    octx.fillRect(0, 0, w, h);
+
+    // Radial light source behind head
+    const glow = octx.createRadialGradient(w*0.5, h*0.28, 10, w*0.5, h*0.3, 200);
+    glow.addColorStop(0, 'rgba(255,255,250,0.6)');
+    glow.addColorStop(1, 'rgba(255,255,250,0)');
+    octx.fillStyle = glow;
+    octx.fillRect(0, 0, w, h);
+
+    // Head
+    octx.save();
+    octx.beginPath();
+    octx.ellipse(w*0.5, h*0.32, 72, 90, 0, 0, Math.PI*2);
+    const headGrad = octx.createRadialGradient(w*0.47, h*0.28, 10, w*0.5, h*0.35, 100);
+    headGrad.addColorStop(0, '#c8c0b8');
+    headGrad.addColorStop(0.6, '#a09890');
+    headGrad.addColorStop(1, '#787068');
+    octx.fillStyle = headGrad;
+    octx.fill();
+    octx.restore();
+
+    // Hair
+    octx.save();
+    octx.beginPath();
+    octx.ellipse(w*0.5, h*0.24, 76, 55, 0, Math.PI, Math.PI*2);
+    octx.fillStyle = '#3a3530';
+    octx.fill();
+    // Side hair
+    octx.beginPath();
+    octx.ellipse(w*0.5 - 68, h*0.30, 18, 50, 0.15, 0, Math.PI*2);
+    octx.fillStyle = '#3a3530';
+    octx.fill();
+    octx.beginPath();
+    octx.ellipse(w*0.5 + 68, h*0.30, 18, 50, -0.15, 0, Math.PI*2);
+    octx.fillStyle = '#3a3530';
+    octx.fill();
+    octx.restore();
+
+    // Eyes
+    drawEye(w*0.5 - 22, h*0.30, 8);
+    drawEye(w*0.5 + 22, h*0.30, 8);
+
+    // Eyebrows
+    octx.strokeStyle = '#4a4540';
+    octx.lineWidth = 2.5;
+    octx.lineCap = 'round';
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 34, h*0.265);
+    octx.quadraticCurveTo(w*0.5 - 22, h*0.255, w*0.5 - 12, h*0.268);
+    octx.stroke();
+    octx.beginPath();
+    octx.moveTo(w*0.5 + 34, h*0.265);
+    octx.quadraticCurveTo(w*0.5 + 22, h*0.255, w*0.5 + 12, h*0.268);
+    octx.stroke();
+
+    // Nose
+    octx.strokeStyle = '#8a8078';
+    octx.lineWidth = 1.8;
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 2, h*0.30);
+    octx.lineTo(w*0.5 - 5, h*0.36);
+    octx.quadraticCurveTo(w*0.5, h*0.38, w*0.5 + 5, h*0.36);
+    octx.stroke();
+
+    // Mouth
+    octx.strokeStyle = '#7a6a62';
+    octx.lineWidth = 2.2;
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 16, h*0.405);
+    octx.quadraticCurveTo(w*0.5, h*0.42, w*0.5 + 16, h*0.405);
+    octx.stroke();
+
+    // Neck
+    octx.fillStyle = '#a09080';
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 25, h*0.44);
+    octx.lineTo(w*0.5 - 30, h*0.54);
+    octx.lineTo(w*0.5 + 30, h*0.54);
+    octx.lineTo(w*0.5 + 25, h*0.44);
+    octx.closePath();
+    octx.fill();
+
+    // Shoulders / torso
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 30, h*0.54);
+    octx.quadraticCurveTo(w*0.5 - 50, h*0.56, w*0.12, h*0.62);
+    octx.lineTo(w*0.12, h);
+    octx.lineTo(w*0.88, h);
+    octx.lineTo(w*0.88, h*0.62);
+    octx.quadraticCurveTo(w*0.5 + 50, h*0.56, w*0.5 + 30, h*0.54);
+    octx.closePath();
+    const shirtGrad = octx.createLinearGradient(0, h*0.54, 0, h);
+    shirtGrad.addColorStop(0, '#484040');
+    shirtGrad.addColorStop(1, '#2a2525');
+    octx.fillStyle = shirtGrad;
+    octx.fill();
+
+    // Collar detail
+    octx.strokeStyle = '#5a5555';
+    octx.lineWidth = 1.5;
+    octx.beginPath();
+    octx.moveTo(w*0.5 - 12, h*0.545);
+    octx.lineTo(w*0.5, h*0.59);
+    octx.lineTo(w*0.5 + 12, h*0.545);
+    octx.stroke();
+
+    // Subtle cheek shadows
+    octx.globalAlpha = 0.15;
+    octx.beginPath();
+    octx.ellipse(w*0.5 - 35, h*0.34, 15, 12, 0.2, 0, Math.PI*2);
+    octx.fillStyle = '#605048';
+    octx.fill();
+    octx.beginPath();
+    octx.ellipse(w*0.5 + 35, h*0.34, 15, 12, -0.2, 0, Math.PI*2);
+    octx.fill();
+    octx.globalAlpha = 1;
+  }
+
+  function drawEye(x, y, r) {
+    // White
+    octx.save();
+    octx.beginPath();
+    octx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2);
+    octx.fillStyle = '#e8e4e0';
+    octx.fill();
+    // Iris
+    octx.beginPath();
+    octx.arc(x, y, r * 0.45, 0, Math.PI * 2);
+    octx.fillStyle = '#4a5a4a';
+    octx.fill();
+    // Pupil
+    octx.beginPath();
+    octx.arc(x, y, r * 0.2, 0, Math.PI * 2);
+    octx.fillStyle = '#1a1a1a';
+    octx.fill();
+    // Highlight
+    octx.beginPath();
+    octx.arc(x + 2, y - 2, r * 0.1, 0, Math.PI * 2);
+    octx.fillStyle = '#fff';
+    octx.fill();
+    octx.restore();
+  }
+
+  generateSource();
+
+  // Pre-read pixel data
+  const srcImageData = octx.getImageData(0, 0, srcW, srcH);
+  const pixels = srcImageData.data;
+
+  // ── Sizing ─────────────────────────────────────
+  let dpr = 1;
+  let cw, ch;
+
+  function resize() {
+    const rect = imgArea.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = rect.width;
+    ch = rect.height;
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    render();
+  }
+
+  // ── Halftone Rendering ─────────────────────────
+  const CELL = 8; // base cell size in CSS px
+
+  function sampleLuminance(gx, gy) {
+    const sx = Math.round((gx / cw) * srcW);
+    const sy = Math.round((gy / ch) * srcH);
+    if (sx < 0 || sx >= srcW || sy < 0 || sy >= srcH) return 1;
+    const idx = (sy * srcW + sx) * 4;
+    return (pixels[idx] * 0.299 + pixels[idx+1] * 0.587 + pixels[idx+2] * 0.114) / 255;
+  }
+
+  function sampleRGB(gx, gy) {
+    const sx = Math.round((gx / cw) * srcW);
+    const sy = Math.round((gy / ch) * srcH);
+    if (sx < 0 || sx >= srcW || sy < 0 || sy >= srcH) return [255, 255, 255];
+    const idx = (sy * srcW + sx) * 4;
+    return [pixels[idx], pixels[idx+1], pixels[idx+2]];
+  }
+
+  function cmykFromRGB(r, g, b) {
+    const rr = r / 255, gg = g / 255, bb = b / 255;
+    const k = 1 - Math.max(rr, gg, bb);
+    if (k >= 1) return [0, 0, 0, 1];
+    const c = (1 - rr - k) / (1 - k);
+    const m = (1 - gg - k) / (1 - k);
+    const y = (1 - bb - k) / (1 - k);
+    return [c, m, y, k];
+  }
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Fill background
+    ctx.fillStyle = '#f4f4f0';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const angleRad = (currentAngle * Math.PI) / 180;
+    const cosA = Math.cos(angleRad);
+    const sinA = Math.sin(angleRad);
+    const cellSize = CELL;
+    const diag = Math.sqrt(cw * cw + ch * ch);
+    const steps = Math.ceil(diag / cellSize) + 2;
+
+    // Center of rotation
+    const cx = cw / 2;
+    const cy = ch / 2;
+
+    for (let i = -steps; i <= steps; i++) {
+      for (let j = -steps; j <= steps; j++) {
+        // Grid position in rotated space
+        const gx = i * cellSize;
+        const gy = j * cellSize;
+
+        // Rotate back to screen space
+        const sx = cx + gx * cosA - gy * sinA;
+        const sy = cy + gx * sinA + gy * cosA;
+
+        // Bounds check
+        if (sx < -cellSize || sx > cw + cellSize || sy < -cellSize || sy > ch + cellSize) continue;
+
+        const lum = sampleLuminance(sx, sy);
+
+        // Dot radius: darker = larger
+        const maxR = cellSize * 0.52 * currentDotScale;
+        const r = (1 - lum) * maxR;
+
+        if (r < 0.3) continue;
+
+        if (!isCMYK) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#1a1a1a';
+          ctx.fill();
+        } else {
+          // CMYK separation: render C, M, Y layers with offset
+          const [cr, cg, cy2, ck] = cmykFromRGB(...sampleRGB(sx, sy));
+
+          // Cyan layer (offset slightly)
+          if (cr > 0.05) {
+            ctx.beginPath();
+            ctx.arc(sx - 2, sy - 1, cr * maxR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0,160,210,0.7)';
+            ctx.fill();
+          }
+          // Magenta layer
+          if (cg > 0.05) {
+            ctx.beginPath();
+            ctx.arc(sx + 1, sy - 2, cg * maxR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(230,0,120,0.7)';
+            ctx.fill();
+          }
+          // Yellow layer
+          if (cy2 > 0.05) {
+            ctx.beginPath();
+            ctx.arc(sx + 1, sy + 2, cy2 * maxR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,220,0,0.7)';
+            ctx.fill();
+          }
+          // Black key layer
+          if (ck > 0.05) {
+            ctx.beginPath();
+            ctx.arc(sx, sy, ck * maxR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(20,20,20,0.8)';
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  // ── Animation Loop ─────────────────────────────
+  function animate() {
+    const speed = reducedMotion ? 1 : 0.08;
+    let needsUpdate = false;
+
+    const dAngle = targetAngle - currentAngle;
+    const dDot = targetDotScale - currentDotScale;
+
+    if (Math.abs(dAngle) > 0.05) {
+      currentAngle += dAngle * speed;
+      needsUpdate = true;
+    } else {
+      currentAngle = targetAngle;
+    }
+
+    if (Math.abs(dDot) > 0.002) {
+      currentDotScale += dDot * speed;
+      needsUpdate = true;
+    } else {
+      currentDotScale = targetDotScale;
+    }
+
+    if (needsUpdate) {
+      render();
+      requestAnimationFrame(animate);
+    } else {
+      animating = false;
+    }
+  }
+
+  function startAnimation() {
+    if (!animating) {
+      animating = true;
+      requestAnimationFrame(animate);
+    }
+  }
+
+  // ── Interaction ────────────────────────────────
+  function activate() {
+    targetAngle = 45;
+    targetDotScale = 1.2;
+    startAnimation();
+  }
+
+  function deactivate() {
+    targetAngle = 15;
+    targetDotScale = 1.0;
+    startAnimation();
+  }
+
+  function toggleMode() {
+    isCMYK = !isCMYK;
+    modeLbl.textContent = isCMYK ? 'Mode: CMYK Separation' : 'Mode: Monochrome';
+    modeLbl.classList.toggle('cmyk', isCMYK);
+    render();
+  }
+
+  // Image hover
+  imgArea.addEventListener('mouseenter', activate);
+  imgArea.addEventListener('mouseleave', deactivate);
+  imgArea.addEventListener('click', toggleMode);
+
+  // Headline hover triggers remote activation
+  headline.addEventListener('mouseenter', activate);
+  headline.addEventListener('mouseleave', deactivate);
+
+  // Mode label click
+  modeLbl.addEventListener('click', toggleMode);
+
+  // Touch support for mobile
+  let touchActive = false;
+  imgArea.addEventListener('touchstart', function(e) {
+    e.preventDefault();
+    touchActive = true;
+    activate();
+  }, { passive: false });
+
+  imgArea.addEventListener('touchend', function(e) {
+    if (touchActive) {
+      touchActive = false;
+      // Check if it was a tap (short touch) → toggle mode
+      deactivate();
+    }
+  });
+
+  let touchTimer = null;
+  imgArea.addEventListener('touchstart', function() {
+    touchTimer = setTimeout(toggleMode, 500);
+  });
+  imgArea.addEventListener('touchend', function() {
+    clearTimeout(touchTimer);
+  });
+
+  // ── Init ───────────────────────────────────────
+  window.addEventListener('resize', resize);
+  resize();
+})();
+</script>
+</body>
+</html>

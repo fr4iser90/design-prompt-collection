@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PHOTOCOPY CONTRAST DEGRADATION</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--black:#000;--white:#fff;--gray:#808080;--paper:#F0F0F0;--red:#FF0000}
+html{scroll-behavior:smooth;background:var(--paper)}
+body{font-family:'Space Mono',monospace;color:var(--black);background:var(--paper);overflow-x:hidden;line-height:1.6;position:relative}
+.display{font-family:'Anton',Impact,sans-serif;text-transform:uppercase;line-height:.95;letter-spacing:-.02em}
+
+/* === SCANLINE OVERLAY === */
+#scanline-overlay{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;opacity:0}
+#scanline-overlay.active{animation:scanlines .15s steps(3) 3}
+@keyframes scanlines{
+0%{opacity:0}
+20%{opacity:1;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px)}
+50%{opacity:.8;background:repeating-linear-gradient(0deg,transparent,transparent 1px,rgba(0,0,0,.05) 1px,rgba(0,0,0,.05) 3px)}
+80%{opacity:.4;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.02) 3px,rgba(0,0,0,.02) 5px)}
+100%{opacity:0}
+}
+
+/* === AMBIENT FLICKER === */
+@keyframes ambient-flicker{
+0%,100%{opacity:0}
+50%{opacity:.015}
+}
+#ambient-flicker{position:fixed;top:0;left:0;width:100%;height:100%;background:var(--black);pointer-events:none;z-index:9998;animation:ambient-flicker 4s ease-in-out infinite}
+
+/* === GRAIN OVERLAY === */
+#grain-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9997;opacity:.04;mix-blend-mode:multiply}
+
+/* === SVG FILTERS CONTAINER === */
+#svg-filters{position:absolute;width:0;height:0;overflow:hidden}
+
+/* === HERO === */
+.hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:2rem;position:relative;overflow:hidden}
+.hero-title{font-size:clamp(3rem,12vw,10rem);text-align:center;position:relative;z-index:2;cursor:pointer;transition:all .1s}
+.hero-subtitle{font-size:clamp(.7rem,2vw,1.1rem);text-align:center;margin-top:1.5rem;letter-spacing:.3em;text-transform:uppercase;position:relative;z-index:2;opacity:.7}
+.hero-line{width:60%;max-width:600px;height:4px;background:var(--black);margin:2rem auto 0;position:relative}
+.hero-stamp{position:absolute;top:10%;right:8%;border:3px solid var(--red);color:var(--red);padding:.5rem 1.2rem;font-family:'Anton',sans-serif;font-size:clamp(.8rem,2vw,1.2rem);transform:rotate(-12deg);text-transform:uppercase;letter-spacing:.15em;opacity:.8;z-index:3}
+.hero-issue{position:absolute;bottom:5%;left:5%;font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;opacity:.5}
+
+/* === CONTENT SECTIONS === */
+.section{padding:4rem 2rem;max-width:1100px;margin:0 auto;position:relative}
+.section-header{font-size:clamp(2rem,6vw,4.5rem);margin-bottom:2rem;position:relative;cursor:pointer}
+.content-grid{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:start}
+.content-block{cursor:pointer;position:relative;padding:1rem;border:2px solid transparent;transition:border-color .2s}
+.content-block:hover{border-color:rgba(0,0,0,.1)}
+.content-block p{font-size:.85rem;margin-bottom:1rem;hyphens:auto}
+.content-block h3{font-family:'Anton',sans-serif;font-size:1.5rem;text-transform:uppercase;margin-bottom:.8rem;letter-spacing:.02em}
+
+/* === ZINE COLUMNS === */
+.zine-cols{columns:2;column-gap:2.5rem;column-rule:2px solid var(--black)}
+.zine-cols p{break-inside:avoid;margin-bottom:1.2rem;font-size:.82rem;text-indent:1.5em}
+.zine-cols p:first-child{text-indent:0}
+
+/* === PULL QUOTE === */
+.pull-quote{font-size:clamp(1.5rem,4vw,3rem);padding:3rem 2rem;text-align:center;border-top:4px solid var(--black);border-bottom:4px solid var(--black);margin:3rem 0;cursor:pointer;position:relative}
+.pull-quote::before{content:'"';font-size:6rem;position:absolute;top:-1rem;left:1rem;opacity:.15;font-family:'Anton',sans-serif}
+
+/* === IMAGE BLOCKS === */
+.img-placeholder{width:100%;aspect-ratio:4/3;background:var(--black);position:relative;overflow:hidden;cursor:pointer;margin:1rem 0}
+.img-placeholder .halftone-pattern{width:100%;height:100%;background:radial-gradient(circle,var(--white) 1px,transparent 1px);background-size:6px 6px;opacity:.3}
+.img-placeholder .caption{position:absolute;bottom:0;left:0;right:0;background:var(--black);color:var(--white);padding:.5rem 1rem;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase}
+
+/* === DUST SPOTS === */
+.dust-spot{position:absolute;border-radius:50%;background:var(--black);pointer-events:none;opacity:0;transition:opacity .5s}
+.streak{position:absolute;background:var(--black);pointer-events:none;opacity:0;transition:opacity .5s}
+
+/* === RESET FLASH === */
+.reset-flash{position:absolute;top:0;left:0;width:100%;height:100%;background:var(--white);pointer-events:none;opacity:0;z-index:10}
+.reset-flash.flash{animation:flash-anim .4s ease-out}
+@keyframes flash-anim{0%{opacity:.9}100%{opacity:0}}
+
+/* === SCANNER ENTRANCE === */
+.scanner-enter{opacity:0;transform:translateX(-30px) skewX(-2deg);transition:opacity .6s ease,transform .6s ease}
+.scanner-enter.visible{opacity:1;transform:translateX(0) skewX(0)}
+
+/* === MANIFESTO LIST === */
+.manifesto-list{list-style:none;counter-reset:manifesto}
+.manifesto-list li{counter-increment:manifesto;padding:1.5rem 0 1.5rem 3rem;border-bottom:1px solid rgba(0,0,0,.15);position:relative;font-size:.9rem;cursor:pointer}
+.manifesto-list li::before{content:counter(manifesto,decimal-leading-zero);position:absolute;left:0;top:1.5rem;font-family:'Anton',sans-serif;font-size:1.8rem;opacity:.3}
+
+/* === FOOTER === */
+.footer{padding:3rem 2rem;text-align:center;border-top:4px solid var(--black);margin-top:4rem}
+.footer p{font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;opacity:.5}
+
+/* === HALFTONE DECORATION === */
+.halftone-divider{width:100%;height:40px;margin:2rem 0;background:radial-gradient(circle,var(--black) 1.5px,transparent 1.5px);background-size:8px 8px;opacity:.2}
+
+/* === MOBILE === */
+@media(max-width:768px){
+.content-grid{grid-template-columns:1fr}
+.zine-cols{columns:1}
+.hero-stamp{top:5%;right:5%;font-size:.7rem;padding:.3rem .8rem}
+.section{padding:2.5rem 1.2rem}
+.hero{padding:1.5rem}
+}
+
+/* === REDUCED MOTION === */
+@media(prefers-reduced-motion:reduce){
+#ambient-flicker{animation:none!important}
+.scanner-enter{opacity:1!important;transform:none!important;transition:none!important}
+#scanline-overlay{display:none!important}
+.degraded[data-degrade-level]{filter:none!important}
+.dust-spot,.streak{display:none!important}
+}
+
+/* === NOISE TEXTURE INLINE === */
+.noise-texture{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;opacity:0;z-index:5;mix-blend-mode:multiply}
+</style>
+</head>
+<body>
+
+<!-- SVG Filters -->
+<svg id="svg-filters" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<filter id="photocopy-1" x="-10%" y="-10%" width="120%" height="120%">
+<fTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="noise"/>
+<feDisplacementMap in="SourceGraphic" in2="noise" scale="1.5" xChannelSelector="R" yChannelSelector="G" result="displaced"/>
+<feComponentTransfer in="displaced">
+<feFuncR type="linear" slope="1.2" intercept="-0.05"/>
+<feFuncG type="linear" slope="1.2" intercept="-0.05"/>
+<feFuncB type="linear" slope="1.2" intercept="-0.05"/>
+</feComponentTransfer>
+</filter>
+<filter id="photocopy-2" x="-10%" y="-10%" width="120%" height="120%">
+<feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="4" seed="2" stitchTiles="stitch" result="noise"/>
+<feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G" result="displaced"/>
+<feComponentTransfer in="displaced">
+<feFuncR type="discrete" tableValues="0 0 0.3 1 1"/>
+<feFuncG type="discrete" tableValues="0 0 0.3 1 1"/>
+<feFuncB type="discrete" tableValues="0 0 0.3 1 1"/>
+</feComponentTransfer>
+<feComposite in="displaced" in2="noise" operator="in" result="noisy"/>
+<feBlend in="SourceGraphic" in2="noisy" mode="multiply"/>
+</filter>
+<filter id="photocopy-3" x="-10%" y="-10%" width="120%" height="120%">
+<feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="5" seed="5" stitchTiles="stitch" result="noise"/>
+<feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" result="displaced"/>
+<feComponentTransfer in="displaced">
+<feFuncR type="discrete" tableValues="0 0 1 1"/>
+<feFuncG type="discrete" tableValues="0 0 1 1"/>
+<feFuncB type="discrete" tableValues="0 0 1 1"/>
+</feComponentTransfer>
+<feMorphology operator="dilate" radius="0.3" result="thickened"/>
+<feComposite in="thickened" in2="noise" operator="out" result="eaten"/>
+<feBlend in="SourceGraphic" in2="eaten" mode="darken"/>
+</filter>
+<filter id="jagged-edge" x="-5%" y="-5%" width="110%" height="110%">
+<feTurbulence type="turbulence" baseFrequency="0.04" numOctaves="4" seed="8" result="warp"/>
+<feDisplacementMap in="SourceGraphic" in2="warp" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+</filter>
+</defs>
+</svg>
+
+<!-- Ambient flicker -->
+<div id="ambient-flicker"></div>
+
+<!-- Grain canvas -->
+<canvas id="grain-canvas"></canvas>
+
+<!-- Scanline overlay for reset -->
+<div id="scanline-overlay"></div>
+
+<!-- HERO -->
+<section class="hero">
+<div class="hero-stamp">COPY 3 OF ∞</div>
+<h1 class="hero-title display degraded scanner-enter" data-degradable data-degrade-level="0">PHOTOCOPY<br>CONTRAST<br>DEGRADATION</h1>
+<p class="hero-subtitle degraded scanner-enter" data-degradable data-degrade-level="0">A study in digital rot and lost fidelity</p>
+<div class="hero-line degraded scanner-enter" data-degradable data-degrade-level="0"></div>
+<span class="hero-issue">VOL. 01 — ISSUE 03 — GENERATION LOST</span>
+</section>
+
+<!-- MANIFESTO -->
+<section class="section">
+<h2 class="section-header display degraded scanner-enter" data-degradable data-degrade-level="0">MANIFESTO</h2>
+<div class="halftone-divider degraded" data-degradable></div>
+<ol class="manifesto-list">
+<li class="degraded scanner-enter" data-degradable data-degrade-level="0">Every copy loses something. The third generation is where truth becomes rumor. Ink spreads. Edges soften. What was once sharp becomes impression.</li>
+<li class="degraded scanner-enter" data-degradable data-degrade-level="0">We reject the pristine. The clean document is a lie. Real communication carries the scars of its reproduction—the toner streak, the misfeed, the ghost of a previous page bleeding through.</li>
+<li class="degraded scanner-enter" data-degradable data-degrade-level="0">Contrast is not clarity. When you push whites to pure white and blacks to pure black, you lose the gray. You lose nuance. You lose the middle ground where thinking happens.</li>
+<li class="degraded scanner-enter" data-degradable data-degrade-level="0">The photocopier is democracy. It makes ten thousand identical copies, but none are identical. Each one drifts. Each one degrades differently. This is the beauty of mechanical reproduction.</li>
+<li class="degraded scanner-enter" data-degradable data-degrade-level="0">Noise is signal. Static carries information. The dust spots on this page are as intentional as the words. Embrace the artifact. Worship the glitch.</li>
+</ol>
+</section>
+
+<!-- PULL QUOTE -->
+<div class="pull-quote display degraded scanner-enter" data-degradable data-degrade-level="0">THE COPY IS THE ORIGINAL NOW</div>
+
+<!-- CONTENT SECTION -->
+<section class="section">
+<h2 class="section-header display degraded scanner-enter" data-degradable data-degrade-level="0">GENERATION LOSS</h2>
+<div class="content-grid">
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<h3>First Generation</h3>
+<p>The original document. Clean lines. Sharp edges. Full tonal range from deepest black to purest white. Every detail preserved. This is what institutions want you to believe exists—a perfect original, untouchable by entropy.</p>
+<p>But even here, there is compromise. The screen's pixels. The paper's grain. The ink's absorption rate. We call it "original" only because we haven't copied it yet.</p>
+</div>
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<div class="img-placeholder">
+<div class="halftone-pattern"></div>
+<span class="caption">FIG. 1 — TONAL COMPRESSION STUDY</span>
+</div>
+</div>
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<h3>Fifth Generation</h3>
+<p>By the fifth copy, mid-tones have collapsed. Grays become either nearly white or fully black. Text begins to fracture—individual letters losing their internal spaces, counters filling with toner debris.</p>
+<p>The document has begun its transformation into object. It is no longer transmitting information cleanly. It is becoming texture. Surface. Artifact.</p>
+</div>
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<h3>Tenth Generation</h3>
+<p>Pure abstraction. The image is barely recognizable. Streaks of toner run vertically like tears. Dust spots multiply across the surface like mold. The contrast has been pushed so far that the document exists in only two states: present or absent.</p>
+<p>This is punk. This is zine culture. This is the aesthetic of necessity—we copied what we could, as many times as we could, until the copies became more honest than the original.</p>
+</div>
+</div>
+</section>
+
+<!-- ZINE COLUMNS -->
+<section class="section">
+<h2 class="section-header display degraded scanner-enter" data-degradable data-degrade-level="0">ON REPETITION</h2>
+<div class="zine-cols degraded scanner-enter" data-degradable data-degrade-level="0">
+<p>The xerox machine hums its liturgy in fluorescent-lit rooms. We feed it our manifestos, our artwork, our desperate communications, and it gives back something transformed. Not better. Not worse. Other.</p>
+<p>In the Japanese concept of "wabi-sabi," beauty is found in imperfection and impermanence. The photocopy embodies this philosophy mechanically. Each pass through the machine adds character—literally. Toner builds up. Glass accumulates smudges. The machine's body heat warps the paper slightly.</p>
+<p>We think of degradation as failure. But what if degradation is authorship? What if each copy adds a new hand to the document? The person who fed the machine too fast. The one who left the lid open, letting ambient light expose the sensor. The one whose tie showed through the glass onto every page.</p>
+<p>The zine movement understood this decades ago. Riot grrrl. Fanzines. Protest literature. All reproduced on machines that degraded with use, and they embraced it. The degradation proved urgency. A pristine document suggests permanence. A degrading document suggests circulation, hands passing it along, lives touched.</p>
+<p>Today we have infinite resolution. Perfect color reproduction. Instant sharing without quality loss. And somehow, our documents feel less real. Less present. Less alive. Perhaps because they carry no trace of their own reproduction. No evidence of passage through time and space and human hands.</p>
+<p>We propose returning to the degraded state. Not out of nostalgia for analog technology, but out of recognition that imperfection is where meaning lives. In the gap between what was said and what was received. In the noise between stations. In the static between generations of truth.</p>
+</div>
+</section>
+
+<!-- ANOTHER PULL QUOTE -->
+<div class="pull-quote display degraded scanner-enter" data-degradable data-degrade-level="0">PERFECTION IS DEATH — NOISE IS LIFE</div>
+
+<!-- TECHNICAL SECTION -->
+<section class="section">
+<h2 class="section-header display degraded scanner-enter" data-degradable data-degrade-level="0">THE PROCESS</h2>
+<div class="content-grid">
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<h3>Artifacts Catalogued</h3>
+<p><strong>Streaks:</strong> Vertical lines caused by scratched glass or running low on toner. They read as censorship marks, as redaction, as violence against the text.</p>
+<p><strong>Dust:</strong> Particles on the exposure glass create random white dots—negative space invading positive space. The document breathes. It has pores.</p>
+<p><strong>Edge bleed:</strong> Where toner fails to fuse properly, edges spread. Letters grow heavier. Words gain weight. The message becomes louder, less controlled.</p>
+<p><strong>Ghosting:</strong> Faint traces of previous pages bleeding through. The document contains layers of other documents. It is palimpsest. It remembers.</p>
+</div>
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0">
+<div class="img-placeholder" style="aspect-ratio:3/4">
+<div class="halftone-pattern" style="background-size:4px 4px;opacity:.5"></div>
+<span class="caption">FIG. 2 — ARTIFACT MAP</span>
+</div>
+</div>
+</div>
+</section>
+
+<!-- FINAL SECTION -->
+<section class="section">
+<h2 class="section-header display degraded scanner-enter" data-degradable data-degrade-level="0">COPIES REMAINING</h2>
+<div class="content-block degraded scanner-enter" data-degradable data-degrade-level="0" style="max-width:700px">
+<p>This page you are reading has already been copied. Not by us—you are seeing the original rendered in your browser—but the design itself carries the DNA of degradation. Every element on this page will degrade as you scroll away from center. Click any element to reset it to its clean state, then watch it decay again.</p>
+<p>This is the cycle. Creation, reproduction, degradation, rediscovery. The photocopier doesn't destroy—it transforms. It takes the fixed and makes it fluid. Takes the permanent and makes it temporal.</p>
+<p style="margin-top:2rem;padding-top:2rem;border-top:2px solid var(--black);font-weight:700">MAKE COPIES. MAKE MORE COPIES. LOSE FIDELITY. FIND TRUTH IN THE STATIC.</p>
+</div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+<p>Photocopy Contrast Degradation — Concept 2024 — All Copies Equally Valid</p>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+// ============ GRAIN CANVAS ============
+const grainCanvas = document.getElementById('grain-canvas');
+const grainCtx = grainCanvas.getContext('2d');
+let grainW, grainH;
+
+function resizeGrain(){
+grainW = grainCanvas.width = window.innerWidth;
+grainH = grainCanvas.height = window.innerHeight;
+}
+resizeGrain();
+window.addEventListener('resize', resizeGrain);
+
+function renderGrain(){
+const imageData = grainCtx.createImageData(grainW, grainH);
+const data = imageData.data;
+for(let i = 0; i < data.length; i += 4){
+const v = Math.random() * 255;
+data[i] = v;
+data[i+1] = v;
+data[i+2] = v;
+data[i+3] = 255;
+}
+grainCtx.putImageData(imageData, 0, 0);
+}
+
+let grainInterval;
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+if(!prefersReducedMotion){
+renderGrain();
+grainInterval = setInterval(renderGrain, 120);
+}
+
+// ============ DEGRADABLE ELEMENTS ============
+const degradables = document.querySelectorAll('[data-degradable]');
+const viewportCenter = () => window.innerHeight / 2;
+
+function getDistanceFromCenter(el){
+const rect = el.getBoundingClientRect();
+const elCenter = rect.top + rect.height / 2;
+return Math.abs(elCenter - viewportCenter()) / viewportCenter();
+}
+
+function applyDegradation(el, level){
+if(level <= 0){
+el.style.filter = '';
+el.classList.remove('degraded-active');
+return;
+}
+
+level = Math.min(level, 1);
+
+// Filter levels
+const contrastVal = 100 + level * 80; // 100% to 180%
+const brightnessVal = 100 + level * 10;
+const blurVal = level > 0.6 ? (level - 0.6) * 1.5 : 0;
+
+let filterStr = `contrast(${contrastVal}%) brightness(${brightnessVal}%)`;
+if(blurVal > 0) filterStr += ` blur(${blurVal}px)`;
+
+// Apply SVG filter for higher degradation
+if(level > 0.4 && level <= 0.7){
+filterStr = `url(#photocopy-1) ` + filterStr;
+} else if(level > 0.7 && level <= 0.9){
+filterStr = `url(#photocopy-2) ` + filterStr;
+} else if(level > 0.9){
+filterStr = `url(#photocopy-3) ` + filterStr;
+}
+
+el.style.filter = filterStr;
+el.classList.add('degraded-active');
+
+// Dust spots
+updateDustSpots(el, level);
+}
+
+// ============ DUST SPOTS ============
+function updateDustSpots(el, level){
+if(prefersReducedMotion) return;
+
+let existingSpots = el.querySelectorAll('.dust-spot');
+existingSpots.forEach(s => s.remove());
+
+if(level < 0.3) return;
+
+const spotCount = Math.floor(level * 8);
+const rect = el.getBoundingClientRect();
+
+for(let i = 0; i < spotCount; i++){
+const spot = document.createElement('div');
+spot.className = 'dust-spot';
+const size = Math.random() * 3 + 1;
+spot.style.width = size + 'px';
+spot.style.height = size + 'px';
+spot.style.left = (Math.random() * 95 + 2.5) + '%';
+spot.style.top = (Math.random() * 95 + 2.5) + '%';
+spot.style.opacity = level * 0.6;
+el.style.position = el.style.position || 'relative';
+el.appendChild(spot);
+}
+
+// Streaks at high degradation
+if(level > 0.6){
+const streakCount = Math.floor((level - 0.6) * 5);
+for(let i = 0; i < streakCount; i++){
+const streak = document.createElement('div');
+streak.className = 'streak';
+streak.style.width = (Math.random() * 1 + 0.5) + 'px';
+streak.style.height = (Math.random() * 40 + 20) + '%';
+streak.style.left = (Math.random() * 90 + 5) + '%';
+streak.style.top = (Math.random() * 30) + '%';
+streak.style.opacity = level * 0.3;
+el.appendChild(streak);
+}
+}
+}
+
+// ============ SCROLL HANDLER ============
+let ticking = false;
+
+function onScroll(){
+if(ticking) return;
+ticking = true;
+requestAnimationFrame(() => {
+degradables.forEach(el => {
+if(el.dataset.resetting === 'true') return;
+const dist = getDistanceFromCenter(el);
+const level = Math.min(dist * 0.9, 1);
+applyDegradation(el, level);
+});
+ticking = false;
+});
+}
+
+if(!prefersReducedMotion){
+window.addEventListener('scroll', onScroll, {passive: true});
+}
+
+// ============ CLICK RESET ============
+degradables.forEach(el => {
+el.addEventListener('click', function(e){
+e.stopPropagation();
+if(el.dataset.resetting === 'true') return;
+
+el.dataset.resetting = 'true';
+
+// Flash effect
+const flash = document.createElement('div');
+flash.className = 'reset-flash flash';
+el.style.position = el.style.position || 'relative';
+el.style.overflow = 'hidden';
+el.appendChild(flash);
+
+// Clear degradation
+el.style.filter = '';
+el.querySelectorAll('.dust-spot, .streak').forEach(s => s.remove());
+
+// Trigger scanline overlay
+const overlay = document.getElementById('scanline-overlay');
+overlay.classList.remove('active');
+void overlay.offsetWidth;
+overlay.classList.add('active');
+
+// Remove flash after animation
+setTimeout(() => {
+flash.remove();
+}, 500);
+
+// Re-degrade over 2-3 seconds
+setTimeout(() => {
+el.dataset.resetting = 'false';
+}, 100);
+
+let startTime = null;
+const duration = 2500;
+
+function reDegrade(timestamp){
+if(!startTime) startTime = timestamp;
+const elapsed = timestamp - startTime;
+const progress = Math.min(elapsed / duration, 1);
+
+if(el.dataset.resetting !== 'true'){
+const dist = getDistanceFromCenter(el);
+const targetLevel = Math.min(dist * 0.9, 1);
+const currentLevel = progress * targetLevel;
+applyDegradation(el, currentLevel);
+}
+
+if(progress < 1){
+requestAnimationFrame(reDegrade);
+}
+}
+requestAnimationFrame(reDegrade);
+});
+});
+
+// ============ SCANNER ENTRANCE ANIMATION ============
+const observerOptions = { threshold: 0.1, rootMargin: '0px 0px -50px 0px' };
+const observer = new IntersectionObserver((entries) => {
+entries.forEach(entry => {
+if(entry.isIntersecting){
+entry.target.classList.add('visible');
+observer.unobserve(entry.target);
+}
+});
+}, observerOptions);
+
+document.querySelectorAll('.scanner-enter').forEach(el => {
+observer.observe(el);
+});
+
+// ============ INITIAL SCROLL CHECK ============
+setTimeout(onScroll, 100);
+
+// ============ HANDLE RESIZE ============
+window.addEventListener('resize', () => {
+clearTimeout(window._resizeDebounce);
+window._resizeDebounce = setTimeout(onScroll, 150);
+});
+
+})();
+</script>
+</body>
+</html>

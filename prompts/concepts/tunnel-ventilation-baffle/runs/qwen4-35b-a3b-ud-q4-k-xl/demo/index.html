@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AeroTunnel — Tunnel Ventilation Baffle</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0d0d;font-family:'Roboto Condensed',sans-serif;color:#fff}
+#c{display:block;width:100%;height:calc(100% - 72px);cursor:crosshair}
+#brand{position:absolute;top:20px;left:24px;z-index:10;pointer-events:none;display:flex;align-items:baseline;gap:12px}
+#brand h1{font-family:'Roboto Condensed',sans-serif;font-weight:700;font-size:clamp(22px,3vw,36px);letter-spacing:4px;text-transform:uppercase;color:#fff;line-height:1}
+#brand .tag{font-family:'JetBrains Mono',monospace;font-size:clamp(9px,1.1vw,12px);color:#00f2ea;letter-spacing:2px;text-transform:uppercase;opacity:.85}
+#controls{position:fixed;bottom:0;left:0;right:0;height:72px;background:#111;border-top:1px solid #222;display:flex;align-items:center;padding:0 clamp(12px,3vw,40px);gap:clamp(12px,3vw,32px);z-index:10}
+.ctrl-group{display:flex;flex-direction:column;gap:4px}
+.ctrl-label{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#666;font-weight:700}
+.ctrl-value{font-family:'JetBrains Mono',monospace;font-size:14px;color:#00f2ea;min-width:60px}
+#angleSlider{-webkit-appearance:none;appearance:none;width:clamp(120px,30vw,320px);height:6px;background:#222;outline:none;border:1px solid #333;cursor:pointer}
+#angleSlider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:24px;background:#333;border:1px solid #555;cursor:pointer}
+#angleSlider::-moz-range-thumb{width:18px;height:24px;background:#333;border:1px solid #555;cursor:pointer;border-radius:0}
+.readout{display:flex;gap:clamp(16px,3vw,40px);margin-left:auto}
+.readout-item{text-align:right}
+.readout-item .val{font-family:'JetBrains Mono',monospace;font-size:clamp(14px,1.8vw,20px);color:#00f2ea;font-weight:700}
+.readout-item .unit{font-size:9px;color:#555;text-transform:uppercase;letter-spacing:1px}
+.stress-bar{width:clamp(40px,8vw,80px);height:6px;background:#1a1a1a;border:1px solid #333;position:relative;margin-top:2px}
+.stress-fill{height:100%;width:0%;transition:background .3s}
+@media(max-width:600px){
+#controls{height:auto;min-height:72px;flex-wrap:wrap;padding:10px 12px;gap:8px}
+.readout{margin-left:0;width:100%;justify-content:space-between}
+#c{height:calc(100% - 110px)}
+}
+@media(prefers-reduced-motion:reduce){
+.particle{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div id="brand"><h1>AeroTunnel</h1><span class="tag">Ventilation Baffle Simulator</span></div>
+<canvas id="c"></canvas>
+<div id="controls">
+<div class="ctrl-group">
+<span class="ctrl-label">Baffle Angle</span>
+<input type="range" id="angleSlider" min="0" max="90" value="0" step="0.5">
+</div>
+<div class="ctrl-group">
+<span class="ctrl-label">Stress</span>
+<div class="stress-bar"><div class="stress-fill" id="stressFill"></div></div>
+</div>
+<div class="readout">
+<div class="readout-item">
+<div class="val" id="angleVal">0.0°</div>
+<div class="unit">Deflection</div>
+</div>
+<div class="readout-item">
+<div class="val" id="velVal">48.0</div>
+<div class="unit">m/s Flow</div>
+</div>
+<div class="readout-item">
+<div class="val" id="stressVal">0%</div>
+<div class="unit">Load</div>
+</div>
+</div>
+</div>
+<script>
+(function(){
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+const slider=document.getElementById('angleSlider');
+const angleValEl=document.getElementById('angleVal');
+const velValEl=document.getElementById('velVal');
+const stressValEl=document.getElementById('stressVal');
+const stressFill=document.getElementById('stressFill');
+
+let W,H,dpr;
+let baffleAngle=0;
+let targetAngle=0;
+let particles=[];
+let turbulenceVortices=[];
+const MAX_PARTICLES=300;
+const BASE_SPEED=4.5;
+const PARTICLE_LENGTH=12;
+
+function resize(){
+dpr=Math.min(window.devicePixelRatio||1,2);
+W=canvas.clientWidth;
+H=canvas.clientHeight;
+canvas.width=W*dpr;
+canvas.height=H*dpr;
+ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+resize();
+
+slider.addEventListener('input',e=>{targetAngle=parseFloat(e.target.value)});
+
+// Baffle geometry
+function getBaffleRect(){
+const cx=W*0.45;
+const cy=H*0.5;
+const bw=H*0.38;
+const bh=8;
+return{cx,cy,bw,bh};
+}
+
+class Particle{
+constructor(){this.reset(true)}
+reset(init){
+this.x=init?Math.random()*W:-Math.random()*80-10;
+this.y=Math.random()*H*0.8+H*0.1;
+this.vx=BASE_SPEED+Math.random()*1.2;
+this.vy=(Math.random()-0.5)*0.3;
+this.alpha=0.6+Math.random()*0.4;
+this.life=1;
+this.scattered=false;
+this.scatterTime=0;
+this.jitterPhase=Math.random()*Math.PI*2;
+this.length=PARTICLE_LENGTH+Math.random()*6;
+this.deflected=false;
+}
+update(dt){
+if(this.scattered){
+this.scatterTime+=dt;
+this.vx*=0.96;
+this.vy*=0.96;
+this.alpha-=0.015;
+this.life-=0.02;
+if(this.life<=0||this.alpha<=0){this.reset(false);return}
+}else{
+this.jitterPhase+=0.1;
+this.vy+=(Math.sin(this.jitterPhase)*0.04);
+}
+
+// Baffle collision
+const{cx,cy,bw,bh}=getBaffleRect();
+const rad=baffleAngle*Math.PI/180;
+const cosA=Math.cos(rad);
+const sinA=Math.sin(rad);
+
+// Transform particle position to baffle local space
+const dx=this.x-cx;
+const dy=this.y-cy;
+const lx=dx*cosA+dy*sinA;
+const ly=-dx*sinA+dy*cosA;
+
+const halfW=bw/2;
+const halfH=bh/2+2;
+
+if(Math.abs(lx)<halfW&&Math.abs(ly)<halfH&&!this.scattered&&!this.deflected){
+const angleFactor=baffleAngle/90;
+if(angleFactor<0.15){
+// Nearly parallel - pass through with slight deflection
+this.deflected=true;
+this.vy+=(Math.random()-0.5)*0.5;
+}else if(angleFactor<0.7){
+// Glancing hit - deflect sharply
+this.deflected=true;
+const normalAngle=rad+Math.PI/2;
+const force=angleFactor*3.5;
+if(ly>0){
+this.vx=Math.cos(normalAngle)*force*0.5+this.vx*0.3;
+this.vy=Math.sin(normalAngle)*force+1;
+}else{
+this.vx=Math.cos(-normalAngle)*force*0.5+this.vx*0.3;
+this.vy=Math.sin(-normalAngle)*force-1;
+}
+// Push out of baffle
+this.x+=this.vx*2;
+this.y+=this.vy*2;
+}else{
+// Direct hit - scatter
+this.scattered=true;
+const scatterAngle=Math.random()*Math.PI*2;
+const speed=1.5+Math.random()*2;
+this.vx=Math.cos(scatterAngle)*speed;
+this.vy=Math.sin(scatterAngle)*speed;
+this.alpha=0.8;
+// Create vortex
+turbulenceVortices.push({x:this.x,y:this.y,r:5+Math.random()*10,life:1,rotSpeed:(Math.random()-0.5)*0.3});
+}
+}
+
+this.x+=this.vx;
+this.y+=this.vy;
+
+// Boundary check
+if(this.x>W+30||this.x<-50||this.y<-50||this.y>H+50){
+this.reset(false);
+}
+}
+draw(ctx){
+if(this.alpha<=0)return;
+const angle=Math.atan2(this.vy,this.vx);
+const len=this.length*(this.scattered?0.5:1);
+const ex=this.x-Math.cos(angle)*len;
+const ey=this.y-Math.sin(angle)*len;
+
+ctx.beginPath();
+ctx.moveTo(this.x,this.y);
+ctx.lineTo(ex,ey);
+ctx.strokeStyle=`rgba(0,242,234,${this.alpha})`;
+ctx.lineWidth=this.scattered?1:1.5;
+ctx.stroke();
+
+// Bright head
+ctx.beginPath();
+ctx.arc(this.x,this.y,1,0,Math.PI*2);
+ctx.fillStyle=`rgba(0,242,234,${this.alpha*0.8})`;
+ctx.fill();
+}
+}
+
+// Init particles
+for(let i=0;i<MAX_PARTICLES;i++){
+particles.push(new Particle());
+}
+
+function drawGrid(){
+const vanishX=W*0.5;
+const vanishY=H*0.35;
+const floorY=H*0.75;
+const gridLines=20;
+const depthLines=15;
+
+ctx.strokeStyle='rgba(255,255,255,0.03)';
+ctx.lineWidth=1;
+
+// Horizontal perspective lines (floor)
+for(let i=0;i<=gridLines;i++){
+const t=i/gridLines;
+const y=floorY+(H-floorY)*t*t;
+const spread=t*1.5;
+const x1=vanishX-W*spread;
+const x2=vanishX+W*spread;
+ctx.beginPath();
+ctx.moveTo(x1,y);
+ctx.lineTo(x2,y);
+ctx.stroke();
+}
+
+// Vertical converging lines
+for(let i=-depthLines;i<=depthLines;i++){
+const frac=i/depthLines;
+const startX=vanishX+frac*W*0.05;
+const endX=vanishX+frac*W*1.8;
+ctx.beginPath();
+ctx.moveTo(startX,floorY);
+ctx.lineTo(endX,H);
+ctx.stroke();
+}
+
+// Ceiling lines
+for(let i=0;i<=8;i++){
+const t=i/8;
+const y=H*0.05*t*t;
+const spread=t*1.2;
+const x1=vanishX-W*spread;
+const x2=vanishX+W*spread;
+ctx.beginPath();
+ctx.moveTo(x1,y);
+ctx.lineTo(x2,y);
+ctx.stroke();
+}
+
+// Wall edges
+ctx.strokeStyle='rgba(255,255,255,0.04)';
+ctx.lineWidth=1;
+ctx.beginPath();
+ctx.moveTo(vanishX-W*0.02,H*0.02);
+ctx.lineTo(0,H);
+ctx.stroke();
+ctx.beginPath();
+ctx.moveTo(vanishX+W*0.02,H*0.02);
+ctx.lineTo(W,H);
+ctx.stroke();
+}
+
+function drawBaffle(){
+const{cx,cy,bw,bh}=getBaffleRect();
+const rad=baffleAngle*Math.PI/180;
+
+ctx.save();
+ctx.translate(cx,cy);
+ctx.rotate(rad);
+
+// Brushed steel gradient
+const grad=ctx.createLinearGradient(0,-bh/2,0,bh/2);
+grad.addColorStop(0,'#4a4a4a');
+grad.addColorStop(0.3,'#3a3a3a');
+grad.addColorStop(0.5,'#333333');
+grad.addColorStop(0.7,'#2a2a2a');
+grad.addColorStop(1,'#383838');
+
+ctx.fillStyle=grad;
+ctx.fillRect(-bw/2,-bh/2,bw,bh);
+
+// Edge highlights
+ctx.strokeStyle='rgba(255,255,255,0.15)';
+ctx.lineWidth=1;
+ctx.strokeRect(-bw/2,-bh/2,bw,bh);
+
+// Top edge bright line
+ctx.beginPath();
+ctx.moveTo(-bw/2,-bh/2);
+ctx.lineTo(bw/2,-bh/2);
+ctx.strokeStyle='rgba(255,255,255,0.25)';
+ctx.lineWidth=0.5;
+ctx.stroke();
+
+// Brushed metal texture lines
+ctx.globalAlpha=0.06;
+for(let i=0;i<bw;i+=3){
+ctx.beginPath();
+ctx.moveTo(-bw/2+i,-bh/2);
+ctx.lineTo(-bw/2+i,bh/2);
+ctx.strokeStyle='#fff';
+ctx.lineWidth=0.5;
+ctx.stroke();
+}
+ctx.globalAlpha=1;
+
+// Mounting bolts
+const boltPositions=[-bw*0.35,-bw*0.15,bw*0.15,bw*0.35];
+boltPositions.forEach(bx=>{
+ctx.beginPath();
+ctx.arc(bx,0,2.5,0,Math.PI*2);
+ctx.fillStyle='#555';
+ctx.fill();
+ctx.strokeStyle='#666';
+ctx.lineWidth=0.5;
+ctx.stroke();
+// Cross on bolt
+ctx.beginPath();
+ctx.moveTo(bx-1.5,0);ctx.lineTo(bx+1.5,0);
+ctx.moveTo(bx,-1.5);ctx.lineTo(bx,1.5);
+ctx.strokeStyle='#444';
+ctx.lineWidth=0.5;
+ctx.stroke();
+});
+
+ctx.restore();
+
+// Hinge point with stress glow
+const stressLevel=baffleAngle/90;
+const hingeR=6;
+
+if(stressLevel>0.1){
+const glowIntensity=stressLevel;
+// Interpolate from cyan to red
+const r=Math.round(glowIntensity*255);
+const g=Math.round((1-glowIntensity)*242);
+const b=Math.round((1-glowIntensity*0.6)*234);
+
+// Outer glow
+const glowGrad=ctx.createRadialGradient(cx,cy,hingeR,cx,cy,hingeR+20*glowIntensity);
+glowGrad.addColorStop(0,`rgba(${r},${g},${b},${glowIntensity*0.4})`);
+glowGrad.addColorStop(1,'rgba(0,0,0,0)');
+ctx.beginPath();
+ctx.arc(cx,cy,hingeR+20*glowIntensity,0,Math.PI*2);
+ctx.fillStyle=glowGrad;
+ctx.fill();
+}
+
+// Hinge circle
+ctx.beginPath();
+ctx.arc(cx,cy,hingeR,0,Math.PI*2);
+const hingeGrad=ctx.createRadialGradient(cx-1,cy-1,0,cx,cy,hingeR);
+hingeGrad.addColorStop(0,'#666');
+hingeGrad.addColorStop(1,'#333');
+ctx.fillStyle=hingeGrad;
+ctx.fill();
+ctx.strokeStyle='#555';
+ctx.lineWidth=1;
+ctx.stroke();
+
+// Hinge center dot
+ctx.beginPath();
+ctx.arc(cx,cy,2,0,Math.PI*2);
+ctx.fillStyle='#888';
+ctx.fill();
+
+// Stress ring on hinge
+if(stressLevel>0.3){
+ctx.beginPath();
+ctx.arc(cx,cy,hingeR+2,0,Math.PI*2*stressLevel);
+const stressColor=stressLevel>0.7?`rgba(255,0,85,${stressLevel})`:`rgba(0,242,234,${stressLevel*0.6})`;
+ctx.strokeStyle=stressColor;
+ctx.lineWidth=2;
+ctx.stroke();
+}
+
+// Support struts
+ctx.save();
+ctx.strokeStyle='rgba(80,80,80,0.5)';
+ctx.lineWidth=2;
+// Top strut
+const strutLen=40;
+const topStrutEndX=cx+Math.cos(rad+Math.PI/2)*strutLen;
+const topStrutEndY=cy+Math.sin(rad+Math.PI/2)*strutLen;
+ctx.beginPath();
+ctx.moveTo(cx,cy);
+ctx.lineTo(topStrutEndX,topStrutEndY);
+ctx.stroke();
+// Bottom strut
+const botStrutEndX=cx+Math.cos(rad-Math.PI/2)*strutLen;
+const botStrutEndY=cy+Math.sin(rad-Math.PI/2)*strutLen;
+ctx.beginPath();
+ctx.moveTo(cx,cy);
+ctx.lineTo(botStrutEndX,botStrutEndY);
+ctx.stroke();
+ctx.restore();
+}
+
+function drawVortices(){
+for(let i=turbulenceVortices.length-1;i>=0;i--){
+const v=turbulenceVortices[i];
+v.life-=0.025;
+v.r+=0.3;
+if(v.life<=0){turbulenceVortices.splice(i,1);continue}
+
+ctx.save();
+ctx.translate(v.x,v.y);
+ctx.rotate(v.life*5*v.rotSpeed*10);
+ctx.beginPath();
+const spiralTurns=2;
+for(let t=0;t<spiralTurns*Math.PI*2;t+=0.2){
+const sr=v.r*(t/(spiralTurns*Math.PI*2));
+const sx=Math.cos(t)*sr;
+const sy=Math.sin(t)*sr;
+if(t===0)ctx.moveTo(sx,sy);
+else ctx.lineTo(sx,sy);
+}
+ctx.strokeStyle=`rgba(0,242,234,${v.life*0.3})`;
+ctx.lineWidth=0.8;
+ctx.stroke();
+ctx.restore();
+}
+}
+
+function drawLabels(){
+const{cx,cy,bw}=getBaffleRect();
+
+ctx.font='10px "Roboto Condensed"';
+ctx.fillStyle='rgba(255,255,255,0.4)';
+ctx.textAlign='center';
+ctx.fillText('BAFFLE ASSEMBLY',cx,cy-getBaffleRect().bw*0.22-20);
+
+// Arrow showing flow direction
+const arrowY=H*0.08;
+ctx.strokeStyle='rgba(0,242,234,0.3)';
+ctx.lineWidth=1;
+ctx.beginPath();
+ctx.moveTo(W*0.1,arrowY);
+ctx.lineTo(W*0.25,arrowY);
+ctx.lineTo(W*0.22,arrowY-4);
+ctx.moveTo(W*0.25,arrowY);
+ctx.lineTo(W*0.22,arrowY+4);
+ctx.stroke();
+
+ctx.font='9px "JetBrains Mono"';
+ctx.fillStyle='rgba(0,242,234,0.5)';
+ctx.textAlign='left';
+ctx.fillText('AIRFLOW →',W*0.1,arrowY-8);
+
+// Velocity profile label near baffle
+ctx.font='9px "JetBrains Mono"';
+ctx.fillStyle='rgba(0,242,234,0.4)';
+ctx.textAlign='left';
+const effectiveVel=(BASE_SPEED*(1-baffleAngle/90*0.6)).toFixed(1);
+ctx.fillText(`v = ${effectiveVel} m/s`,cx+bw/2+20,cy-10);
+}
+
+function updateUI(){
+baffleAngle+=(targetAngle-baffleAngle)*0.08;
+if(Math.abs(baffleAngle-targetAngle)<0.05)baffleAngle=targetAngle;
+
+const stress=Math.round(baffleAngle/90*100);
+angleValEl.textContent=baffleAngle.toFixed(1)+'°';
+velValEl.textContent=(48*(1-baffleAngle/180)).toFixed(1);
+stressValEl.textContent=stress+'%';
+
+const stressNorm=baffleAngle/90;
+if(stressNorm>0.7){
+stressFill.style.background=`rgb(255,0,85)`;
+}else if(stressNorm>0.4){
+const t=(stressNorm-0.4)/0.3;
+const r=Math.round(255*t);
+const g=Math.round(242*(1-t*0.8));
+stressFill.style.background=`rgb(${r},${g},200)`;
+}else{
+stressFill.style.background='#00f2ea';
+}
+stressFill.style.width=(stressNorm*100)+'%';
+}
+
+let lastTime=performance.now();
+function animate(time){
+const dt=Math.min((time-lastTime)/16.67,3);
+lastTime=time;
+
+ctx.clearRect(0,0,W,H);
+
+// Background
+ctx.fillStyle='#0d0d0d';
+ctx.fillRect(0,0,W,H);
+
+drawGrid();
+
+// Update and draw particles
+for(const p of particles){
+p.update(dt);
+p.draw(ctx);
+}
+
+drawVortices();
+drawBaffle();
+drawLabels();
+updateUI();
+
+requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

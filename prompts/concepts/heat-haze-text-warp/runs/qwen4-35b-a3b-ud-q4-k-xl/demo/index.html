@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Heat Haze Text Warp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #FFFDF7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  .canvas-wrap {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Noise overlay */
+  .noise {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 200px 200px;
+  }
+
+  svg.filter-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  .text-layer {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 900;
+    color: #B8A995;
+    text-align: center;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+    user-select: none;
+    will-change: filter;
+    z-index: 1;
+  }
+
+  .text-main {
+    font-size: clamp(4rem, 14vw, 12rem);
+    filter: url(#heatHaze);
+  }
+
+  .text-sub {
+    font-size: clamp(1rem, 3.5vw, 2.4rem);
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    margin-top: 1.2em;
+    filter: url(#heatHazeSub);
+    opacity: 0.6;
+  }
+
+  .status-line {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #B8A995;
+    opacity: 0.3;
+    transition: opacity 0.6s ease;
+    z-index: 5;
+    white-space: nowrap;
+  }
+
+  .status-line.calm { opacity: 0.6; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .text-main, .text-sub {
+      filter: none !important;
+    }
+    .status-line { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg class="filter-defs" aria-hidden="true">
+  <defs>
+    <!-- Main text heat haze -->
+    <filter id="heatHaze" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence id="turbMain" type="fractalNoise" baseFrequency="0.015 0.003" numOctaves="3" seed="1" result="noise">
+        <animate attributeName="seed" values="1;100;1" dur="60s" repeatCount="indefinite" />
+      </feTurbulence>
+      <feDisplacementMap id="dispMain" in="SourceGraphic" in2="noise" scale="18" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+
+    <!-- Sub text heat haze (lighter) -->
+    <filter id="heatHazeSub" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence id="turbSub" type="fractalNoise" baseFrequency="0.012 0.004" numOctaves="2" seed="42" result="noiseSub">
+        <animate attributeName="seed" values="42;142;42" dur="80s" repeatCount="indefinite" />
+      </feTurbulence>
+      <feDisplacementMap id="dispSub" in="SourceGraphic" in2="noiseSub" scale="10" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </defs>
+</svg>
+
+<div class="noise"></div>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <div class="text-layer">
+    <div class="text-main" id="textMain">HEAT HAZE</div>
+    <div class="text-sub" id="textSub">air refraction study</div>
+  </div>
+</div>
+
+<div class="status-line" id="statusLine">move to disturb the air</div>
+
+<script>
+(function () {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+
+  const dispMain = document.getElementById('dispMain');
+  const dispSub = document.getElementById('dispSub');
+  const turbMain = document.getElementById('turbMain');
+  const turbSub = document.getElementById('turbSub');
+  const statusLine = document.getElementById('statusLine');
+
+  // State
+  let currentScale = 18;
+  let targetScale = 18;
+  let lastMoveTime = performance.now();
+  let isMoving = false;
+  let mouseX = 0, mouseY = 0;
+  let prevMouseX = 0, prevMouseY = 0;
+  let moveVelocity = 0;
+  let animFrame;
+
+  const IDLE_DELAY = 500;
+  const MAX_SCALE = 22;
+  const MIN_SCALE = 0;
+  const SETTLED_SCALE = 0;
+  const LERP_SPEED = 0.04;
+  const LERP_SPEED_COOL = 0.025;
+
+  function onPointerMove(e) {
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+    const dx = clientX - mouseX;
+    const dy = clientY - mouseY;
+    moveVelocity = Math.sqrt(dx * dx + dy * dy);
+
+    mouseX = clientX;
+    mouseY = clientY;
+    lastMoveTime = performance.now();
+    isMoving = true;
+  }
+
+  window.addEventListener('mousemove', onPointerMove, { passive: true });
+  window.addEventListener('touchmove', onPointerMove, { passive: true });
+
+  // Animate turbulence frequency drift
+  let time = 0;
+
+  function animate(now) {
+    animFrame = requestAnimationFrame(animate);
+
+    time += 0.008;
+
+    // Check if still
+    const timeSinceMove = now - lastMoveTime;
+    if (timeSinceMove > IDLE_DELAY && isMoving) {
+      isMoving = false;
+    }
+
+    // Calculate target based on movement
+    if (isMoving) {
+      const velocityFactor = Math.min(moveVelocity / 30, 1);
+      targetScale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * (0.5 + velocityFactor * 0.5);
+    } else {
+      targetScale = SETTLED_SCALE;
+    }
+
+    // Smooth interpolation
+    const lerpSpeed = isMoving ? LERP_SPEED : LERP_SPEED_COOL;
+    currentScale += (targetScale - currentScale) * lerpSpeed;
+
+    // Ambient slow drift via baseFrequency modulation
+    const driftX = 0.015 + Math.sin(time * 0.3) * 0.003;
+    const driftY = 0.003 + Math.cos(time * 0.2) * 0.001;
+
+    // When settled, make frequency very low for calm look
+    const settleRatio = currentScale / MAX_SCALE;
+    const freqX = driftX * (0.3 + settleRatio * 0.7);
+    const freqY = driftY * (0.3 + settleRatio * 0.7);
+
+    turbMain.setAttribute('baseFrequency', `${freqX.toFixed(5)} ${freqY.toFixed(5)}`);
+    turbSub.setAttribute('baseFrequency', `${(freqX * 0.8).toFixed(5)} ${(freqY * 1.2).toFixed(5)}`);
+
+    dispMain.setAttribute('scale', currentScale.toFixed(2));
+    dispSub.setAttribute('scale', (currentScale * 0.55).toFixed(2));
+
+    // Decay velocity
+    moveVelocity *= 0.92;
+
+    // Status line
+    if (!isMoving && currentScale < 1) {
+      statusLine.textContent = 'the air settles';
+      statusLine.classList.add('calm');
+    } else if (isMoving && moveVelocity > 5) {
+      statusLine.textContent = 'the air shimmers';
+      statusLine.classList.remove('calm');
+    } else {
+      statusLine.textContent = 'move to disturb the air';
+      statusLine.classList.remove('calm');
+    }
+  }
+
+  // Initialize mouse position to center
+  mouseX = window.innerWidth / 2;
+  mouseY = window.innerHeight / 2;
+
+  // Start with a brief "settling in" — begin distorted then settle
+  currentScale = 22;
+  lastMoveTime = performance.now() - 2000; // pretend idle from start
+
+  animate(performance.now());
+
+  // Clean up on page hide
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(animFrame);
+    } else {
+      lastMoveTime = performance.now();
+      animFrame = requestAnimationFrame(animate);
+    }
+  });
+})();
+</script>
+</body>
+</html>

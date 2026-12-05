@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rail Switch Lock Mechanism</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #1A202C;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.scene-wrapper {
+  position: relative;
+  width: 100vmin;
+  height: calc(100vmin * 630 / 1200);
+  max-width: 1200px;
+  max-height: 630px;
+}
+
+.mechanism-container {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+svg.main-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Specular highlight animation on lock */
+@keyframes specular-flare {
+  0%, 68% { opacity: 0; }
+  72% { opacity: 0.9; }
+  85% { opacity: 0.3; }
+  100% { opacity: 0; }
+}
+
+.specular-hit {
+  animation: specular-flare 4s ease-in-out infinite;
+}
+
+/* Red indicator glow pulse */
+@keyframes indicator-pulse {
+  0%, 70% { opacity: 0; filter: drop-shadow(0 0 0px #E53E3E); }
+  75% { opacity: 1; filter: drop-shadow(0 0 8px #E53E3E) drop-shadow(0 0 20px #E53E3E); }
+  90% { opacity: 0.8; filter: drop-shadow(0 0 4px #E53E3E); }
+  100% { opacity: 0; filter: drop-shadow(0 0 0px #E53E3E); }
+}
+
+.red-indicator-glow {
+  animation: indicator-pulse 4s ease-in-out infinite;
+}
+
+/* LOCKED text appearance */
+@keyframes locked-appear {
+  0%, 72% { opacity: 0; transform: translateY(4px); }
+  78% { opacity: 1; transform: translateY(0); }
+  92% { opacity: 1; transform: translateY(0); }
+  98%, 100% { opacity: 0; transform: translateY(4px); }
+}
+
+.locked-label {
+  animation: locked-appear 4s ease-in-out infinite;
+}
+
+/* Dust particle burst on impact */
+@keyframes dust-burst {
+  0%, 69% { opacity: 0; transform: translate(0, 0) scale(0); }
+  72% { opacity: 0.6; transform: translate(var(--dx), var(--dy)) scale(1); }
+  85% { opacity: 0; transform: translate(calc(var(--dx) * 2.5), calc(var(--dy) * 2 + 10px)) scale(0.3); }
+  100% { opacity: 0; }
+}
+
+.dust-particle {
+  animation: dust-burst 4s ease-out infinite;
+}
+
+/* Subtle oil shimmer */
+@keyframes oil-shimmer {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 0.25; }
+}
+
+.oil-sheen {
+  animation: oil-shimmer 3s ease-in-out infinite;
+}
+
+/* Ambient light flicker */
+@keyframes ambient-flicker {
+  0%, 100% { opacity: 0.03; }
+  50% { opacity: 0.06; }
+}
+
+.ambient-light {
+  animation: ambient-flicker 5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specular-hit,
+  .red-indicator-glow,
+  .locked-label,
+  .dust-particle,
+  .oil-sheen,
+  .ambient-light {
+    animation: none !important;
+  }
+  .mechanism-container {
+    animation: none !important;
+  }
+}
+
+/* Status bar */
+.status-bar {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #E53E3E;
+}
+
+@keyframes led-blink {
+  0%, 70% { background: #4A5568; box-shadow: none; }
+  75% { background: #E53E3E; box-shadow: 0 0 6px #E53E3E, 0 0 12px #E53E3E; }
+  92% { background: #E53E3E; box-shadow: 0 0 4px #E53E3E; }
+  98%, 100% { background: #4A5568; box-shadow: none; }
+}
+
+.status-led {
+  animation: led-blink 4s ease-in-out infinite;
+}
+
+.status-text {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(10px, 1.2vmin, 14px);
+  color: #A0AEC0;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+@keyframes text-state {
+  0%, 70% { color: #4A5568; }
+  75% { color: #E53E3E; }
+  92% { color: #E53E3E; }
+  98%, 100% { color: #4A5568; }
+}
+
+.status-text {
+  animation: text-state 4s ease-in-out infinite;
+}
+
+/* Title */
+.title-overlay {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: clamp(14px, 2.2vmin, 24px);
+  color: #718096;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+</style>
+</head>
+<body>
+
+<div class="scene-wrapper">
+  <div class="title-overlay">Rail Switch Lock</div>
+  
+  <div class="mechanism-container" id="mechContainer">
+    <svg class="main-svg" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- Brushed iron texture -->
+        <filter id="brushedIron" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9 0.02" numOctaves="4" seed="3" result="noise"/>
+          <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise"/>
+          <feBlend in="SourceGraphic" in2="grayNoise" mode="overlay" result="blended"/>
+          <feComposite in="blended" in2="SourceGraphic" operator="in"/>
+        </filter>
+        
+        <!-- Heavy metal gradient -->
+        <linearGradient id="ironGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5A6577"/>
+          <stop offset="30%" stop-color="#4A5568"/>
+          <stop offset="70%" stop-color="#3D4556"/>
+          <stop offset="100%" stop-color="#2D3748"/>
+        </linearGradient>
+        
+        <linearGradient id="ironGradH" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#3D4556"/>
+          <stop offset="20%" stop-color="#5A6577"/>
+          <stop offset="50%" stop-color="#4A5568"/>
+          <stop offset="80%" stop-color="#5A6577"/>
+          <stop offset="100%" stop-color="#3D4556"/>
+        </linearGradient>
+        
+        <linearGradient id="darkIronGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A4252"/>
+          <stop offset="50%" stop-color="#2D3748"/>
+          <stop offset="100%" stop-color="#1A202C"/>
+        </linearGradient>
+        
+        <linearGradient id="rodGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#6B7A8E"/>
+          <stop offset="25%" stop-color="#8899AA"/>
+          <stop offset="50%" stop-color="#5A6A7A"/>
+          <stop offset="75%" stop-color="#7A8A9A"/>
+          <stop offset="100%" stop-color="#4A5A6A"/>
+        </linearGradient>
+        
+        <linearGradient id="slotGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#1A202C"/>
+          <stop offset="50%" stop-color="#0D1117"/>
+          <stop offset="100%" stop-color="#1A202C"/>
+        </linearGradient>
+        
+        <radialGradient id="specularSpot" cx="50%" cy="30%" r="60%">
+          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.4"/>
+          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+        </radialGradient>
+        
+        <radialGradient id="vignetteGrad" cx="50%" cy="50%" r="70%">
+          <stop offset="0%" stop-color="#2D3748" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#0D1117" stop-opacity="0.8"/>
+        </radialGradient>
+        
+        <!-- Oil stain gradient -->
+        <radialGradient id="oilStain" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#1A1A2E" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="#1A1A2E" stop-opacity="0"/>
+        </radialGradient>
+
+        <filter id="metalShadow">
+          <feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#0D1117" flood-opacity="0.6"/>
+        </filter>
+        
+        <filter id="innerShadow">
+          <feComponentTransfer in="SourceAlpha">
+            <feFuncA type="table" tableValues="1 0"/>
+          </feComponentTransfer>
+          <feGaussianBlur stdDeviation="3"/>
+          <feOffset dx="1" dy="2" result="offsetblur"/>
+          <feFlood flood-color="#0D1117" flood-opacity="0.7" result="color"/>
+          <feComposite in2="offsetblur" operator="in"/>
+          <feComposite in2="SourceGraphic" operator="over"/>
+        </filter>
+
+        <clipPath id="housingClip">
+          <rect x="200" y="200" width="800" height="230" rx="4"/>
+        </clipPath>
+      </defs>
+      
+      <!-- Background -->
+      <rect width="1200" height="630" fill="#1A202C"/>
+      <rect width="1200" height="630" fill="url(#vignetteGrad)"/>
+      
+      <!-- Ambient light effect -->
+      <ellipse class="ambient-light" cx="600" cy="250" rx="500" ry="200" fill="#4A5568" opacity="0.04"/>
+      
+      <!-- === BASE PLATE (ground/base of mechanism) === -->
+      <g filter="url(#metalShadow)">
+        <!-- Main base plate -->
+        <rect x="150" y="380" width="900" height="60" rx="3" fill="url(#ironGrad)" filter="url(#brushedIron)"/>
+        <!-- Base plate edge highlight -->
+        <rect x="150" y="380" width="900" height="3" rx="1" fill="#6B7A8E" opacity="0.4"/>
+        <!-- Base plate bottom shadow -->
+        <rect x="150" y="435" width="900" height="5" rx="2" fill="#0D1117" opacity="0.5"/>
+        <!-- Mounting bolts on base -->
+        <circle cx="200" cy="410" r="8" fill="#3D4556" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="200" cy="410" r="4" fill="#2D3748"/>
+        <circle cx="1000" cy="410" r="8" fill="#3D4556" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="1000" cy="410" r="4" fill="#2D3748"/>
+        <circle cx="600" cy="410" r="8" fill="#3D4556" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="600" cy="410" r="4" fill="#2D3748"/>
+      </g>
+      
+      <!-- === LOCK HOUSING (left side - the receiving mechanism) === -->
+      <g filter="url(#metalShadow)">
+        <!-- Housing body -->
+        <path d="M 220 240 L 220 380 L 520 380 L 520 240 L 480 220 L 260 220 Z" fill="url(#ironGrad)" filter="url(#brushedIron)"/>
+        <!-- Housing top bevel -->
+        <path d="M 260 220 L 220 240 L 520 240 L 480 220 Z" fill="#5A6577"/>
+        <path d="M 260 220 L 220 240 L 520 240 L 480 220 Z" fill="url(#specularSpot)" opacity="0.3"/>
+        
+        <!-- Housing front face detail -->
+        <rect x="240" y="250" width="260" height="120" rx="2" fill="#3D4556" filter="url(#innerShadow)"/>
+        
+        <!-- Lock slot opening -->
+        <rect x="480" y="280" width="50" height="60" rx="2" fill="url(#slotGrad)"/>
+        <rect x="480" y="280" width="50" height="3" fill="#1A202C"/>
+        <rect x="480" y="337" width="50" height="3" fill="#2D3748" opacity="0.5"/>
+        
+        <!-- Slot internal shadow -->
+        <rect x="485" y="285" width="42" height="50" rx="1" fill="#0D1117"/>
+        
+        <!-- Housing mounting bolts -->
+        <circle cx="270" cy="260" r="7" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="270" cy="260" r="3.5" fill="#2D3748"/>
+        <line x1="267" y1="260" x2="273" y2="260" stroke="#4A5568" stroke-width="1"/>
+        
+        <circle cx="270" cy="360" r="7" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="270" cy="360" r="3.5" fill="#2D3748"/>
+        <line x1="267" y1="360" x2="273" y2="360" stroke="#4A5568" stroke-width="1"/>
+        
+        <circle cx="490" cy="260" r="7" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="490" cy="260" r="3.5" fill="#2D3748"/>
+        <line x1="487" y1="260" x2="493" y2="260" stroke="#4A5568" stroke-width="1"/>
+        
+        <circle cx="490" cy="360" r="7" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="490" cy="360" r="3.5" fill="#2D3748"/>
+        <line x1="487" y1="360" x2="493" y2="360" stroke="#4A5568" stroke-width="1"/>
+        
+        <!-- Oil stains on housing -->
+        <ellipse class="oil-sheen" cx="380" cy="320" rx="40" ry="25" fill="url(#oilStain)" opacity="0.2"/>
+        <ellipse class="oil-sheen" cx="300" cy="350" rx="25" ry="15" fill="url(#oilStain)" opacity="0.15"/>
+      </g>
+      
+      <!-- === GUIDE RAIL (track for the rod) === -->
+      <g>
+        <rect x="520" y="290" width="500" height="8" rx="2" fill="#3D4556"/>
+        <rect x="520" y="290" width="500" height="2" fill="#5A6577" opacity="0.5"/>
+        <rect x="520" y="338" width="500" height="8" rx="2" fill="#3D4556"/>
+        <rect x="520" y="344" width="500" height="2" fill="#2D3748" opacity="0.5"/>
+        
+        <!-- Guide rail supports -->
+        <rect x="600" y="298" width="12" height="40" rx="1" fill="#3A4252"/>
+        <rect x="750" y="298" width="12" height="40" rx="1" fill="#3A4252"/>
+        <rect x="900" y="298" width="12" height="40" rx="1" fill="#3A4252"/>
+      </g>
+      
+      <!-- === ACTUATOR BODY (right side) === -->
+      <g filter="url(#metalShadow)">
+        <path d="M 850 230 L 850 380 L 1050 380 L 1050 230 L 1030 215 L 870 215 Z" fill="url(#ironGrad)" filter="url(#brushedIron)"/>
+        <path d="M 870 215 L 850 230 L 1050 230 L 1030 215 Z" fill="#5A6577"/>
+        
+        <!-- Actuator cylinder housing -->
+        <rect x="870" y="260" width="160" height="80" rx="4" fill="#3A4252" filter="url(#innerShadow)"/>
+        <rect x="870" y="260" width="160" height="3" fill="#5A6577" opacity="0.3"/>
+        
+        <!-- Hydraulic/pneumatic lines -->
+        <path d="M 1030 280 Q 1060 280 1060 300 Q 1060 320 1030 320" fill="none" stroke="#4A5568" stroke-width="4" stroke-linecap="round"/>
+        <path d="M 1030 290 Q 1050 290 1050 300 Q 1050 310 1030 310" fill="none" stroke="#3A4252" stroke-width="3" stroke-linecap="round"/>
+        
+        <!-- Actuator bolts -->
+        <circle cx="880" cy="240" r="6" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="880" cy="240" r="3" fill="#2D3748"/>
+        <circle cx="1020" cy="240" r="6" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="1020" cy="240" r="3" fill="#2D3748"/>
+        <circle cx="880" cy="365" r="6" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="880" cy="365" r="3" fill="#2D3748"/>
+        <circle cx="1020" cy="365" r="6" fill="#3A4252" stroke="#2D3748" stroke-width="2"/>
+        <circle cx="1020" cy="365" r="3" fill="#2D3748"/>
+      </g>
+      
+      <!-- === MOVING ROD ASSEMBLY === -->
+      <g id="rodAssembly">
+        <!-- Main locking rod -->
+        <rect id="lockingRod" x="530" y="295" width="340" height="48" rx="3" fill="url(#rodGrad)" filter="url(#brushedIron)"/>
+        <!-- Rod top highlight -->
+        <rect x="530" y="295" width="340" height="4" rx="2" fill="#8899AA" opacity="0.5"/>
+        <!-- Rod bottom shadow -->
+        <rect x="530" y="339" width="340" height="4" rx="2" fill="#2D3748" opacity="0.6"/>
+        
+        <!-- Rod surface machining marks -->
+        <line x1="560" y1="305" x2="560" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.4"/>
+        <line x1="600" y1="305" x2="600" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.3"/>
+        <line x1="640" y1="305" x2="640" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.4"/>
+        <line x1="680" y1="305" x2="680" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.3"/>
+        <line x1="720" y1="305" x2="720" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.4"/>
+        <line x1="760" y1="305" x2="760" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.3"/>
+        <line x1="800" y1="305" x2="800" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.4"/>
+        <line x1="840" y1="305" x2="840" y2="335" stroke="#5A6A7A" stroke-width="0.5" opacity="0.3"/>
+        
+        <!-- Rod end (locking nose) - tapered -->
+        <path d="M 530 295 L 510 302 L 510 336 L 530 343 Z" fill="#6B7A8E"/>
+        <path d="M 530 295 L 510 302 L 510 308 L 530 301 Z" fill="#8899AA" opacity="0.4"/>
+        
+        <!-- Red locking pin indicator on rod -->
+        <g id="redPin">
+          <rect x="580" y="285" width="20" height="12" rx="3" fill="#E53E3E"/>
+          <rect x="580" y="285" width="20" height="3" rx="1" fill="#FC8181" opacity="0.6"/>
+          <rect x="580" y="294" width="20" height="3" rx="1" fill="#9B2C2C" opacity="0.5"/>
+        </g>
+        
+        <!-- Rod connection to actuator -->
+        <rect x="860" y="300" width="20" height="38" rx="2" fill="#5A6A7A"/>
+        <rect x="860" y="300" width="20" height="3" fill="#7A8A9A" opacity="0.4"/>
+      </g>
+      
+      <!-- === SPECULAR HIGHLIGHT ON LOCK POINT === -->
+      <g class="specular-hit">
+        <ellipse cx="510" cy="310" rx="30" ry="20" fill="white" opacity="0.6"/>
+        <ellipse cx="510" cy="310" rx="15" ry="10" fill="white" opacity="0.8"/>
+        <line x1="490" y1="290" x2="530" y2="290" stroke="white" stroke-width="2" opacity="0.5"/>
+        <line x1="490" y1="330" x2="530" y2="330" stroke="white" stroke-width="2" opacity="0.5"/>
+      </g>
+      
+      <!-- === DUST PARTICLES ON IMPACT === -->
+      <g>
+        <circle class="dust-particle" cx="510" cy="340" r="2" fill="#718096" style="--dx: -15px; --dy: -20px;"/>
+        <circle class="dust-particle" cx="505" cy="335" r="1.5" fill="#A0AEC0" style="--dx: -25px; --dy: -10px; animation-delay: 0.05s;"/>
+        <circle class="dust-particle" cx="515" cy="345" r="1" fill="#718096" style="--dx: 10px; --dy: -25px; animation-delay: 0.02s;"/>
+        <circle class="dust-particle" cx="508" cy="338" r="2.5" fill="#4A5568" style="--dx: -20px; --dy: 15px; animation-delay: 0.07s;"/>
+        <circle class="dust-particle" cx="512" cy="342" r="1.5" fill="#A0AEC0" style="--dx: 20px; --dy: -15px; animation-delay: 0.04s;"/>
+        <circle class="dust-particle" cx="500" cy="330" r="1" fill="#718096" style="--dx: -30px; --dy: -5px; animation-delay: 0.06s;"/>
+      </g>
+      
+      <!-- === RED INDICATOR LIGHT (on housing) === -->
+      <g class="red-indicator-glow">
+        <circle cx="370" cy="240" r="8" fill="#E53E3E"/>
+        <circle cx="370" cy="240" r="5" fill="#FC8181"/>
+        <circle cx="370" cy="240" r="3" fill="#FEB2B2"/>
+      </g>
+      <!-- Indicator bezel (always visible) -->
+      <circle cx="370" cy="240" r="10" fill="none" stroke="#3A4252" stroke-width="3"/>
+      <circle cx="370" cy="240" r="8" fill="#2D3748" opacity="0.8"/>
+      <circle class="red-indicator-glow" cx="370" cy="240" r="6" fill="#E53E3E"/>
+      
+      <!-- === SPRING DETAIL (visible compression) === -->
+      <g id="springGroup">
+        <path d="M 830 305 L 835 300 L 840 310 L 845 298 L 850 312 L 855 300 L 860 305" 
+              fill="none" stroke="#5A6A7A" stroke-width="2.5" stroke-linecap="round"/>
+      </g>
+      
+      <!-- === VIGNETTE OVERLAY === -->
+      <rect width="1200" height="630" fill="url(#vignetteGrad)" pointer-events="none"/>
+      
+      <!-- Top/bottom dark bars for cinematic feel -->
+      <rect x="0" y="0" width="1200" height="40" fill="#0D1117" opacity="0.4"/>
+      <rect x="0" y="590" width="1200" height="40" fill="#0D1117" opacity="0.4"/>
+    </svg>
+  </div>
+  
+  <div class="status-bar">
+    <div class="status-led"></div>
+    <span class="status-text" id="statusText">UNLOCKED</span>
+  </div>
+</div>
+
+<script>
+(function() {
+  const container = document.getElementById('mechContainer');
+  const rodAssembly = document.getElementById('rodAssembly');
+  const statusText = document.getElementById('statusText');
+  
+  const LOOP_DURATION = 4000; // ms
+  let startTime = null;
+  let rafId = null;
+  
+  // Easing functions
+  function easeInQuad(t) { return t * t; }
+  function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
+  
+  // Animation phases (as fractions of loop):
+  // 0.00 - 0.10: Pause (rod at rest, right)
+  // 0.10 - 0.25: Ease-in start of movement
+  // 0.25 - 0.60: Constant velocity travel
+  // 0.60 - 0.70: Abrupt deceleration (lock engagement)
+  // 0.70 - 0.75: Impact vibration
+  // 0.75 - 0.90: Hold (locked)
+  // 0.90 - 1.00: Retract back to start
+  
+  const PHASE_PAUSE_END = 0.10;
+  const PHASE_ACCEL_END = 0.25;
+  const PHASE_TRAVEL_END = 0.60;
+  const PHASE_LOCK_END = 0.70;
+  const PHASE_VIBRATE_END = 0.75;
+  const PHASE_HOLD_END = 0.90;
+  
+  const TRAVEL_DISTANCE = 20; // pixels the rod moves left
+  
+  function getRodPosition(progress) {
+    if (progress <= PHASE_PAUSE_END) {
+      return 0; // At rest (right)
+    } else if (progress <= PHASE_ACCEL_END) {
+      // Ease-in start
+      const t = (progress - PHASE_PAUSE_END) / (PHASE_ACCEL_END - PHASE_PAUSE_END);
+      return easeInQuad(t) * 0.15; // Start moving slowly
+    } else if (progress <= PHASE_TRAVEL_END) {
+      // Constant velocity
+      const t = (progress - PHASE_ACCEL_END) / (PHASE_TRAVEL_END - PHASE_ACCEL_END);
+      return 0.15 + t * 0.70; // Main travel
+    } else if (progress <= PHASE_LOCK_END) {
+      // Abrupt deceleration into lock
+      const t = (progress - PHASE_TRAVEL_END) / (PHASE_LOCK_END - PHASE_TRAVEL_END);
+      return 0.85 + easeOutQuart(t) * 0.15; // Final push with sharp stop
+    } else if (progress <= PHASE_VIBRATE_END) {
+      return 1.0; // Fully engaged
+    } else if (progress <= PHASE_HOLD_END) {
+      return 1.0; // Held locked
+    } else {
+      // Retract
+      const t = (progress - PHASE_HOLD_END) / (1.0 - PHASE_HOLD_END);
+      return 1.0 - easeInQuad(t);
+    }
+  }
+  
+  function getVibration(progress) {
+    if (progress > PHASE_LOCK_END && progress <= PHASE_VIBRATE_END) {
+      const t = (progress - PHASE_LOCK_END) / (PHASE_VIBRATE_END - PHASE_LOCK_END);
+      const intensity = (1 - t) * 3;
+      const freq = t * 40;
+      return {
+        x: Math.sin(freq) * intensity,
+        y: Math.cos(freq * 1.3) * intensity * 0.5
+      };
+    }
+    return { x: 0, y: 0 };
+  }
+  
+  function animate(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = (timestamp - startTime) % LOOP_DURATION;
+    const progress = elapsed / LOOP_DURATION;
+    
+    // Calculate rod position
+    const pos = getRodPosition(progress);
+    const offsetX = -pos * TRAVEL_DISTANCE;
+    
+    // Apply rod translation
+    rodAssembly.setAttribute('transform', `translate(${offsetX}, 0)`);
+    
+    // Camera vibration on impact
+    const vib = getVibration(progress);
+    container.style.transform = `translate(${vib.x}px, ${vib.y}px)`;
+    
+    // Update status text
+    if (progress >= PHASE_LOCK_END && progress < PHASE_HOLD_END) {
+      statusText.textContent = 'LOCKED';
+    } else {
+      statusText.textContent = 'UNLOCKED';
+    }
+    
+    rafId = requestAnimationFrame(animate);
+  }
+  
+  // Check prefers-reduced-motion
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  
+  function handleMotionPreference(mq) {
+    if (mq.matches) {
+      // Stop animation, show locked state
+      if (rafId) cancelAnimationFrame(rafId);
+      rodAssembly.setAttribute('transform', `translate(${-TRAVEL_DISTANCE}, 0)`);
+      container.style.transform = 'translate(0, 0)';
+      statusText.textContent = 'LOCKED';
+    } else {
+      startTime = null;
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+  
+  handleMotionPreference(motionQuery);
+  motionQuery.addEventListener('change', handleMotionPreference);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Splice Studio — Microfilm Migration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #111111;
+    --text: #EEEEEE;
+    --accent: #CCFF00;
+    --grey: #333333;
+    --mono: 'IBM Plex Mono', monospace;
+    --head: 'Oswald', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    overflow-x: hidden;
+    line-height: 1.5;
+  }
+
+  /* --- Typography --- */
+  h1, h2, h3 {
+    font-family: var(--head);
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+    line-height: 0.9;
+  }
+
+  h1 { font-size: clamp(3rem, 8vw, 7rem); font-weight: 700; }
+  h2 { font-size: clamp(2rem, 5vw, 4rem); margin-bottom: 2rem; }
+  
+  .label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  a {
+    color: var(--text);
+    text-decoration: none;
+    position: relative;
+    transition: color 0.2s;
+  }
+
+  a:hover { color: var(--accent); }
+  
+  a::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    width: 0%;
+    height: 2px;
+    background: var(--accent);
+    transition: width 0.3s ease-out;
+  }
+  
+  a:hover::after { width: 100%; }
+
+  /* --- Layout Utilities --- */
+  section {
+    padding: 6rem 2rem;
+    max-width: 1400px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* --- Hero Section --- */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: 10vh;
+    background-image: 
+      linear-gradient(var(--grey) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grey) 1px, transparent 1px);
+    background-size: 40px 40px;
+    background-position: center center;
+    opacity: 0.95;
+  }
+
+  .hero-content {
+    z-index: 2;
+    max-width: 800px;
+  }
+
+  .hero p {
+    margin-top: 2rem;
+    font-size: 1.1rem;
+    max-width: 500px;
+    border-left: 2px solid var(--accent);
+    padding-left: 1.5rem;
+  }
+
+  /* --- Filmstrip Mechanism --- */
+  .filmstrip-container {
+    position: absolute;
+    bottom: 10%;
+    left: 0;
+    width: 100%;
+    height: 180px;
+    background: #0a0a0a;
+    border-top: 1px solid var(--grey);
+    border-bottom: 1px solid var(--grey);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    z-index: 1;
+  }
+
+  /* Sprocket Holes Simulation via Gradient */
+  .filmstrip-container::before,
+  .filmstrip-container::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 12px;
+    background-image: radial-gradient(circle at 10px center, var(--bg) 4px, transparent 5px);
+    background-size: 30px 100%;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .filmstrip-container::before { top: 10px; }
+  .filmstrip-container::after { bottom: 10px; }
+
+  .filmstrip-track {
+    display: flex;
+    gap: 0; /* Frames touch to simulate continuous strip */
+    height: 100%;
+    will-change: transform;
+    animation: drift 60s linear infinite;
+  }
+
+  @keyframes drift {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+
+  .frame {
+    width: 240px;
+    height: 100%;
+    background: #1a1a1a;
+    border-right: 2px solid #000;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  /* Splice Tape Effect */
+  .frame.spliced::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -4px;
+    width: 8px;
+    height: 100%;
+    background: rgba(204, 255, 0, 0.15);
+    border-left: 1px dashed rgba(204, 255, 0, 0.3);
+    border-right: 1px dashed rgba(204, 255, 0, 0.3);
+    z-index: 4;
+  }
+
+  /* Abstract Data Content inside frames */
+  .data-block {
+    width: 80%;
+    height: 60%;
+    display: grid;
+    gap: 4px;
+    opacity: 0.6;
+  }
+  
+  .data-row {
+    background: var(--text);
+    height: 4px;
+    width: 100%;
+  }
+  
+  .barcode {
+    background: repeating-linear-gradient(
+      90deg,
+      var(--text),
+      var(--text) 2px,
+      transparent 2px,
+      transparent 4px
+    );
+    width: 100%;
+    height: 40px;
+    align-self: end;
+  }
+
+  /* --- Services / Specs --- */
+  .specs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 2px; /* The gap acts as border due to bg colors */
+    background: var(--grey);
+    border: 1px solid var(--grey);
+  }
+
+  .spec-card {
+    background: var(--bg);
+    padding: 3rem 2rem;
+    transition: background 0.3s;
+  }
+
+  .spec-card:hover {
+    background: #161616;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 8px;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  /* --- Process Timeline --- */
+  .process-wrapper {
+    position: relative;
+    margin-top: 4rem;
+    padding-left: 20px;
+    border-left: 1px solid var(--grey);
+  }
+
+  .step {
+    position: relative;
+    padding-bottom: 4rem;
+    padding-left: 2rem;
+  }
+
+  .step::before {
+    content: '';
+    position: absolute;
+    left: -25px; /* Align with border */
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    background: var(--bg);
+    border: 2px solid var(--grey);
+    border-radius: 50%;
+    transition: all 0.3s;
+  }
+
+  .step:hover::before {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  .step h3 {
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+    color: var(--text);
+  }
+
+  .step p {
+    color: #888;
+    font-size: 0.9rem;
+  }
+
+  /* --- Footer --- */
+  footer {
+    border-top: 1px solid var(--grey);
+    padding: 4rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+  }
+
+  .footer-links {
+    display: flex;
+    gap: 2rem;
+  }
+
+  /* --- Responsive --- */
+  @media (max-width: 768px) {
+    h1 { font-size: 3.5rem; }
+    .hero { padding-top: 15vh; }
+    .filmstrip-container { height: 120px; bottom: 5%; }
+    footer { flex-direction: column; gap: 2rem; text-align: center; }
+  }
+
+  /* Reduced Motion */
+  @media (prefers-reduced-motion: reduce) {
+    .filmstrip-track { animation: none; }
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+  <section class="hero">
+    <div class="hero-content">
+      <span class="label">SYS.INIT // ARCHIVE_v4.0</span>
+      <h1>MIGRATE<br>YOUR HISTORY</h1>
+      <p>High-fidelity conversion of legacy microfilm and paper records into searchable, indexed digital assets. Precision splicing for the modern database.</p>
+    </div>
+
+    <div class="filmstrip-container">
+      <div class="filmstrip-track" id="strip">
+        <!-- Frames generated by JS -->
+      </div>
+    </div>
+  </section>
+
+  <section id="services">
+    <span class="label">CAPABILITIES // 01</span>
+    <h2>Technical Specifications</h2>
+    <div class="specs-grid">
+      <div class="spec-card">
+        <span class="status-dot"></span> OPTICAL RECOVERY
+        <h3 style="margin: 1rem 0;">1200 DPI SCAN</h3>
+        <p>Sub-micron precision scanning for damaged reels. Automated dewarping and contrast normalization.</p>
+      </div>
+      <div class="spec-card">
+        <span class="status-dot"></span> DATA EXTRACTION
+        <h3 style="margin: 1rem 0;">OCR & METADATA</h3>
+        <p>TensorFlow-based optical character recognition tailored for typewriter and dot-matrix fonts.</p>
+      </div>
+      <div class="spec-card">
+        <span class="status-dot"></span> PHYSICAL PRESERVATION
+        <h3 style="margin: 1rem 0;">ULTRA-SONIC CLEAN</h3>
+        <p>Chemical-free cleaning protocols to remove vinegar syndrome and particulate matter before digitization.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="process">
+    <span class="label">WORKFLOW // 02</span>
+    <h2>The Splice Line</h2>
+    
+    <div class="process-wrapper">
+      <div class="step">
+        <h3>01. INTAKE & AUDIT</h3>
+        <p>Physical inspection of reel integrity. Identification of format types (16mm, 35mm, jackets).</p>
+      </div>
+      <div class="step">
+        <h3>02. MECHANICAL TRANSFER</h3>
+        <p>Splicing damaged segments. Running film through wet-gate scanners to hide surface scratches.</p>
+      </div>
+      <div class="step">
+        <h3>03. DIGITAL INDEXING</h3>
+        <p>Applying timecodes and header metadata. Generating JSON/XML manifests for database ingestion.</p>
+      </div>
+      <div class="step">
+        <h3>04. STORAGE & RETURN</h3>
+        <p>Cold storage archival of physical media. Secure cloud delivery of digital assets.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>&copy; 2024 SPLICE STUDIO. ALL RIGHTS RESERVED.</div>
+    <div class="footer-links">
+      <a href="#">CONTACT</a>
+      <a href="#">PRIVACY PROTOCOL</a>
+      <a href="#">TERMS OF SERVICE</a>
+    </div>
+  </footer>
+
+<script>
+  // Generate Filmstrip Frames
+  const strip = document.getElementById('strip');
+  const frameCount = 20; // Total frames in loop
+  
+  // Create enough frames to fill 2x screen width for seamless loop
+  for (let i = 0; i < frameCount * 2; i++) {
+    const frame = document.createElement('div');
+    frame.className = 'frame';
+    
+    // Add splice effect randomly
+    if (Math.random() > 0.7) {
+      frame.classList.add('spliced');
+    }
+
+    // Randomize internal "data" visualization
+    const dataBlock = document.createElement('div');
+    dataBlock.className = 'data-block';
+    
+    // Simple random bar generation
+    for(let j=0; j<5; j++) {
+      const row = document.createElement('div');
+      row.className = 'data-row';
+      row.style.width = (Math.random() * 60 + 40) + '%';
+      dataBlock.appendChild(row);
+    }
+    
+    // Add barcode occasionally
+    if (Math.random() > 0.5) {
+      const barcode = document.createElement('div');
+      barcode.className = 'barcode';
+      dataBlock.appendChild(barcode);
+    }
+
+    frame.appendChild(dataBlock);
+    strip.appendChild(frame);
+  }
+
+  // Scroll Interaction Logic
+  let ticking = false;
+  
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      window.requestAnimationFrame(() => {
+        handleScroll();
+        ticking = false;
+      });
+      ticking = true;
+    }
+  });
+
+  function handleScroll() {
+    const scrollY = window.scrollY;
+    // Map scroll position to horizontal translation
+    // Factor 0.5 determines speed ratio relative to vertical scroll
+    const translateX = -(scrollY * 0.5);
+    
+    // We apply this transform directly. 
+    // Note: CSS animation handles the idle drift. 
+    // To combine them perfectly without conflict, we usually wrap the track in another div 
+    // or use complex math. For this demo, we rely on the CSS animation for the "base" movement
+    // and simple parallax for the feel.
+    
+    // Advanced implementation note: 
+    // If you want strict control, remove CSS animation and calculate everything in JS.
+    // Here we add a slight tilt/scale based on scroll for "mechanical" feel:
+    const rotation = Math.sin(scrollY / 500) * 0.5;
+    strip.style.transform = `translateX(${translateX}px) rotate(${rotation}deg)`;
+  }
+</script>
+
+</body>
+</html>

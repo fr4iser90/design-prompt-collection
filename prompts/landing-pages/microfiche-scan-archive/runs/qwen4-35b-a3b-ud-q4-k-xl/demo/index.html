@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MicroSearch — Microfiche Scan Archive</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --void: #000000;
+  --paper: #ffffff;
+  --grey: #cccccc;
+  --amber: #ffb703;
+  --amber-dim: rgba(255, 183, 3, 0.15);
+  --amber-glow: rgba(255, 183, 3, 0.4);
+}
+
+html { font-size: 16px; scroll-behavior: smooth; }
+
+body {
+  background: var(--void);
+  color: var(--paper);
+  font-family: 'Roboto Mono', monospace;
+  overflow-x: hidden;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* ── SCANLINE OVERLAY ── */
+.scanline-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+.scanline-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(255,255,255,0.03) 2px,
+    rgba(255,255,255,0.03) 4px
+  );
+}
+
+.scanline-overlay::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  height: 80px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(255,255,255,0.04),
+    transparent
+  );
+  animation: scanMove 6s linear infinite;
+}
+
+@keyframes scanMove {
+  0% { top: -80px; }
+  100% { top: calc(100vh + 80px); }
+}
+
+/* ── CRT CURVATURE VIGNETTE ── */
+.crt-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 60%,
+    rgba(0,0,0,0.6) 100%
+  );
+}
+
+/* ── NAVIGATION ── */
+nav {
+  position: fixed;
+  top: 0;
+  left: 0; right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem 2.5rem;
+  mix-blend-mode: difference;
+}
+
+.nav-logo {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.nav-links {
+  display: flex;
+  gap: 2rem;
+  list-style: none;
+}
+
+.nav-links a {
+  color: var(--grey);
+  text-decoration: none;
+  font-size: 0.75rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  transition: color 0.2s;
+}
+
+.nav-links a:hover { color: var(--amber); }
+
+/* ── HERO ── */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6rem 2rem 4rem;
+  position: relative;
+}
+
+/* Abstract blurred text pages behind hero */
+.hero-bg-text {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+.text-block {
+  position: absolute;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 0.65rem;
+  line-height: 1.6;
+  color: var(--paper);
+  white-space: pre;
+  user-select: none;
+}
+
+.text-block:nth-child(1) {
+  top: 10%; left: 5%;
+  filter: blur(3px);
+  transform: rotate(-2deg);
+  animation: focusDrift1 12s ease-in-out infinite;
+}
+.text-block:nth-child(2) {
+  top: 30%; right: 8%;
+  filter: blur(1px);
+  transform: rotate(1deg);
+  animation: focusDrift2 10s ease-in-out infinite;
+}
+.text-block:nth-child(3) {
+  bottom: 15%; left: 15%;
+  filter: blur(2px);
+  transform: rotate(-1deg);
+  animation: focusDrift3 14s ease-in-out infinite;
+}
+.text-block:nth-child(4) {
+  top: 55%; right: 20%;
+  filter: blur(4px);
+  animation: focusDrift4 11s ease-in-out infinite;
+}
+
+@keyframes focusDrift1 {
+  0%, 100% { filter: blur(3px); opacity: 0.04; }
+  50% { filter: blur(0.5px); opacity: 0.07; }
+}
+@keyframes focusDrift2 {
+  0%, 100% { filter: blur(1px); opacity: 0.05; }
+  50% { filter: blur(3px); opacity: 0.03; }
+}
+@keyframes focusDrift3 {
+  0%, 100% { filter: blur(2px); opacity: 0.03; }
+  50% { filter: blur(0px); opacity: 0.06; }
+}
+@keyframes focusDrift4 {
+  0%, 100% { filter: blur(4px); opacity: 0.03; }
+  50% { filter: blur(1px); opacity: 0.06; }
+}
+
+/* ── BRAND TITLE ── */
+.brand-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: clamp(3rem, 8vw, 7rem);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  line-height: 0.95;
+  text-align: center;
+  margin-bottom: 0.5rem;
+  position: relative;
+}
+
+.brand-title .glow-char {
+  display: inline-block;
+  animation: charFlicker 4s ease-in-out infinite;
+}
+
+@keyframes charFlicker {
+  0%, 95%, 100% { opacity: 1; }
+  96% { opacity: 0.8; }
+  97% { opacity: 1; }
+  98% { opacity: 0.7; }
+}
+
+.hero-subtitle {
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--grey);
+  text-align: center;
+  margin-bottom: 3.5rem;
+}
+
+/* ── SEARCH BAR (Microfiche Reader) ── */
+.reader-frame {
+  width: 100%;
+  max-width: 720px;
+  position: relative;
+}
+
+.reader-slot {
+  position: relative;
+  border: 2px solid var(--grey);
+  border-radius: 2px;
+  background: rgba(255,255,255,0.02);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.reader-slot::before {
+  content: '';
+  position: absolute;
+  top: -6px; left: 20px; right: 20px;
+  height: 2px;
+  background: linear-gradient(to right, transparent, var(--grey), transparent);
+  opacity: 0.3;
+}
+
+.reader-slot:focus-within {
+  border-color: var(--amber);
+  box-shadow: 
+    0 0 20px var(--amber-dim),
+    0 0 60px rgba(255, 183, 3, 0.08),
+    inset 0 0 30px rgba(255, 183, 3, 0.03);
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  padding: 0 1.25rem;
+}
+
+.search-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--grey);
+  margin-right: 1rem;
+  flex-shrink: 0;
+  transition: background 0.3s, box-shadow 0.3s;
+}
+
+.reader-slot:focus-within .search-indicator {
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber-glow);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+#search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--amber);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 1.15rem;
+  padding: 1.15rem 0;
+  letter-spacing: 0.05em;
+  caret-color: var(--amber);
+}
+
+#search-input::placeholder {
+  color: rgba(255, 183, 3, 0.25);
+}
+
+.search-btn {
+  background: transparent;
+  border: 1px solid var(--grey);
+  color: var(--paper);
+  font-family: 'Roboto Mono', monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 0.5rem 1.25rem;
+  cursor: pointer;
+  margin-left: 1rem;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.search-btn:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+  box-shadow: 0 0 12px var(--amber-dim);
+}
+
+.reader-label {
+  position: absolute;
+  bottom: -1.75rem;
+  left: 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--grey);
+  opacity: 0.5;
+}
+
+.reader-counter {
+  position: absolute;
+  bottom: -1.75rem;
+  right: 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  color: var(--grey);
+  opacity: 0.5;
+}
+
+/* ── STATS ROW ── */
+.stats-row {
+  display: flex;
+  gap: 3rem;
+  margin-top: 4rem;
+  margin-bottom: 1rem;
+}
+
+.stat {
+  text-align: center;
+}
+
+.stat-number {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 1.5rem;
+  display: block;
+  letter-spacing: 0.05em;
+}
+
+.stat-label {
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--grey);
+  margin-top: 0.25rem;
+}
+
+/* ── RESULTS SECTION ── */
+.results-section {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2rem 2rem 6rem;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.results-section.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.results-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  padding-bottom: 0.75rem;
+}
+
+.results-count {
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+.results-count span {
+  color: var(--amber);
+}
+
+.results-sort {
+  font-size: 0.65rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--grey);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.results-sort:hover { color: var(--paper); }
+
+.fiche-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.25rem;
+}
+
+/* ── MICROFICHE CARD ── */
+.fiche-card {
+  border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(255,255,255,0.02);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.fiche-card:hover {
+  transform: scale(1.02);
+  border-color: var(--amber);
+}
+
+.fiche-card:hover .fiche-preview {
+  filter: blur(0px);
+  opacity: 0.9;
+}
+
+.fiche-card-inner {
+  display: flex;
+  gap: 0;
+}
+
+.fiche-preview {
+  width: 100px;
+  min-height: 140px;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.04);
+  border-right: 1px solid rgba(255,255,255,0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  filter: blur(1.5px);
+  opacity: 0.6;
+  transition: filter 0.4s ease, opacity 0.4s ease;
+}
+
+.fiche-preview-lines {
+  width: 70%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fiche-preview-line {
+  height: 2px;
+  background: var(--grey);
+  opacity: 0.4;
+}
+
+.fiche-preview-line:nth-child(odd) { width: 100%; }
+.fiche-preview-line:nth-child(even) { width: 75%; }
+.fiche-preview-line:nth-child(3n) { width: 90%; }
+
+.fiche-meta {
+  padding: 1rem 1.25rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.fiche-id {
+  font-size: 0.55rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin-bottom: 0.4rem;
+  opacity: 0.7;
+}
+
+.fiche-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.4rem;
+  line-height: 1.3;
+}
+
+.fiche-desc {
+  font-size: 0.65rem;
+  line-height: 1.6;
+  color: var(--grey);
+  margin-bottom: 0.6rem;
+}
+
+.fiche-tags {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.fiche-tag {
+  font-size: 0.5rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--grey);
+  border: 1px solid rgba(255,255,255,0.12);
+  padding: 0.2rem 0.5rem;
+}
+
+.fiche-card-status {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--amber);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.fiche-card:hover .fiche-card-status {
+  opacity: 1;
+}
+
+/* ── FOOTER ── */
+footer {
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 2rem 2.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.6rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+/* ── CRT FLICKER on typing ── */
+@keyframes crtFlicker {
+  0% { opacity: 1; }
+  5% { opacity: 0.85; }
+  10% { opacity: 1; }
+  15% { opacity: 0.9; }
+  20% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+.typing-flicker {
+  animation: crtFlicker 0.15s steps(1);
+}
+
+/* ── FOCUS REVEAL ANIMATION ── */
+@keyframes focusReveal {
+  0% { filter: blur(8px); opacity: 0; }
+  100% { filter: blur(0px); opacity: 1; }
+}
+
+.fiche-card.reveal {
+  animation: focusReveal 0.5s ease forwards;
+}
+
+.fiche-card.reveal:nth-child(1) { animation-delay: 0.05s; }
+.fiche-card.reveal:nth-child(2) { animation-delay: 0.12s; }
+.fiche-card.reveal:nth-child(3) { animation-delay: 0.19s; }
+.fiche-card.reveal:nth-child(4) { animation-delay: 0.26s; }
+.fiche-card.reveal:nth-child(5) { animation-delay: 0.33s; }
+.fiche-card.reveal:nth-child(6) { animation-delay: 0.40s; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 768px) {
+  nav { padding: 1rem 1.25rem; }
+  .nav-links { gap: 1rem; }
+  .nav-links a { font-size: 0.65rem; }
+  
+  .hero { padding: 5rem 1.25rem 3rem; }
+  
+  .brand-title {
+    font-size: clamp(2.2rem, 10vw, 4rem);
+  }
+  
+  .hero-subtitle {
+    font-size: 0.65rem;
+    margin-bottom: 2.5rem;
+  }
+  
+  .search-row { padding: 0 0.75rem; }
+  
+  #search-input {
+    font-size: 0.9rem;
+    padding: 0.9rem 0;
+  }
+  
+  .search-btn {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.6rem;
+    margin-left: 0.5rem;
+  }
+  
+  .stats-row { gap: 1.5rem; }
+  .stat-number { font-size: 1.2rem; }
+  
+  .fiche-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .results-section { padding: 1.5rem 1.25rem 4rem; }
+  
+  footer {
+    flex-direction: column;
+    gap: 0.5rem;
+    text-align: center;
+    padding: 1.5rem 1.25rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .nav-links { display: none; }
+  .fiche-preview { width: 70px; min-height: 110px; }
+}
+
+/* ── PREFERS REDUCED MOTION ── */
+@media (prefers-reduced-motion: reduce) {
+  .scanline-overlay::after { animation: none; display: none; }
+  .scanline-overlay::before { opacity: 0.02; }
+  
+  .text-block { animation: none !important; }
+  
+  .brand-title .glow-char { animation: none; }
+  
+  .search-indicator { animation: none !important; }
+  
+  .typing-flicker { animation: none; }
+  
+  .fiche-card { transition: none; }
+  .fiche-card:hover { transform: none; }
+  
+  .fiche-card.reveal {
+    animation: none;
+    opacity: 1;
+    filter: none;
+  }
+  
+  .results-section {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+  
+  .fiche-preview { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Scanline Overlay -->
+<div class="scanline-overlay" aria-hidden="true"></div>
+<div class="crt-vignette" aria-hidden="true"></div>
+
+<!-- Navigation -->
+<nav>
+  <a href="#" class="nav-logo">MicroSearch</a>
+  <ul class="nav-links">
+    <li><a href="#archive">Archive</a></li>
+    <li><a href="#collections">Collections</a></li>
+    <li><a href="#about">About</a></li>
+  </ul>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <!-- Background abstract text blocks -->
+  <div class="hero-bg-text" aria-hidden="true">
+    <div class="text-block">REC 0041 ██ PAGE 12 OF 48
+INDEX REF: 7A-2201-B
+CATALOG ENTRY VERIFIED
+───────────────────────
+SUBJECT: LAND REGISTRY
+VOL VII, SERIAL 0034
+DATE: 14 MAR 1962
+STATUS: ARCHIVED
+MICROFORM ID: MF-0091
+REEL POSITION: 2204-F
+SCAN RESOLUTION: 400DPI
+QUALITY INDEX: 9.2/10
+───────────────────────
+END OF RECORD BLOCK
+NEXT: CONTINUATION SHEET
+REFERENCE CODE: LR-7742
+CROSS-INDEX: ACTIVE
+ANNOTATIONS: 3 FOUND</div>
+    <div class="text-block">DEPOSIT LOG — SERIES C
+ORIGINATING DEPT: CIVIL
+ACCESSION DATE: 03-1958
+MEDIA: SILVER HALIDE FILM
+CONDITION: FAIR / LEGIBLE
+FRAMES SCANNED: 1,204
+DEFECTS NOTED: 7
+RESTORATION: PARTIAL
+OCR CONFIDENCE: 94.2%
+LANGUAGE: ENGLISH
+SCRIPT: TYPEWRITTEN
+HANDWRITING: PRESENT
+STAMPS: 2 OFFICIAL
+SEALS: 1 WAX IMPRESSION</div>
+    <div class="text-block">ARCHIVAL METADATA
+COLLECTION: MUNICIPAL
+SUB-COLLECTION: TAX RECORDS
+BOX: 14 FOLDER: 7B
+INVENTORY NO: 00441-A
+RETENTION: PERMANENT
+ACCESS: RESTRICTED
+DIGITIZED: 2024-01-15
+OPERATOR: SYS-AUTO-07
+VERIFICATION: PASSED
+QUALITY: STANDARD
+FORMAT: TIFF + PDF/A
+CHECKSUM: VALIDATED</div>
+    <div class="text-block">TRANSCRIPTION LAYER
+SEGMENT 1 OF 12
+CONFIDENCE THRESHOLD: 0.92
+ENTITY RECOGNITION: ON
+NAME DETECTION: ACTIVE
+PLACE DETECTION: ACTIVE
+DATE PARSING: ISO 8601
+STRUCTURE ANALYSIS: TABLE
+COLUMN DETECT: YES
+ROW COUNT: 24
+HEADER ROW: IDENTIFIED
+FOOTNOTE MARKERS: 6</div>
+  </div>
+
+  <h1 class="brand-title" id="brand-title">MicroSearch</h1>
+  <p class="hero-subtitle">Digitize · Index · Retrieve</p>
+
+  <!-- Search Bar -->
+  <div class="reader-frame">
+    <div class="reader-slot" id="reader-slot">
+      <div class="search-row">
+        <div class="search-indicator" aria-hidden="true"></div>
+        <input 
+          type="text" 
+          id="search-input" 
+          placeholder="" 
+          autocomplete="off"
+          aria-label="Search the microfiche archive"
+        />
+        <button class="search-btn" id="search-btn" aria-label="Search">Scan</button>
+      </div>
+    </div>
+    <span class="reader-label">Reader Unit MR-7 // Slot Active</span>
+    <span class="reader-counter" id="reader-counter">READY</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat">
+      <span class="stat-number" data-target="2400000" data-suffix="+">0</span>
+      <span class="stat-label">Pages Scanned</span>
+    </div>
+    <div class="stat">
+      <span class="stat-number" data-target="18400" data-suffix="">0</span>
+      <span class="stat-label">Archives Indexed</span>
+    </div>
+    <div class="stat">
+      <span class="stat-number" data-target="196" data-suffix="">0</span>
+      <span class="stat-label">Partner Libraries</span>
+    </div>
+  </div>
+</section>
+
+<!-- Results -->
+<section class="results-section" id="results-section">
+  <div class="results-header">
+    <div class="results-count"><span id="result-count-num">6</span> records found</div>
+    <div class="results-sort">Sort by relevance ▾</div>
+  </div>
+  <div class="fiche-grid" id="fiche-grid">
+    <!-- Cards injected by JS -->
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <span>&copy; 2024 MicroSearch Archive Systems</span>
+  <span>All scans verified &amp; indexed</span>
+</footer>
+
+<script>
+(function() {
+  // ── TYPING EFFECT ──
+  const input = document.getElementById('search-input');
+  const readerSlot = document.getElementById('reader-slot');
+  const counter = document.getElementById('reader-counter');
+  const resultsSection = document.getElementById('results-section');
+  const ficheGrid = document.getElementById('fiche-grid');
+  const searchBtn = document.getElementById('search-btn');
+
+  const phrases = [
+    'land registry deeds 1960...',
+    'municipal tax records series C...',
+    'civil war pension files...',
+    'immigration manifests port of...'
+  ];
+
+  let phraseIndex = 0;
+  let charIndex = 0;
+  let isDeleting = false;
+  let typeTimeout;
+  let userInteracted = false;
+
+  function typeLoop() {
+    if (userInteracted) return;
+
+    const currentPhrase = phrases[phraseIndex];
+
+    if (!isDeleting) {
+      input.value = currentPhrase.substring(0, charIndex + 1);
+      charIndex++;
+      
+      if (charIndex >= currentPhrase.length) {
+        isDeleting = true;
+        typeTimeout = setTimeout(typeLoop, 2500);
+        return;
+      }
+      typeTimeout = setTimeout(typeLoop, 60 + Math.random() * 40);
+    } else {
+      input.value = currentPhrase.substring(0, charIndex - 1);
+      charIndex--;
+
+      if (charIndex <= 0) {
+        isDeleting = false;
+        phraseIndex = (phraseIndex + 1) % phrases.length;
+        typeTimeout = setTimeout(typeLoop, 500);
+        return;
+      }
+      typeTimeout = setTimeout(typeLoop, 30);
+    }
+  }
+
+  // Start typing after a short delay
+  setTimeout(typeLoop, 1200);
+
+  // Stop typing on user interaction
+  input.addEventListener('focus', () => {
+    userInteracted = true;
+    clearTimeout(typeTimeout);
+    input.value = '';
+    counter.textContent = 'INPUT ACTIVE';
+  });
+
+  input.addEventListener('blur', () => {
+    if (!input.value) {
+      counter.textContent = 'READY';
+    }
+  });
+
+  // CRT flicker on keypress
+  input.addEventListener('keydown', () => {
+    readerSlot.classList.remove('typing-flicker');
+    void readerSlot.offsetWidth; // reflow
+    readerSlot.classList.add('typing-flicker');
+  });
+
+  // ── SAMPLE DATA ──
+  const sampleRecords = [
+    {
+      id: 'MF-0091-A',
+      title: 'Land Registry Deeds — County Durham',
+      desc: 'Serial volume VII covering transfers and encumbrances for parishes in the eastern division.',
+      tags: ['Registry', '1960–1964', 'Deeds']
+    },
+    {
+      id: 'MF-0144-C',
+      title: 'Municipal Tax Assessment Roll',
+      desc: 'Series C assessment records including property valuations and payment histories.',
+      tags: ['Tax Records', '1955–1960', 'Series C']
+    },
+    {
+      id: 'MF-0217-K',
+      title: 'Civil War Pension Application Files',
+      desc: 'Indexed applications with attached medical certificates and commanding officer affidavits.',
+      tags: ['Pensions', '1890–1915', 'Military']
+    },
+    {
+      id: 'MF-0302-B',
+      title: 'Immigration Manifest — Port of Ellis Island',
+      desc: 'Passenger arrival logs with country of origin, shipping vessel, and final destination.',
+      tags: ['Immigration', '1900–1924', 'Manifests']
+    },
+    {
+      id: 'MF-0088-D',
+      title: 'Parish Baptism Registers Volume XII',
+      desc: 'Transcribed baptismal entries with godparent names and parental occupation details.',
+      tags: ['Parish Records', '1847–1862', 'Baptisms']
+    },
+    {
+      id: 'MF-0455-F',
+      title: 'Industrial Patent Filings — Textile Division',
+      desc: 'Technical drawings and claims for weaving machinery innovations filed between 1880–1910.',
+      tags: ['Patents', '1880–1910', 'Industrial']
+    }
+  ];
+
+  function renderCards(records) {
+    ficheGrid.innerHTML = '';
+    records.forEach((rec, i) => {
+      const card = document.createElement('div');
+      card.className = 'fiche-card';
+      card.style.opacity = '0';
+      card.innerHTML = `
+        <div class="fiche-card-status"></div>
+        <div class="fiche-card-inner">
+          <div class="fiche-preview" aria-hidden="true">
+            <div class="fiche-preview-lines">
+              ${Array.from({length: 12}, (_, j) => `<div class="fiche-preview-line" style="width:${60 + Math.random()*40}%"></div>`).join('')}
+            </div>
+          </div>
+          <div class="fiche-meta">
+            <div class="fiche-id">${rec.id}</div>
+            <div class="fiche-title">${rec.title}</div>
+            <div class="fiche-desc">${rec.desc}</div>
+            <div class="fiche-tags">
+              ${rec.tags.map(t => `<span class="fiche-tag">${t}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      ficheGrid.appendChild(card);
+
+      // Staggered reveal
+      setTimeout(() => {
+        card.classList.add('reveal');
+      }, 80 + i * 70);
+    });
+  }
+
+  // Initial render
+  renderCards(sampleRecords);
+
+  // Show results after a moment
+  setTimeout(() => {
+    resultsSection.classList.add('visible');
+  }, 800);
+
+  // Search button
+  searchBtn.addEventListener('click', () => {
+    triggerSearch();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      triggerSearch();
+    }
+  });
+
+  function triggerSearch() {
+    counter.textContent = 'SCANNING...';
+    readerSlot.style.borderColor = 'var(--amber)';
+
+    // Blur effect then reveal
+    ficheGrid.style.filter = 'blur(6px)';
+    ficheGrid.style.transition = 'filter 0.3s ease';
+
+    setTimeout(() => {
+      // Shuffle and pick subset to simulate different results
+      const shuffled = [...sampleRecords].sort(() => Math.random() - 0.5);
+      const count = 3 + Math.floor(Math.random() * 4);
+      const selected = shuffled.slice(0, count);
+
+      document.getElementById('result-count-num').textContent = count;
+      renderCards(selected);
+
+      ficheGrid.style.filter = 'blur(0px)';
+      counter.textContent = `${count} RECORDS`;
+
+      setTimeout(() => {
+        resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }, 600);
+  }
+
+  // ── STAT COUNTER ANIMATION ──
+  const statNumbers = document.querySelectorAll('.stat-number');
+  let statsAnimated = false;
+
+  function animateStats() {
+    if (statsAnimated) return;
+    statsAnimated = true;
+
+    statNumbers.forEach(el => {
+      const target = parseInt(el.dataset.target);
+      const suffix = el.dataset.suffix || '';
+      const duration = 2000;
+      const start = performance.now();
+
+      function update(now) {
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.floor(eased * target);
+
+        if (target >= 1000000) {
+          el.textContent = (current / 1000000).toFixed(1) + 'M' + suffix;
+        } else if (target >= 1000) {
+          el.textContent = current.toLocaleString() + suffix;
+        } else {
+          el.textContent = current + suffix;
+        }
+
+        if (progress < 1) {
+          requestAnimationFrame(update);
+        }
+      }
+
+      requestAnimationFrame(update);
+    });
+  }
+
+  // Observe stats
+  const statsObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        animateStats();
+        statsObserver.disconnect();
+      }
+    });
+  }, { threshold: 0.5 });
+
+  if (statNumbers.length > 0) {
+    statsObserver.observe(statNumbers[0].closest('.stats-row'));
+  }
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoltEdge — High Voltage Grid Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Fira+Code:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #1a1a1a;
+  --hazard: #ffd700;
+  --text: #ffffff;
+  --alert: #ff4500;
+  --deep-black: #000000;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+  line-height: 1.6;
+}
+
+/* ── Electrical Arc Canvas ── */
+#arcCanvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ── Power Surge Flash ── */
+.surge-flash {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.05s;
+}
+.surge-flash.active {
+  opacity: 1;
+  animation: surgeAnim 0.3s ease-out forwards;
+}
+@keyframes surgeAnim {
+  0% { opacity: 1; box-shadow: inset 0 0 80px rgba(255,215,0,0.6), inset 0 0 200px rgba(255,69,0,0.3); }
+  100% { opacity: 0; box-shadow: inset 0 0 0 transparent; }
+}
+
+/* ── Hazard Stripe Dividers ── */
+.hazard-divider {
+  width: 100%;
+  height: 40px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--hazard) 0px,
+    var(--hazard) 20px,
+    var(--deep-black) 20px,
+    var(--deep-black) 40px
+  );
+  position: relative;
+  z-index: 2;
+}
+.hazard-divider.thin { height: 12px; }
+.hazard-divider.skewed {
+  transform: skewY(-1.5deg);
+  margin-top: -20px;
+  margin-bottom: -20px;
+}
+
+/* ── Navigation ── */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 40px;
+  background: rgba(26,26,26,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 2px solid var(--hazard);
+}
+.nav-brand {
+  font-weight: 900;
+  font-size: 1.4rem;
+  letter-spacing: -0.5px;
+  color: var(--hazard);
+  text-transform: uppercase;
+}
+.nav-brand span { color: var(--text); }
+.nav-links { display: flex; gap: 28px; list-style: none; }
+.nav-links a {
+  color: var(--text);
+  text-decoration: none;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  position: relative;
+  transition: color 0.2s;
+}
+.nav-links a:hover { color: var(--hazard); }
+.nav-links a::after {
+  content: '';
+  position: absolute;
+  bottom: -4px; left: 0;
+  width: 0; height: 2px;
+  background: var(--hazard);
+  transition: width 0.2s;
+}
+.nav-links a:hover::after { width: 100%; }
+
+/* ── Danger Badge ── */
+.danger-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--hazard);
+  color: var(--deep-black);
+  font-family: 'Fira Code', monospace;
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  padding: 6px 16px;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.danger-badge svg { flex-shrink: 0; }
+
+/* ── Hero Section ── */
+.hero {
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 140px 40px 80px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.hero-overline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.hero h1 {
+  font-size: clamp(3rem, 8vw, 7rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -3px;
+  text-transform: uppercase;
+  margin-bottom: 32px;
+  clip-path: inset(0 100% 0 0);
+  animation: cutReveal 0.6s cubic-bezier(0.77, 0, 0.175, 1) 0.3s forwards;
+}
+@keyframes cutReveal {
+  to { clip-path: inset(0 0 0 0); }
+}
+.hero h1 .highlight { color: var(--hazard); }
+.hero-sub {
+  font-family: 'Fira Code', monospace;
+  font-size: clamp(0.85rem, 1.5vw, 1.05rem);
+  color: rgba(255,255,255,0.7);
+  max-width: 540px;
+  margin-bottom: 40px;
+  opacity: 0;
+  transform: translateX(-30px);
+  animation: slideIn 0.5s ease-out 0.7s forwards;
+}
+@keyframes slideIn {
+  to { opacity: 1; transform: translateX(0); }
+}
+.hero-actions {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  opacity: 0;
+  animation: slideIn 0.5s ease-out 0.9s forwards;
+}
+
+/* ── Buttons with Spark ── */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 32px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  transition: transform 0.15s, box-shadow 0.15s;
+  overflow: visible;
+}
+.btn-primary {
+  background: var(--hazard);
+  color: var(--deep-black);
+}
+.btn-primary:hover {
+  transform: scale(1.03);
+  box-shadow: 0 0 30px rgba(255,215,0,0.4);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid var(--text);
+  clip-path: none;
+}
+.btn-secondary:hover {
+  border-color: var(--hazard);
+  color: var(--hazard);
+}
+
+.spark-container {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.spark {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: var(--hazard);
+  border-radius: 0;
+  pointer-events: none;
+  animation: sparkFly 0.4s ease-out forwards;
+}
+@keyframes sparkFly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(0); }
+}
+
+/* ── Stats Bar ── */
+.stats-bar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1px;
+  background: rgba(255,215,0,0.15);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.stat-item {
+  background: var(--bg);
+  padding: 32px 28px;
+  text-align: center;
+}
+.stat-value {
+  font-family: 'Fira Code', monospace;
+  font-size: 2.2rem;
+  font-weight: 700;
+  color: var(--hazard);
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.stat-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: rgba(255,255,255,0.5);
+}
+
+/* ── Features Section ── */
+.section {
+  position: relative;
+  z-index: 2;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 100px 40px;
+}
+.section-label {
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  color: var(--hazard);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.section-label::before {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 2px;
+  background: var(--hazard);
+}
+.section h2 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-weight: 900;
+  letter-spacing: -1px;
+  line-height: 1.1;
+  margin-bottom: 48px;
+  text-transform: uppercase;
+}
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 2px;
+}
+.feature-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  padding: 40px 32px;
+  position: relative;
+  transition: background 0.3s, border-color 0.3s;
+  clip-path: inset(0 0 0 0);
+}
+.feature-card:hover {
+  background: rgba(255,215,0,0.04);
+  border-color: rgba(255,215,0,0.2);
+}
+.feature-icon {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hazard);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+.feature-icon svg { width: 24px; height: 24px; }
+.feature-card h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.feature-card p {
+  font-size: 0.9rem;
+  color: rgba(255,255,255,0.6);
+  line-height: 1.7;
+}
+
+/* ── Terminal / Data Block ── */
+.terminal-block {
+  background: #111;
+  border: 1px solid rgba(255,215,0,0.2);
+  padding: 32px;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.82rem;
+  line-height: 1.9;
+  max-width: 700px;
+  position: relative;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+}
+.terminal-block::before {
+  content: 'SYS://GRID_MONITOR';
+  position: absolute;
+  top: -10px;
+  left: 20px;
+  background: var(--bg);
+  padding: 0 10px;
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  color: var(--hazard);
+}
+.terminal-line { display: block; }
+.terminal-line .prompt { color: var(--hazard); }
+.terminal-line .value { color: var(--alert); }
+.terminal-line .ok { color: #00ff88; }
+.terminal-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 16px;
+  background: var(--hazard);
+  animation: blink 1s step-end infinite;
+  vertical-align: middle;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ── CTA Section ── */
+.cta-section {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 120px 40px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.cta-section h2 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -1px;
+  margin-bottom: 20px;
+  line-height: 1.05;
+}
+.cta-section p {
+  color: rgba(255,255,255,0.6);
+  margin-bottom: 36px;
+  font-size: 1rem;
+}
+
+/* ── Footer ── */
+footer {
+  position: relative;
+  z-index: 2;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 40px;
+  text-align: center;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.7rem;
+  color: rgba(255,255,255,0.35);
+  letter-spacing: 1px;
+}
+
+/* ── Scroll Reveal ── */
+.reveal {
+  opacity: 0;
+  transform: translateX(-40px);
+  transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  nav { padding: 12px 20px; }
+  .nav-links { display: none; }
+  .hero { padding: 120px 20px 60px; }
+  .section { padding: 60px 20px; }
+  .features-grid { grid-template-columns: 1fr; }
+  .cta-section { padding: 80px 20px; }
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+  .hero h1 { clip-path: inset(0 0 0 0); }
+  .hero-sub, .hero-actions { opacity: 1; transform: none; }
+  #arcCanvas { display: none; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="arcCanvas"></canvas>
+<div class="surge-flash" id="surgeFlash"></div>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-brand">Volt<span>Edge</span></div>
+  <ul class="nav-links">
+    <li><a href="#features">Systems</a></li>
+    <li><a href="#monitor">Monitor</a></li>
+    <li><a href="#deploy">Deploy</a></li>
+  </ul>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-overline">
+    <div class="danger-badge">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      DANGER: HIGH VOLTAGE
+    </div>
+  </div>
+  <h1>Control the<br><span class="highlight">Grid.</span></h1>
+  <p class="hero-sub">Real-time high-voltage grid management. Monitor transmission networks, predict failures, and orchestrate load distribution across continental-scale infrastructure.</p>
+  <div class="hero-actions">
+    <button class="btn btn-primary" onclick="triggerSurge()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      Initialize System
+    </button>
+    <a href="#features" class="btn btn-secondary">View Architecture</a>
+  </div>
+</section>
+
+<!-- Hazard Divider -->
+<div class="hazard-divider skewed"></div>
+
+<!-- Stats -->
+<div class="stats-bar">
+  <div class="stat-item reveal">
+    <div class="stat-value" data-target="847" data-suffix=" GW">0 GW</div>
+    <div class="stat-label">Capacity Managed</div>
+  </div>
+  <div class="stat-item reveal">
+    <div class="stat-value" data-target="99.97" data-suffix="%" data-decimal="true">0%</div>
+    <div class="stat-label">Uptime SLA</div>
+  </div>
+  <div class="stat-item reveal">
+    <div class="stat-value" data-target="12" data-suffix="ms">0ms</div>
+    <div class="stat-label">Response Time</div>
+  </div>
+  <div class="stat-item reveal">
+    <div class="stat-value" data-target="2400" data-suffix="+">0+</div>
+    <div class="stat-label">Nodes Online</div>
+  </div>
+</div>
+
+<!-- Hazard Divider -->
+<div class="hazard-divider thin"></div>
+
+<!-- Features -->
+<section class="section" id="features">
+  <div class="section-label reveal">Core Systems</div>
+  <h2 class="reveal">Built for the<br>Edge of Failure</h2>
+  <div class="features-grid">
+    <div class="feature-card reveal">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      </div>
+      <h3>Load Balancing</h3>
+      <p>Distribution algorithms that redistribute power across nodes in real-time, preventing cascade failures before they occur.</p>
+    </div>
+    <div class="feature-card reveal">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      </div>
+      <h3>Predictive Diagnostics</h3>
+      <p>ML-driven anomaly detection identifies degradation patterns weeks before critical failure thresholds are breached.</p>
+    </div>
+    <div class="feature-card reveal">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+      </div>
+      <h3>Substation Control</h3>
+      <p>Direct SCADA integration for remote operation of switching equipment across distributed substations.</p>
+    </div>
+    <div class="feature-card reveal">
+      <div class="feature-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      </div>
+      <h3>Outage Response</h3>
+      <p>Automated isolation protocols that contain fault zones and reroute power within milliseconds of detection.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Hazard Divider -->
+<div class="hazard-divider"></div>
+
+<!-- Terminal / Monitor -->
+<section class="section" id="monitor">
+  <div class="section-label reveal">Live Telemetry</div>
+  <h2 class="reveal">System Monitor</h2>
+  <div class="terminal-block reveal">
+    <span class="terminal-line"><span class="prompt">$</span> voltedge status --network all</span>
+    <span class="terminal-line"><span class="prompt">→</span> Nodes online: <span class="ok">2,417/2,417</span></span>
+    <span class="terminal-line"><span class="prompt">→</span> Total load: <span class="value">847.3 GW</span></span>
+    <span class="terminal-line"><span class="prompt">→</span> Frequency: <span class="ok">60.00 Hz</span></span>
+    <span class="terminal-line"><span class="prompt">→</span> Fault zones: <span class="ok">NONE DETECTED</span></span>
+    <span class="terminal-line"><span class="prompt">→</span> Last incident: 847d ago — Sector 7G</span>
+    <span class="terminal-line"><span class="prompt">$</span> <span class="terminal-cursor"></span></span>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section" id="deploy">
+  <div class="danger-badge" style="margin: 0 auto 24px;">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    SYSTEM READY
+  </div>
+  <h2 class="reveal">Power Demands<br>Precision</h2>
+  <p class="reveal">Deploy VoltEdge across your transmission network. Enterprise onboarding includes full SCADA integration and 24/7 operations support.</p>
+  <button class="btn btn-primary reveal" onclick="triggerSurge()" style="font-size:1rem; padding: 18px 48px;">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    Request Access
+  </button>
+</section>
+
+<!-- Footer -->
+<footer>
+  <p>⚡ VOLTEDGE SYSTEMS © 2024 — CLASSIFIED INFRASTRUCTURE SOFTWARE — UNAUTHORIZED ACCESS PROHIBITED</p>
+</footer>
+
+<script>
+// ── Electrical Arc Background ──
+const canvas = document.getElementById('arcCanvas');
+const ctx = canvas.getContext('2d');
+let arcs = [];
+let animFrame;
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+class Arc {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.startX = Math.random() * canvas.width;
+    this.startY = Math.random() * canvas.height;
+    this.segments = [];
+    this.life = 0;
+    this.maxLife = 10 + Math.random() * 20;
+    this.opacity = 0;
+    this.color = Math.random() > 0.5 ? '255,215,0' : '255,255,255';
+    
+    let x = this.startX, y = this.startY;
+    const numSegs = 5 + Math.floor(Math.random() * 10);
+    const angle = Math.random() * Math.PI * 2;
+    for (let i = 0; i < numSegs; i++) {
+      const len = 10 + Math.random() * 40;
+      const a = angle + (Math.random() - 0.5) * 1.2;
+      x += Math.cos(a) * len;
+      y += Math.sin(a) * len;
+      this.segments.push({ x, y });
+    }
+  }
+  update() {
+    this.life++;
+    if (this.life < 3) {
+      this.opacity = this.life / 3;
+    } else if (this.life > this.maxLife - 3) {
+      this.opacity = (this.maxLife - this.life) / 3;
+    }
+    if (this.life >= this.maxLife) this.reset();
+  }
+  draw() {
+    if (this.opacity <= 0) return;
+    ctx.beginPath();
+    ctx.moveTo(this.startX, this.startY);
+    for (const seg of this.segments) {
+      ctx.lineTo(seg.x, seg.y);
+    }
+    ctx.strokeStyle = `rgba(${this.color},${this.opacity * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    
+    // Glow
+    ctx.strokeStyle = `rgba(${this.color},${this.opacity * 0.1})`;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+}
+
+if (!prefersReducedMotion) {
+  for (let i = 0; i < 8; i++) {
+    const arc = new Arc();
+    arc.life = Math.floor(Math.random() * arc.maxLife);
+    arcs.push(arc);
+  }
+
+  function animateArcs() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const arc of arcs) {
+      arc.update();
+      arc.draw();
+    }
+    animFrame = requestAnimationFrame(animateArcs);
+  }
+  animateArcs();
+}
+
+// ── Spark Effect on Buttons ──
+document.querySelectorAll('.btn').forEach(btn => {
+  btn.addEventListener('mouseenter', (e) => {
+    createSparks(e.currentTarget);
+  });
+});
+
+function createSparks(element) {
+  const rect = element.getBoundingClientRect();
+  const container = document.createElement('div');
+  container.className = 'spark-container';
+  container.style.position = 'fixed';
+  container.style.left = rect.left + 'px';
+  container.style.top = rect.top + 'px';
+  container.style.width = rect.width + 'px';
+  container.style.height = rect.height + 'px';
+  container.style.zIndex = '1000';
+  container.style.pointerEvents = 'none';
+  document.body.appendChild(container);
+
+  for (let i = 0; i < 8; i++) {
+    const spark = document.createElement('div');
+    spark.className = 'spark';
+    const sx = (Math.random() - 0.5) * 60;
+    const sy = (Math.random() - 0.5) * 60;
+    spark.style.setProperty('--sx', sx + 'px');
+    spark.style.setProperty('--sy', sy + 'px');
+    spark.style.left = Math.random() * 100 + '%';
+    spark.style.top = Math.random() * 100 + '%';
+    spark.style.background = Math.random() > 0.5 ? '#ffd700' : '#ff4500';
+    container.appendChild(spark);
+  }
+
+  setTimeout(() => container.remove(), 500);
+}
+
+// ── Power Surge Flash ──
+function triggerSurge() {
+  const flash = document.getElementById('surgeFlash');
+  flash.classList.remove('active');
+  void flash.offsetWidth;
+  flash.classList.add('active');
+  setTimeout(() => flash.classList.remove('active'), 400);
+}
+
+// ── Scroll Reveal ──
+const revealEls = document.querySelectorAll('.reveal');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.15 });
+revealEls.forEach(el => observer.observe(el));
+
+// ── Counter Animation ──
+function animateCounters() {
+  document.querySelectorAll('.stat-value[data-target]').forEach(el => {
+    const target = parseFloat(el.dataset.target);
+    const suffix = el.dataset.suffix || '';
+    const isDecimal = el.dataset.decimal === 'true';
+    const duration = 1500;
+    const start = performance.now();
+
+    function tick(now) {
+      const elapsed = now - start;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = target * eased;
+      
+      if (isDecimal) {
+        el.textContent = current.toFixed(2) + suffix;
+      } else {
+        el.textContent = Math.floor(current).toLocaleString() + suffix;
+      }
+      
+      if (progress < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+// Trigger counters when stats bar is visible
+const statsBar = document.querySelector('.stats-bar');
+const statsObserver = new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting) {
+    animateCounters();
+    statsObserver.disconnect();
+  }
+}, { threshold: 0.3 });
+statsObserver.observe(statsBar);
+</script>
+</body>
+</html>

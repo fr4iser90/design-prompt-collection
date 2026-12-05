@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oxidized Coin Valuation</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{
+  background:#0b0a09;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-family:'Inter',system-ui,sans-serif;color:#c8c0b4;
+  min-height:100vh;position:relative;
+}
+.bg-grain{
+  position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.035;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:128px 128px;
+}
+.vignette{
+  position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at 50% 48%,transparent 30%,rgba(8,7,6,.7) 100%);
+}
+.content{
+  position:relative;z-index:2;display:flex;flex-direction:column;
+  align-items:center;gap:clamp(16px,3vh,32px);padding:20px;
+}
+.brand{
+  font-family:'Cinzel',serif;font-weight:900;
+  font-size:clamp(11px,1.4vw,15px);letter-spacing:.35em;text-transform:uppercase;
+  color:#6b6358;text-align:center;
+}
+.coin-wrapper{
+  position:relative;
+  width:clamp(280px,55vmin,460px);
+  height:clamp(280px,55vmin,460px);
+  cursor:none;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:none;
+}
+canvas{
+  position:absolute;top:0;left:0;width:100%;height:100%;display:block;
+}
+#metalCanvas{z-index:1}
+#valueLayer{
+  z-index:2;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+#patinaCanvas{z-index:3}
+.cursor-glow{
+  position:fixed;pointer-events:none;z-index:100;
+  width:48px;height:48px;border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:radial-gradient(circle,rgba(255,240,200,.12) 0%,transparent 70%);
+  mix-blend-mode:screen;opacity:0;transition:opacity .3s;
+}
+.cursor-glow.active{opacity:1}
+.instruction{
+  font-size:clamp(11px,1.3vw,14px);color:#5a5347;letter-spacing:.15em;
+  text-transform:uppercase;text-align:center;
+  transition:opacity .8s ease;
+}
+.instruction.hidden{opacity:0;pointer-events:none}
+.progress-ring{
+  position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);
+  font-size:11px;letter-spacing:.12em;color:#4a453d;
+  opacity:0;transition:opacity .5s;z-index:10;pointer-events:none;
+  font-variant-numeric:tabular-nums;
+}
+.progress-ring.show{opacity:1}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition-duration:0s!important}
+}
+</style>
+</head>
+<body>
+
+<div class="bg-grain"></div>
+<div class="vignette"></div>
+
+<div class="content">
+  <div class="brand">Oxidized Coin Valuation</div>
+  <div class="coin-wrapper" id="coinWrapper">
+    <canvas id="metalCanvas"></canvas>
+    <canvas id="valueLayer"></canvas>
+    <canvas id="patinaCanvas"></canvas>
+    <div class="progress-ring" id="progressLabel"></div>
+  </div>
+  <div class="instruction" id="instruction">Rub to reveal the coin's true value</div>
+</div>
+
+<div class="cursor-glow" id="cursorGlow"></div>
+
+<script>
+(function(){
+  const wrapper = document.getElementById('coinWrapper');
+  const metalC = document.getElementById('metalCanvas');
+  const valueC = document.getElementById('valueLayer');
+  const patinaC = document.getElementById('patinaCanvas');
+  const instruction = document.getElementById('instruction');
+  const progressLabel = document.getElementById('progressLabel');
+  const cursorGlow = document.getElementById('cursorGlow');
+
+  const mCtx = metalC.getContext('2d');
+  const vCtx = valueC.getContext('2d');
+  const pCtx = patinaC.getContext('2d');
+
+  let W, H, R, cx, cy, dpr;
+  let mouseX = -999, mouseY = -999;
+  let isOver = false;
+  let cleanedRatio = 0;
+  let lastCleanTime = 0;
+  let regrowTimer = null;
+  let shineProgress = -1;
+  let shineTriggered = false;
+  let animFrame;
+  let noiseData = null;
+  const VALUE_TEXT = '$1,204.50';
+
+  function initSize(){
+    const rect = wrapper.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = rect.width;
+    H = rect.height;
+    R = Math.min(W, H) * 0.44;
+    cx = W / 2;
+    cy = H / 2;
+
+    [metalC, valueC, patinaC].forEach(c => {
+      c.width = W * dpr;
+      c.height = H * dpr;
+      c.style.width = W + 'px';
+      c.style.height = H + 'px';
+      c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+  }
+
+  // Generate noise texture data
+  function generateNoise(w, h){
+    const size = w * h;
+    const data = new Float32Array(size);
+    for(let i = 0; i < size; i++){
+      data[i] = Math.random();
+    }
+    // Simple blur pass for smoother noise
+    const blurred = new Float32Array(size);
+    for(let y = 0; y < h; y++){
+      for(let x = 0; x < w; x++){
+        let sum = 0, count = 0;
+        for(let dy = -2; dy <= 2; dy++){
+          for(let dx = -2; dx <= 2; dx++){
+            const nx = x + dx, ny = y + dy;
+            if(nx >= 0 && nx < w && ny >= 0 && ny < h){
+              sum += data[ny * w + nx];
+              count++;
+            }
+          }
+        }
+        blurred[y * w + x] = sum / count;
+      }
+    }
+    return blurred;
+  }
+
+  function drawMetal(lightX, lightY){
+    const ctx = mCtx;
+    ctx.clearRect(0, 0, W, H);
+
+    // Base coin shape with radial gradient (convex surface)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Base gold gradient
+    const baseGrad = ctx.createRadialGradient(cx - R*0.2, cy - R*0.2, 0, cx, cy, R);
+    baseGrad.addColorStop(0, '#f5e6a3');
+    baseGrad.addColorStop(0.3, '#d4a843');
+    baseGrad.addColorStop(0.6, '#b8892a');
+    baseGrad.addColorStop(0.85, '#8a6420');
+    baseGrad.addColorStop(1, '#6b4c18');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Brushed metal texture using noise
+    if(noiseData){
+      const imgData = ctx.getImageData(0, 0, W * dpr, H * dpr);
+      const px = imgData.data;
+      const nw = 128;
+      const nh = 128;
+      for(let y = 0; y < H * dpr; y += 2){
+        for(let x = 0; x < W * dpr; x += 2){
+          const dx = x/dpr - cx, dy = y/dpr - cy;
+          if(dx*dx + dy*dy > R*R) continue;
+          const ni = ((y/2|0) % nh) * nw + ((x/2|0) % nw);
+          const n = noiseData[ni] || 0.5;
+          const idx = (y * W * dpr + x) * 4;
+          const mod = (n - 0.5) * 25;
+          px[idx] = Math.max(0, Math.min(255, px[idx] + mod));
+          px[idx+1] = Math.max(0, Math.min(255, px[idx+1] + mod));
+          px[idx+2] = Math.max(0, Math.min(255, px[idx+2] + mod * 0.5));
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // Specular highlight that follows light
+    if(lightX > -500){
+      const specGrad = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, R * 0.7);
+      specGrad.addColorStop(0, 'rgba(255,255,240,0.35)');
+      specGrad.addColorStop(0.3, 'rgba(255,245,200,0.12)');
+      specGrad.addColorStop(1, 'rgba(255,240,180,0)');
+      ctx.fillStyle = specGrad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Rim highlight
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,230,160,0.3)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner rim shadow
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 8, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(80,50,10,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Decorative inner ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.82, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(160,120,50,0.3)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Edge shadow (3D depth)
+    const edgeGrad = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R);
+    edgeGrad.addColorStop(0, 'transparent');
+    edgeGrad.addColorStop(1, 'rgba(30,18,5,0.4)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.restore();
+
+    // Outer shadow
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 4, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R - 1, 0, Math.PI * 2);
+    ctx.clip('evenodd');
+    const outerShadow = ctx.createRadialGradient(cx, cy, R, cx, cy, R + 20);
+    outerShadow.addColorStop(0, 'rgba(0,0,0,0.3)');
+    outerShadow.addColorStop(1, 'transparent');
+    ctx.fillStyle = outerShadow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  function drawValue(opacity){
+    const ctx = vCtx;
+    ctx.clearRect(0, 0, W, H);
+    if(opacity <= 0.01) return;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const fontSize = R * 0.22;
+    ctx.font = `900 ${fontSize}px 'Cinzel', serif`;
+
+    const tx = cx;
+    const ty = cy;
+
+    // Emboss effect: dark shadow below-right, light highlight above-left
+    ctx.globalAlpha = opacity * 0.6;
+    ctx.fillStyle = 'rgba(40,25,5,0.9)';
+    ctx.fillText(VALUE_TEXT, tx + 1.5, ty + 2);
+
+    ctx.globalAlpha = opacity * 0.5;
+    ctx.fillStyle = 'rgba(255,250,220,0.7)';
+    ctx.fillText(VALUE_TEXT, tx - 1, ty - 1);
+
+    // Main engraved fill
+    ctx.globalAlpha = opacity;
+    const engGrav = ctx.createLinearGradient(tx - R*0.4, ty - fontSize*0.5, tx + R*0.4, ty + fontSize*0.5);
+    engGrav.addColorStop(0, '#5a3a10');
+    engGrav.addColorStop(0.3, '#3d2508');
+    engGrav.addColorStop(0.5, '#4a2e0c');
+    engGrav.addColorStop(0.7, '#3a2206');
+    engGrav.addColorStop(1, '#2e1a04');
+    ctx.fillStyle = engGrav;
+    ctx.fillText(VALUE_TEXT, tx, ty);
+
+    // Subtle top highlight on text
+    ctx.globalAlpha = opacity * 0.3;
+    ctx.fillStyle = 'rgba(255,240,180,0.5)';
+    ctx.fillText(VALUE_TEXT, tx, ty - 0.8);
+
+    ctx.restore();
+  }
+
+  function drawPatina(){
+    const ctx = pCtx;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 1, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Multi-layer organic patina
+    // Layer 1: Dark base oxidation
+    const p1 = ctx.createRadialGradient(cx + R*0.1, cy - R*0.1, 0, cx, cy, R);
+    p1.addColorStop(0, 'rgba(25,30,18,0.92)');
+    p1.addColorStop(0.4, 'rgba(35,28,15,0.95)');
+    p1.addColorStop(0.7, 'rgba(28,35,20,0.93)');
+    p1.addColorStop(1, 'rgba(20,22,12,0.97)');
+    ctx.fillStyle = p1;
+    ctx.fillRect(0, 0, W, H);
+
+    // Layer 2: Organic blotches using noise-driven circles
+    if(noiseData){
+      const nw = 128;
+      for(let i = 0; i < 200; i++){
+        const angle = (noiseData[i % noiseData.length]) * Math.PI * 2;
+        const dist = noiseData[(i * 7 + 13) % noiseData.length] * R * 0.95;
+        const bx = cx + Math.cos(angle) * dist;
+        const by = cy + Math.sin(angle) * dist;
+        const br = 5 + noiseData[(i * 11 + 3) % noiseData.length] * 25;
+        const darkness = noiseData[(i * 3 + 7) % noiseData.length];
+
+        const colors = [
+          `rgba(${15 + darkness*20|0},${20 + darkness*15|0},${10 + darkness*10|0},0.6)`,
+          `rgba(${40 + darkness*30|0},${30 + darkness*20|0},${12 + darkness*8|0},0.5)`,
+          `rgba(${20 + darkness*15|0},${35 + darkness*25|0},${18 + darkness*12|0},0.55)`,
+        ];
+
+        const bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        bg.addColorStop(0, colors[i % 3]);
+        bg.addColorStop(1, 'transparent');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Layer 3: Verdigris green patches
+    for(let i = 0; i < 30; i++){
+      const a = (i / 30) * Math.PI * 2 + i * 0.7;
+      const d = R * (0.2 + (i % 5) * 0.15);
+      const gx = cx + Math.cos(a) * d;
+      const gy = cy + Math.sin(a) * d;
+      const gr = 8 + (i % 7) * 6;
+      const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      gg.addColorStop(0, 'rgba(30,60,35,0.4)');
+      gg.addColorStop(0.5, 'rgba(25,50,30,0.2)');
+      gg.addColorStop(1, 'transparent');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Fine speckle texture
+    if(noiseData){
+      ctx.globalAlpha = 0.15;
+      for(let i = 0; i < 500; i++){
+        const sx = cx + (noiseData[i % noiseData.length] - 0.5) * R * 2;
+        const sy = cy + (noiseData[(i*3+1) % noiseData.length] - 0.5) * R * 2;
+        const dx = sx - cx, dy = sy - cy;
+        if(dx*dx + dy*dy > R*R) continue;
+        const sr = 0.5 + noiseData[(i*7) % noiseData.length] * 2;
+        ctx.fillStyle = noiseData[(i*13) % noiseData.length] > 0.5 
+          ? 'rgba(50,45,20,0.5)' : 'rgba(25,40,20,0.5)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  function erasePatina(x, y, radius){
+    const ctx = pCtx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+
+    // Smudge effect: multiple soft layers
+    for(let i = 3; i >= 0; i--){
+      const r = radius + i * 6;
+      const alpha = 0.15 - i * 0.03;
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, `rgba(0,0,0,${0.4 - i * 0.05})`);
+      grad.addColorStop(0.4, `rgba(0,0,0,${alpha})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function calculateCleanedRatio(){
+    // Sample the patina canvas to estimate what's been cleaned
+    const sampleStep = 8;
+    let total = 0, clear = 0;
+    const imgData = pCtx.getImageData(0, 0, W * dpr, H * dpr);
+    const px = imgData.data;
+
+    for(let y = 0; y < H * dpr; y += sampleStep * dpr){
+      for(let x = 0; x < W * dpr; x += sampleStep * dpr){
+        const dx = x/dpr - cx, dy = y/dpr - cy;
+        if(dx*dx + dy*dy > R*R) continue;
+        total++;
+        const idx = (y * W * dpr + x) * 4;
+        if(px[idx + 3] < 80) clear++;
+      }
+    }
+    return total > 0 ? clear / total : 0;
+  }
+
+  function drawShine(progress){
+    const ctx = mCtx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+
+    const sweepX = cx - R + progress * R * 3;
+    const shineW = R * 0.35;
+    const sg = ctx.createLinearGradient(sweepX - shineW, cy - R, sweepX + shineW, cy + R);
+    sg.addColorStop(0, 'transparent');
+    sg.addColorStop(0.3, 'rgba(255,255,240,0.08)');
+    sg.addColorStop(0.5, 'rgba(255,255,250,0.25)');
+    sg.addColorStop(0.7, 'rgba(255,255,240,0.08)');
+    sg.addColorStop(1, 'transparent');
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.restore();
+  }
+
+  let prevMouse = {x: -999, y: -999};
+  let ratioCheckCounter = 0;
+
+  function render(){
+    const localX = mouseX;
+    const localY = mouseY;
+
+    drawMetal(localX, localY);
+
+    const valOpacity = Math.pow(cleanedRatio, 1.5);
+    drawValue(valOpacity);
+
+    if(isOver && localX > -500){
+      // Interpolate between previous and current mouse for smooth trail
+      const dx = localX - prevMouse.x;
+      const dy = localY - prevMouse.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const steps = Math.max(1, Math.floor(dist / 4));
+
+      for(let i = 0; i <= steps; i++){
+        const t = i / steps;
+        const ix = prevMouse.x + dx * t;
+        const iy = prevMouse.y + dy * t;
+        const ddx = ix - cx, ddy = iy - cy;
+        if(ddx*ddx + ddy*ddy < (R + 20)*(R + 20)){
+          erasePatina(ix, iy, 22);
+        }
+      }
+      prevMouse.x = localX;
+      prevMouse.y = localY;
+      lastCleanTime = performance.now();
+    }
+
+    // Check cleaning progress periodically
+    ratioCheckCounter++;
+    if(ratioCheckCounter % 15 === 0 && isOver){
+      const newRatio = calculateCleanedRatio();
+      if(Math.abs(newRatio - cleanedRatio) > 0.005){
+        cleanedRatio = newRatio;
+      }
+
+      if(cleanedRatio > 0.05){
+        progressLabel.textContent = `${Math.round(cleanedRatio * 100)}% revealed`;
+        progressLabel.classList.add('show');
+      }
+
+      if(cleanedRatio > 0.15){
+        instruction.classList.add('hidden');
+      }
+
+      // Trigger shine at ~90%
+      if(cleanedRatio > 0.85 && !shineTriggered){
+        shineTriggered = true;
+        shineProgress = 0;
+      }
+    }
+
+    // Shine animation
+    if(shineProgress >= 0 && shineProgress <= 1){
+      drawShine(shineProgress);
+      shineProgress += 0.015;
+      if(shineProgress > 1.2) shineProgress = -1;
+    }
+
+    // Regrow patina after idle
+    if(performance.now() - lastCleanTime > 5000 && !isOver && cleanedRatio > 0){
+      const ctx = pCtx;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.003;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R + 1, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Slowly redraw patina
+      const p1 = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+      p1.addColorStop(0, 'rgba(25,30,18,0.9)');
+      p1.addColorStop(1, 'rgba(20,22,12,0.95)');
+      ctx.fillStyle = p1;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.restore();
+
+      cleanedRatio *= 0.997;
+      if(cleanedRatio < 0.02){
+        cleanedRatio = 0;
+        shineTriggered = false;
+        progressLabel.classList.remove('show');
+        instruction.classList.remove('hidden');
+      }
+    }
+
+    animFrame = requestAnimationFrame(render);
+  }
+
+  function getLocalCoords(e){
+    const rect = wrapper.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+      pageX: clientX,
+      pageY: clientY
+    };
+  }
+
+  wrapper.addEventListener('mousemove', (e) => {
+    const c = getLocalCoords(e);
+    mouseX = c.x;
+    mouseY = c.y;
+    isOver = true;
+
+    cursorGlow.style.left = c.pageX + 'px';
+    cursorGlow.style.top = c.pageY + 'px';
+    cursorGlow.classList.add('active');
+  });
+
+  wrapper.addEventListener('mouseleave', () => {
+    isOver = false;
+    mouseX = -999;
+    mouseY = -999;
+    prevMouse.x = -999;
+    prevMouse.y = -999;
+    cursorGlow.classList.remove('active');
+  });
+
+  wrapper.addEventListener('mouseenter', () => {
+    isOver = true;
+    cursorGlow.classList.add('active');
+  });
+
+  // Touch support
+  wrapper.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    isOver = true;
+    const c = getLocalCoords(e);
+    mouseX = c.x;
+    mouseY = c.y;
+    prevMouse.x = c.x;
+    prevMouse.y = c.y;
+  }, {passive: false});
+
+  wrapper.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const c = getLocalCoords(e);
+    mouseX = c.x;
+    mouseY = c.y;
+  }, {passive: false});
+
+  wrapper.addEventListener('touchend', () => {
+    isOver = false;
+    mouseX = -999;
+    mouseY = -999;
+    prevMouse.x = -999;
+    prevMouse.y = -999;
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    cursorGlow.style.left = e.clientX + 'px';
+    cursorGlow.style.top = e.clientY + 'px';
+  });
+
+  function init(){
+    initSize();
+    noiseData = generateNoise(128, 128);
+    drawMetal(-999, -999);
+    drawPatina();
+    drawValue(0);
+    render();
+  }
+
+  window.addEventListener('resize', () => {
+    initSize();
+    drawMetal(mouseX, mouseY);
+    drawPatina();
+    cleanedRatio = 0;
+    shineTriggered = false;
+    shineProgress = -1;
+    progressLabel.classList.remove('show');
+    instruction.classList.remove('hidden');
+  });
+
+  // Wait for fonts
+  if(document.fonts && document.fonts.ready){
+    document.fonts.ready.then(init);
+  } else {
+    window.addEventListener('load', init);
+  }
+})();
+</script>
+</body>
+</html>

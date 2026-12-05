@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Thermal Lockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0F172A;
+    --grid: #1E293B;
+    --ink: #F8FAFC;
+    --slate: #E2E8F0;
+    --dim: #94A3B8;
+    --accent: #06B6D4;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Space Grotesk', sans-serif;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  /* Background Grid */
+  .grid-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image: 
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0;
+    animation: gridFadeIn 1.5s ease-out forwards;
+    z-index: 0;
+  }
+
+  @keyframes gridFadeIn { to { opacity: 0.5; } }
+
+  /* Technical Readouts */
+  .readout {
+    position: absolute;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(0.7rem, 1.2vw, 0.9rem);
+    color: var(--dim);
+    z-index: 10;
+    line-height: 1.6;
+  }
+  .readout span { color: var(--ink); }
+  .readout.top-left { top: 2rem; left: 2rem; }
+  .readout.bottom-right { bottom: 2rem; right: 2rem; text-align: right; }
+  
+  .status-indicator {
+    display: inline-block;
+    transition: color 0.1s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+  .status-indicator.locked {
+    color: var(--accent);
+    font-weight: 700;
+    text-shadow: 0 0 8px rgba(6, 182, 212, 0.6);
+  }
+
+  /* Main Stage */
+  .stage-container {
+    position: relative;
+    width: 90vmin;
+    max-width: 600px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 5;
+  }
+
+  svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* SVG Structure Styles */
+  .struct-line {
+    fill: none;
+    stroke: var(--slate);
+    stroke-width: 3;
+    stroke-linecap: square;
+    stroke-dasharray: 1000;
+    stroke-dashoffset: 1000;
+    animation: drawLine 1.5s linear forwards;
+  }
+  
+  .struct-fill {
+    fill: var(--bg);
+    stroke: var(--slate);
+    stroke-width: 3;
+    opacity: 0;
+    animation: fadeInFill 0.5s 1.2s forwards;
+  }
+
+  .rivet-head {
+    transform-origin: 250px 150px;
+  }
+
+  .assembly-group {
+    transform-origin: 250px 200px;
+  }
+
+  .heat-glow {
+    fill: var(--accent);
+    opacity: 0;
+    filter: blur(15px);
+    mix-blend-mode: screen;
+  }
+
+  /* Typography */
+  h1.title {
+    font-weight: 700;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    letter-spacing: 0.1em;
+    margin-top: 2rem;
+    text-transform: uppercase;
+    opacity: 0;
+    animation: titleReveal 1s 1s forwards cubic-bezier(0.16, 1, 0.3, 1);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* Keyframes */
+  @keyframes drawLine { to { stroke-dashoffset: 0; } }
+  @keyframes fadeInFill { to { opacity: 1; } }
+  @keyframes titleReveal { 
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Reduced Motion Fallback */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .grid-overlay { opacity: 0.5; }
+    .struct-line { stroke-dashoffset: 0; }
+    .struct-fill { opacity: 1; }
+    h1.title { opacity: 1; transform: none; }
+    .readout { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="grid-overlay"></div>
+
+  <div class="readout top-left">
+    > MATL: TI-6AL-4V<br>
+    > TEMP: <span id="temp-display">20</span>°C<br>
+    > TOL: ±0.004mm
+  </div>
+
+  <div class="readout bottom-right">
+    > SYS: THERMAL_LOCK_V2<br>
+    > STATUS: <span id="status-display" class="status-indicator">INITIALIZING</span>
+  </div>
+
+  <div class="stage-container">
+    <svg viewBox="0 0 500 400" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="heatGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0" />
+          <stop offset="50%" stop-color="var(--accent)" stop-opacity="0.8" />
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+        </linearGradient>
+        
+        <clipPath id="plateClip">
+          <rect x="50" y="250" width="400" height="40" />
+        </clipPath>
+      </defs>
+
+      <!-- Heat Glow Layer -->
+      <g id="heat-layer" class="heat-glow">
+        <circle cx="250" cy="200" r="80" />
+        <rect x="100" y="250" width="300" height="40" />
+      </g>
+
+      <!-- Structural Assembly -->
+      <g class="assembly-group" id="main-assembly">
+        <!-- Bottom Plate -->
+        <path class="struct-line plate-outline" d="M 50 250 L 450 250 L 450 290 L 50 290 Z" />
+        <!-- Plate Hatching (Detail) -->
+        <path class="struct-line" d="M 70 250 L 50 270 M 110 250 L 70 290 M 150 250 L 110 290 M 190 250 L 150 290 M 230 250 L 190 290 M 270 250 L 230 290 M 310 250 L 270 290 M 350 250 L 310 290 M 390 250 L 350 290 M 430 250 L 390 290 M 450 270 L 430 290" style="stroke-width: 1; stroke: var(--dim); opacity: 0.3;" />
+
+        <!-- Rivet Shank -->
+        <path class="struct-fill shank" d="M 230 150 L 270 150 L 270 310 L 260 320 L 240 320 L 230 310 Z" />
+        
+        <!-- Inner expansion indicator lines on shank -->
+        <line class="struct-line" x1="240" y1="160" x2="240" y2="300" style="stroke: var(--dim); stroke-width: 1; opacity: 0.5;" />
+        <line class="struct-line" x1="260" y1="160" x2="260" y2="300" style="stroke: var(--dim); stroke-width: 1; opacity: 0.5;" />
+
+        <!-- Rivet Head -->
+        <g class="rivet-head" id="rivet-head">
+          <circle class="struct-fill" cx="250" cy="150" r="45" />
+          <circle class="struct-line" cx="250" cy="150" r="25" style="stroke-width: 1; opacity: 0.5;" />
+          <!-- Crosshair detail -->
+          <path class="struct-line" d="M 250 115 L 250 185 M 215 150 L 285 150" style="stroke-width: 1; opacity: 0.5;" />
+        </g>
+      </g>
+      
+      <!-- Overlay measurement lines -->
+      <g id="measurements" style="opacity: 0; transition: opacity 0.3s;">
+        <path d="M 180 150 L 160 150 M 180 250 L 160 250" stroke="var(--accent)" stroke-width="2" fill="none"/>
+        <line x1="170" y1="150" x2="170" y2="250" stroke="var(--accent)" stroke-width="1" stroke-dasharray="4 4"/>
+        <text x="140" y="205" fill="var(--accent)" font-family="'JetBrains Mono'" font-size="12" text-anchor="end">ΔL</text>
+      </g>
+    </svg>
+
+    <h1 class="title">Thermal Lock</h1>
+  </div>
+
+<script>
+  const tempDisplay = document.getElementById('temp-display');
+  const statusDisplay = document.getElementById('status-display');
+  const mainAssembly = document.getElementById('main-assembly');
+  const rivetHead = document.getElementById('rivet-head');
+  const heatLayer = document.getElementById('heat-layer');
+  const measurements = document.getElementById('measurements');
+  
+  // Animation Config
+  const DURATION = 6000;
+  let startTime = null;
+  let reqId;
+
+  // Easing functions
+  const easeInQuad = t => t * t;
+  const easeOutQuart = t => 1 - (--t) * t * t * t;
+  const snapLock = t => {
+    // Sharp snap with slight overshoot and settle
+    if (t < 0.8) return easeOutQuart(t / 0.8) * 1.05;
+    return 1.05 - (t - 0.8) * 0.25;
+  };
+
+  function update(timestamp) {
+    if (!startTime) startTime = timestamp;
+    let elapsed = (timestamp - startTime) % DURATION;
+    let progress = elapsed / DURATION;
+
+    // 1. Reset Styles
+    mainAssembly.style.transform = '';
+    heatLayer.style.opacity = 0;
+    heatLayer.style.transform = 'translateX(-100px)';
+    measurements.style.opacity = 0;
+    statusDisplay.classList.remove('locked');
+
+    // 2. Phase Logic
+    if (elapsed >= 0 && elapsed < 1500) {
+      // COLD STATE
+      tempDisplay.innerText = "20";
+      statusDisplay.innerText = "NOMINAL";
+      statusDisplay.style.color = "var(--dim)";
+    } 
+    else if (elapsed >= 1500 && elapsed < 3000) {
+      // HEAT WAVE (Expansion)
+      let p = (elapsed - 1500) / 1500; // 0 to 1
+      
+      // Temp interpolation: 20 to 450
+      let temp = Math.floor(20 + (430 * easeInQuad(p)));
+      tempDisplay.innerText = temp;
+      statusDisplay.innerText = "EXPANDING";
+      
+      // Visual Expansion
+      // Scale X expands the plate, Scale Y pushes the head up slightly
+      let scaleX = 1 + (0.08 * easeInQuad(p));
+      let scaleY = 1 + (0.04 * easeInQuad(p));
+      let translateY = -(10 * easeInQuad(p)); // Move head up
+      
+      mainAssembly.style.transform = `scale(${scaleX}, ${scaleY})`;
+      rivetHead.style.transform = `translateY(${translateY}px)`;
+      
+      // Heat Glow Sweep
+      heatLayer.style.opacity = 0.6 * Math.sin(p * Math.PI); // Fade in and out
+      heatLayer.style.transform = `translateX(${-150 + (300 * p)}px)`;
+    } 
+    else if (elapsed >= 3000 && elapsed < 4500) {
+      // LOCKUP (Snap)
+      let p = (elapsed - 3000) / 1500;
+      
+      tempDisplay.innerText = "450";
+      statusDisplay.innerText = "LOCKED";
+      statusDisplay.classList.add('locked');
+      
+      // Snap into final position
+      let lockScale = 1.08 + (0.02 * snapLock(Math.min(p * 2, 1))); // Quick snap then hold
+      mainAssembly.style.transform = `scale(${lockScale}, ${1.04 + (0.02 * snapLock(Math.min(p*2, 1)))})`;
+      rivetHead.style.transform = `translateY(-10px) scale(1.02)`;
+      
+      // Flash glow at moment of lock
+      if (p < 0.2) {
+        heatLayer.style.opacity = 0.9;
+        heatLayer.style.transform = 'translateX(0)';
+      } else {
+        heatLayer.style.opacity = 0.3; // Residual heat
+      }
+      
+      measurements.style.opacity = 1;
+    } 
+    else {
+      // COOL DOWN
+      let p = (elapsed - 4500) / 1500;
+      
+      // Temp drops back to 20
+      let temp = Math.floor(450 - (430 * easeOutQuart(p)));
+      tempDisplay.innerText = temp;
+      
+      // Status resets near end
+      if (p > 0.8) {
+        statusDisplay.innerText = "CYCLING";
+      } else {
+        statusDisplay.innerText = "COOLING";
+      }
+
+      // Structure relaxes but stays locked visually until reset
+      // We simulate a smooth return to base for the loop
+      let relaxScale = 1.10 - (0.10 * easeOutQuart(p));
+      mainAssembly.style.transform = `scale(${relaxScale}, ${1.06 - (0.06 * easeOutQuart(p))})`;
+      rivetHead.style.transform = `translateY(${-10 + (10 * easeOutQuart(p))}px)`;
+      
+      heatLayer.style.opacity = 0.3 * (1 - p);
+    }
+
+    reqId = requestAnimationFrame(update);
+  }
+
+  // Start Animation
+  window.addEventListener('load', () => {
+    // Check reduced motion preference
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mediaQuery.matches) {
+      // Static Poster Frame State
+      tempDisplay.innerText = "20";
+      statusDisplay.innerText = "STATIC_VIEW";
+      statusDisplay.style.color = "var(--dim)";
+      // Ensure elements are visible without JS animation
+      document.querySelectorAll('.struct-line').forEach(el => el.style.strokeDashoffset = '0');
+      document.querySelectorAll('.struct-fill').forEach(el => el.style.opacity = '1');
+      document.querySelector('h1').style.opacity = '1';
+      document.querySelector('h1').style.transform = 'none';
+    } else {
+      reqId = requestAnimationFrame(update);
+      
+      // Restart on click/space
+      const restart = () => {
+        cancelAnimationFrame(reqId);
+        startTime = null;
+        reqId = requestAnimationFrame(update);
+      };
+      document.body.addEventListener('click', restart);
+      document.body.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') restart();
+      });
+    }
+  });
+</script>
+</body>
+</html>

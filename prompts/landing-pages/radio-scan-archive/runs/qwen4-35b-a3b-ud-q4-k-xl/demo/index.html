@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScanArchive — Radio Signal Database</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #050505;
+  --green: #00ff41;
+  --red: #ff3333;
+  --grey: #333333;
+  --white: #ffffff;
+  --dim-green: rgba(0, 255, 65, 0.15);
+  --scanline-opacity: 0.04;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: 'Share Tech Mono', monospace;
+  overflow-x: hidden;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* ── CRT Scanlines Overlay ── */
+#crt-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+#crt-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, var(--scanline-opacity)) 2px,
+    rgba(0, 0, 0, var(--scanline-opacity)) 4px
+  );
+  animation: scanlinescroll 8s linear infinite;
+}
+
+#crt-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
+}
+
+@keyframes scanlinescroll {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(8px); }
+}
+
+/* ── Noise Texture ── */
+#noise {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* ── Tuning Bar ── */
+#tuning-bar {
+  position: fixed;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--green);
+  box-shadow: 0 0 15px 3px var(--green), 0 0 40px 6px rgba(0,255,65,0.3);
+  z-index: 9997;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+#tuning-bar.active {
+  opacity: 1;
+}
+
+/* ── Main Container ── */
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ── Top Status Bar ── */
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--grey);
+  font-size: 12px;
+  color: var(--grey);
+  letter-spacing: 1px;
+}
+
+.top-bar .sys-time { color: var(--green); }
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 6px;
+  animation: blink-dot 2s step-end infinite;
+}
+
+@keyframes blink-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ── Hero Section ── */
+.hero {
+  padding: 60px 0 40px;
+  text-align: center;
+  position: relative;
+}
+
+.hero-brand {
+  font-family: 'VT323', monospace;
+  font-size: clamp(48px, 10vw, 120px);
+  color: var(--green);
+  text-transform: uppercase;
+  letter-spacing: 8px;
+  line-height: 1;
+  text-shadow: 0 0 20px rgba(0,255,65,0.5), 0 0 60px rgba(0,255,65,0.15);
+  position: relative;
+  display: inline-block;
+}
+
+.hero-brand::after {
+  content: '_';
+  animation: cursor-blink 1s step-end infinite;
+}
+
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.hero-sub {
+  font-size: 14px;
+  color: var(--grey);
+  margin-top: 16px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.hero-type-line {
+  font-size: 13px;
+  color: rgba(255,255,255,0.5);
+  margin-top: 8px;
+  min-height: 1.4em;
+  letter-spacing: 1px;
+}
+
+/* ── Frequency Scale ── */
+.freq-scale {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  padding: 30px 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.freq-scale-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 50px;
+}
+
+.freq-tick {
+  width: 2px;
+  background: var(--grey);
+  transition: background 0.3s, height 0.3s;
+}
+
+.freq-tick.major {
+  width: 2px;
+  background: rgba(0,255,65,0.4);
+}
+
+.freq-tick.lit {
+  background: var(--green);
+  box-shadow: 0 0 4px var(--green);
+}
+
+.freq-labels {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  font-size: 11px;
+  color: var(--grey);
+  margin-top: 8px;
+  letter-spacing: 1px;
+}
+
+/* ── Console Panel ── */
+.console-panel {
+  border: 1px solid var(--grey);
+  border-radius: 2px;
+  margin: 20px 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.console-panel::before {
+  content: attr(data-label);
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  background: var(--bg);
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--green);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  transform: translateY(-50%);
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--grey);
+  background: rgba(51,51,51,0.15);
+}
+
+.panel-header span {
+  font-size: 12px;
+  color: var(--grey);
+  letter-spacing: 1px;
+}
+
+.panel-body {
+  padding: 20px 16px;
+}
+
+/* ── Data Fields ── */
+.data-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.data-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.data-label {
+  font-size: 10px;
+  color: var(--grey);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.data-value {
+  font-family: 'VT323', monospace;
+  font-size: 24px;
+  color: var(--green);
+  letter-spacing: 1px;
+}
+
+.data-value.error { color: var(--red); }
+.data-value.dim { color: var(--grey); }
+
+/* ── Waveform Display ── */
+.waveform-container {
+  height: 80px;
+  position: relative;
+  margin: 16px 0;
+  border: 1px solid rgba(51,51,51,0.5);
+  background: rgba(0,255,65,0.02);
+  overflow: hidden;
+}
+
+#waveform-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Signal Log ── */
+.signal-log {
+  font-size: 12px;
+  line-height: 1.8;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.log-entry {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(51,51,51,0.3);
+}
+
+.log-time { color: var(--grey); white-space: nowrap; }
+.log-freq { color: var(--green); min-width: 80px; }
+.log-status { letter-spacing: 1px; }
+.log-status.found { color: var(--green); }
+.log-status.static { color: var(--red); }
+.log-info { color: rgba(255,255,255,0.4); }
+
+/* ── Badges ── */
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  border: 1px solid;
+}
+
+.badge.active {
+  color: var(--green);
+  border-color: var(--green);
+  background: var(--dim-green);
+  box-shadow: 0 0 8px rgba(0,255,65,0.2);
+}
+
+.badge.error {
+  color: var(--red);
+  border-color: var(--red);
+  background: rgba(255,51,51,0.1);
+}
+
+.badge.standby {
+  color: var(--grey);
+  border-color: var(--grey);
+}
+
+/* ── Dial Visualization ── */
+.dial-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+.dial {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 2px solid var(--grey);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dial::after {
+  content: '';
+  width: 2px;
+  height: 30px;
+  background: var(--green);
+  position: absolute;
+  top: 8px;
+  transform-origin: bottom center;
+  animation: dial-rotate 6s ease-in-out infinite alternate;
+  box-shadow: 0 0 6px var(--green);
+}
+
+@keyframes dial-rotate {
+  0% { transform: rotate(-40deg); }
+  100% { transform: rotate(40deg); }
+}
+
+.dial-label {
+  font-size: 10px;
+  color: var(--grey);
+  text-align: center;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+
+.dial-group { text-align: center; }
+
+/* ── Sections ── */
+.scan-section {
+  padding: 40px 0;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.scan-section.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.section-title {
+  font-family: 'VT323', monospace;
+  font-size: 28px;
+  color: var(--green);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.section-title::before {
+  content: '▸';
+  font-size: 18px;
+}
+
+.section-desc {
+  font-size: 13px;
+  color: rgba(255,255,255,0.5);
+  line-height: 1.8;
+  margin-bottom: 24px;
+  letter-spacing: 0.5px;
+}
+
+/* ── Stats Row ── */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.stat-box {
+  border: 1px solid var(--grey);
+  padding: 16px;
+  text-align: center;
+  position: relative;
+}
+
+.stat-number {
+  font-family: 'VT323', monospace;
+  font-size: 36px;
+  color: var(--green);
+  line-height: 1;
+}
+
+.stat-label {
+  font-size: 10px;
+  color: var(--grey);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+/* ── CTA Area ── */
+.cta-area {
+  text-align: center;
+  padding: 40px 0 60px;
+}
+
+.cta-btn {
+  display: inline-block;
+  padding: 14px 40px;
+  border: 1px solid var(--green);
+  color: var(--green);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  background: transparent;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s;
+}
+
+.cta-btn:hover {
+  background: var(--dim-green);
+  box-shadow: 0 0 20px rgba(0,255,65,0.3), inset 0 0 20px rgba(0,255,65,0.1);
+}
+
+.cta-btn::before {
+  content: '[ ';
+}
+.cta-btn::after {
+  content: ' ]';
+}
+
+/* ── Footer ── */
+.footer {
+  border-top: 1px solid var(--grey);
+  padding: 20px 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--grey);
+  letter-spacing: 1px;
+}
+
+/* ── Typing Animation ── */
+.type-target {
+  overflow: hidden;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--grey); }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .hero-brand { letter-spacing: 4px; }
+  .data-grid { grid-template-columns: 1fr; }
+  .stats-row { grid-template-columns: repeat(2, 1fr); }
+  .dial-row { flex-wrap: wrap; }
+  .freq-labels { gap: 20px; font-size: 10px; }
+  .top-bar { font-size: 10px; flex-wrap: wrap; gap: 8px; }
+  .footer { flex-direction: column; gap: 8px; text-align: center; }
+  .log-entry { flex-wrap: wrap; gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #crt-overlay::before { animation: none; }
+  .status-dot { animation: none; }
+  .hero-brand::after { animation: none; }
+  .dial::after { animation: none; }
+  .scan-section {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  #tuning-bar { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div id="crt-overlay"></div>
+<div id="noise"></div>
+<div id="tuning-bar"></div>
+
+<div class="container">
+
+  <!-- Top Bar -->
+  <div class="top-bar">
+    <span><span class="status-dot"></span>SYSTEM ONLINE</span>
+    <span class="sys-time" id="clock">00:00:00 UTC</span>
+    <span>BUILD 2.7.1 // NODE-04</span>
+  </div>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-brand" id="hero-text"></div>
+    <div class="hero-sub">RADIO SIGNAL DATABASE &amp; ANALYSIS PLATFORM</div>
+    <div class="hero-type-line"><span id="terminal-line"></span></div>
+  </section>
+
+  <!-- Frequency Scale -->
+  <div class="freq-scale">
+    <div class="freq-scale-inner" id="freq-bars"></div>
+  </div>
+  <div class="freq-labels">
+    <span>88 MHz</span>
+    <span>96</span>
+    <span>104</span>
+    <span>108 MHz</span>
+  </div>
+
+  <!-- Dial Row -->
+  <div class="dial-row">
+    <div class="dial-group">
+      <div class="dial"></div>
+      <div class="dial-label">TUNE</div>
+    </div>
+    <div class="dial-group">
+      <div class="dial" style="animation-delay: -2s;"></div>
+      <div class="dial-label">GAIN</div>
+    </div>
+    <div class="dial-group">
+      <div class="dial" style="animation-delay: -4s;"></div>
+      <div class="dial-label">SQL</div>
+    </div>
+  </div>
+
+  <!-- Active Scan Panel -->
+  <div class="scan-section" data-section="scan">
+    <div class="section-title">Active Scan</div>
+    <div class="console-panel" data-label="LIVE FEED">
+      <div class="panel-header">
+        <span>SPECTRUM ANALYZER v3.1</span>
+        <span class="badge active">SIGNAL LOCKED</span>
+      </div>
+      <div class="panel-body">
+        <div class="data-grid">
+          <div class="data-field">
+            <span class="data-label">Frequency</span>
+            <span class="data-value" id="live-freq">104.5 MHz</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Signal Strength</span>
+            <span class="data-value">-42 dBm</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Modulation</span>
+            <span class="data-value">FM / NARROW</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">SNR</span>
+            <span class="data-value">28.4 dB</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Bandwidth</span>
+            <span class="data-value dim">12.5 kHz</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Protocol</span>
+            <span class="data-value error">UNKNOWN</span>
+          </div>
+        </div>
+        <div class="waveform-container">
+          <canvas id="waveform-canvas"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="scan-section" data-section="stats">
+    <div class="section-title">Database Metrics</div>
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-number" data-count="148203">0</div>
+        <div class="stat-label">Signals Logged</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-number" data-count="7841">0</div>
+        <div class="stat-label">Unique Sources</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-number" data-count="2156">0</div>
+        <div class="stat-label">Classified</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-number" data-count="99.7" data-decimal="true">0</div>
+        <div class="stat-label">Uptime %</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Signal Log -->
+  <div class="scan-section" data-section="log">
+    <div class="section-title">Signal Log</div>
+    <div class="console-panel" data-label="RECENT CAPTURES">
+      <div class="panel-header">
+        <span>LAST 12 DETECTIONS</span>
+        <span class="badge standby">STANDBY</span>
+      </div>
+      <div class="panel-body">
+        <div class="signal-log" id="signal-log"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Panel -->
+  <div class="scan-section" data-section="search">
+    <div class="section-title">Query Archive</div>
+    <div class="section-desc">
+      Access over 148,000 archived radio signal captures spanning HF, VHF, and UHF bands. 
+      Filter by frequency range, modulation type, timestamp, or classification status. 
+      All entries are indexed and cross-referenced against known transmission databases.
+    </div>
+    <div class="console-panel" data-label="SEARCH INTERFACE">
+      <div class="panel-body">
+        <div class="data-grid">
+          <div class="data-field">
+            <span class="data-label">Freq Range Start</span>
+            <span class="data-value">088.0 MHz</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Freq Range End</span>
+            <span class="data-value">108.0 MHz</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Status Filter</span>
+            <span class="data-value">ALL</span>
+          </div>
+          <div class="data-field">
+            <span class="data-label">Results Found</span>
+            <span class="data-value" style="color:var(--green)">2,847</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="text-align:center; margin-top: 30px;">
+      <button class="cta-btn">Initiate Deep Scan</button>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <span>SCANARCHIVE © 2024 — ALL FREQUENCIES MONITORED</span>
+    <span>NODE-04 // SECTOR-7G // CLEARANCE: LEVEL 3</span>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── Clock ──
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getUTCHours()).padStart(2, '0');
+    const m = String(now.getUTCMinutes()).padStart(2, '0');
+    const s = String(now.getUTCSeconds()).padStart(2, '0');
+    document.getElementById('clock').textContent = h + ':' + m + ':' + s + ' UTC';
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ── Hero Typing ──
+  const heroEl = document.getElementById('hero-text');
+  const brandText = 'ScanArchive';
+  if (prefersReduced) {
+    heroEl.textContent = brandText;
+  } else {
+    let i = 0;
+    function typeBrand() {
+      if (i < brandText.length) {
+        heroEl.textContent += brandText[i];
+        i++;
+        setTimeout(typeBrand, 80 + Math.random() * 60);
+      }
+    }
+    setTimeout(typeBrand, 400);
+  }
+
+  // ── Terminal Line Typing ──
+  const termEl = document.getElementById('terminal-line');
+  const termText = '> Scanning frequencies... 148,203 signals indexed.';
+  if (prefersReduced) {
+    termEl.textContent = termText;
+  } else {
+    let ti = 0;
+    setTimeout(function typeTerm() {
+      if (ti < termText.length) {
+        termEl.textContent += termText[ti];
+        ti++;
+        setTimeout(typeTerm, 30 + Math.random() * 40);
+      }
+    }, prefersReduced ? 0 : 1800);
+  }
+
+  // ── Frequency Bars ──
+  const freqContainer = document.getElementById('freq-bars');
+  for (let i = 0; i < 80; i++) {
+    const tick = document.createElement('div');
+    tick.className = 'freq-tick' + (i % 10 === 0 ? ' major' : '');
+    tick.style.height = (8 + Math.random() * 35) + 'px';
+    freqContainer.appendChild(tick);
+  }
+
+  // Animate freq bars
+  if (!prefersReduced) {
+    setInterval(() => {
+      const ticks = freqContainer.querySelectorAll('.freq-tick');
+      ticks.forEach(t => t.classList.remove('lit'));
+      const count = 5 + Math.floor(Math.random() * 10);
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(Math.random() * ticks.length);
+        ticks[idx].classList.add('lit');
+      }
+    }, 600);
+  }
+
+  // ── Waveform Canvas ──
+  const canvas = document.getElementById('waveform-canvas');
+  const ctx = canvas.getContext('2d');
+  let waveOffset = 0;
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * (window.devicePixelRatio || 1);
+    canvas.height = rect.height * (window.devicePixelRatio || 1);
+    ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  function drawWaveform() {
+    const w = canvas.width / (window.devicePixelRatio || 1);
+    const h = canvas.height / (window.devicePixelRatio || 1);
+    ctx.clearRect(0, 0, w, h);
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(51,51,51,0.3)';
+    ctx.lineWidth = 0.5;
+    for (let y = 0; y < h; y += 20) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    for (let x = 0; x < w; x += 30) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+
+    // Center line
+    ctx.strokeStyle = 'rgba(51,51,51,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    // Waveform
+    ctx.strokeStyle = '#00ff41';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = '#00ff41';
+    ctx.shadowBlur = 4;
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) {
+      const y = h / 2
+        + Math.sin((x + waveOffset) * 0.03) * 15
+        + Math.sin((x + waveOffset) * 0.07) * 8
+        + Math.sin((x + waveOffset) * 0.15) * 4
+        + (Math.random() - 0.5) * 3;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    if (!prefersReduced) {
+      waveOffset += 1.5;
+      requestAnimationFrame(drawWaveform);
+    }
+  }
+  drawWaveform();
+
+  // ── Signal Log Entries ──
+  const logData = [
+    { time: '14:22:07', freq: '104.5 MHz', status: 'found', info: 'FM broadcast — locked' },
+    { time: '14:21:55', freq: '097.3 MHz', status: 'static', info: 'No signal detected' },
+    { time: '14:21:43', freq: '101.1 MHz', status: 'found', info: 'Data burst — 2.4kbps' },
+    { time: '14:21:30', freq: '089.7 MHz', status: 'static', info: 'White noise floor' },
+    { time: '14:21:18', freq: '106.9 MHz', status: 'found', info: 'CW beacon — 5WQ' },
+    { time: '14:21:05', freq: '093.5 MHz', status: 'found', info: 'RTTY — partial decode' },
+    { time: '14:20:52', freq: '100.3 MHz', status: 'static', info: 'Intermittent carrier' },
+    { time: '14:20:40', freq: '107.7 MHz', status: 'found', info: 'RDS data stream' },
+    { time: '14:20:28', freq: '091.2 MHz', status: 'static', info: 'Atmospheric noise' },
+    { time: '14:20:15', freq: '103.8 MHz', status: 'found', info: 'SCA subcarrier — 67kHz' },
+    { time: '14:20:02', freq: '095.1 MHz', status: 'found', info: 'AM voice — fragment' },
+    { time: '14:19:50', freq: '088.5 MHz', status: 'static', info: 'Null reading' },
+  ];
+
+  const logEl = document.getElementById('signal-log');
+  logData.forEach(entry => {
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    div.innerHTML = `<span class="log-time">${entry.time}</span>` +
+      `<span class="log-freq">${entry.freq}</span>` +
+      `<span class="log-status ${entry.status}">${entry.status === 'found' ? '■ FOUND' : '□ STATIC'}</span>` +
+      `<span class="log-info">${entry.info}</span>`;
+    logEl.appendChild(div);
+  });
+
+  // ── Scroll Reveal & Tuning Bar ──
+  const sections = document.querySelectorAll('.scan-section');
+  const tuningBar = document.getElementById('tuning-bar');
+  let tuningActive = false;
+  let tuningTimeout;
+
+  function handleScroll() {
+    const scrollTop = window.scrollY;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const scrollFraction = scrollTop / docHeight;
+
+    // Tuning bar
+    if (!prefersReduced && scrollTop > 50) {
+      tuningBar.classList.add('active');
+      tuningBar.style.top = (scrollFraction * 100) + 'vh';
+      clearTimeout(tuningTimeout);
+      tuningTimeout = setTimeout(() => {
+        tuningBar.classList.remove('active');
+      }, 1500);
+    }
+
+    // Section reveals
+    sections.forEach(section => {
+      const rect = section.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.85) {
+        section.classList.add('visible');
+      }
+    });
+
+    // Counter animation
+    document.querySelectorAll('.stat-number[data-count]').forEach(el => {
+      if (el.dataset.animated) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.9) {
+        el.dataset.animated = 'true';
+        animateCount(el);
+      }
+    });
+  }
+
+  function animateCount(el) {
+    const target = parseFloat(el.dataset.count);
+    const isDecimal = el.dataset.decimal === 'true';
+    const duration = 1500;
+    const start = performance.now();
+
+    function step(now) {
+      const elapsed = now - start;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = target * eased;
+      if (isDecimal) {
+        el.textContent = current.toFixed(1);
+      } else {
+        el.textContent = Math.floor(current).toLocaleString();
+      }
+      if (progress < 1) requestAnimationFrame(step);
+    }
+    if (prefersReduced) {
+      el.textContent = isDecimal ? target.toFixed(1) : target.toLocaleString();
+    } else {
+      requestAnimationFrame(step);
+    }
+  }
+
+  window.addEventListener('scroll', handleScroll, { passive: true });
+  handleScroll();
+
+  // ── Live Frequency Flicker ──
+  if (!prefersReduced) {
+    const freqEl = document.getElementById('live-freq');
+    setInterval(() => {
+      const f = (100 + Math.random() * 10).toFixed(1);
+      freqEl.textContent = f + ' MHz';
+    }, 2000);
+  }
+
+})();
+</script>
+</body>
+</html>

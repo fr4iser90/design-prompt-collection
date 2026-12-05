@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ledger Line Justification</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #f4f4f0;
+    --ink: #1a1a1a;
+    --guide: #8c92a3;
+    --hover-bg: #e8e9eb;
+    --ease-snap: cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  html, body {
+    height: 100%;
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--bg);
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: -50%;
+    width: 200%;
+    height: 200%;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grainDrift 8s steps(1) infinite;
+  }
+
+  @keyframes grainDrift {
+    0%   { transform: translate(0, 0); }
+    25%  { transform: translate(-2%, -1%); }
+    50%  { transform: translate(1%, 2%); }
+    75%  { transform: translate(-1%, 1%); }
+    100% { transform: translate(0, 0); }
+  }
+
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 60px 40px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .ledger-title {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--guide);
+    margin-bottom: 40px;
+    font-weight: 500;
+  }
+
+  .ledger-block {
+    position: relative;
+  }
+
+  .ledger-line {
+    position: relative;
+    padding: 6px 0 6px 0;
+    font-size: 14px;
+    line-height: 1.7;
+    white-space: nowrap;
+    transition: background-color 0.3s ease;
+    cursor: default;
+    will-change: transform;
+  }
+
+  .ledger-line:hover {
+    background-color: var(--hover-bg);
+  }
+
+  .ledger-line:hover .line-index {
+    opacity: 1;
+  }
+
+  .line-index {
+    position: absolute;
+    left: -36px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: var(--guide);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    font-weight: 400;
+  }
+
+  .line-text {
+    display: inline-block;
+    transform-origin: left center;
+    will-change: transform;
+  }
+
+  /* Guide lines */
+  .guide-right {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--guide);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    pointer-events: none;
+  }
+
+  .guide-right.visible {
+    opacity: 0.4;
+  }
+
+  .guide-left {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--guide);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    pointer-events: none;
+  }
+
+  .guide-left.visible {
+    opacity: 0.25;
+  }
+
+  /* Animation states */
+  .ledger-line.animate-in {
+    animation: slideIn 0.5s var(--ease-snap) forwards;
+    opacity: 0;
+  }
+
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateX(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .ledger-line.animate-in {
+      animation: none;
+      opacity: 1;
+    }
+    .line-text {
+      transform: none !important;
+      transition: none !important;
+    }
+    body::after {
+      animation: none;
+    }
+    .guide-right.visible,
+    .guide-left.visible {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .container {
+      padding: 40px 20px;
+    }
+    .ledger-line {
+      font-size: 13px;
+    }
+    .line-index {
+      left: -28px;
+      font-size: 9px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="ledger-title">Ledger Line Justification — Index Record</div>
+  <div class="ledger-block" id="ledgerBlock">
+    <div class="guide-left" id="guideLeft"></div>
+    <div class="guide-right" id="guideRight"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const lines = [
+    "Entry forty-seven records the transfer of goods",
+    "from the northern depot to the central archive",
+    "dated the eleventh day of the third month",
+    "under seal number two thousand one hundred four",
+    "the ledger notes a discrepancy in total weight",
+    "of three point seven metric tonnes unaccounted",
+    "subsequent audit confirms clerical transposition",
+    "resolved by addendum filed under section nine",
+    "witnessed and countersigned by the registrar",
+    "this entry remains open pending final review"
+  ];
+
+  const block = document.getElementById('ledgerBlock');
+  const guideLeft = document.getElementById('guideLeft');
+  const guideRight = document.getElementById('guideRight');
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Build DOM
+  const lineElements = lines.map((text, i) => {
+    const el = document.createElement('div');
+    el.className = 'ledger-line';
+    el.innerHTML = `<span class="line-index">${String(i + 1).padStart(2, '0')}</span><span class="line-text">${text}</span>`;
+    block.appendChild(el);
+    return el;
+  });
+
+  if (prefersReducedMotion) {
+    // Static justified state
+    lineElements.forEach(el => {
+      const txt = el.querySelector('.line-text');
+      txt.style.width = '100%';
+      txt.style.textAlign = 'justify';
+      txt.style.whiteSpace = 'normal';
+    });
+    return;
+  }
+
+  // Animation sequence
+  let targetWidth = 0;
+
+  function measureTarget() {
+    // Set all to full width temporarily to measure
+    const probe = document.createElement('div');
+    probe.style.cssText = `position:absolute;visibility:hidden;font-size:${getComputedStyle(lineElements[0]).fontSize};font-family:'IBM Plex Mono',monospace;line-height:1.7;white-space:nowrap;`;
+    probe.textContent = lines.reduce((a, b) => a.length > b.length ? a : b, '');
+    document.body.appendChild(probe);
+    targetWidth = probe.offsetWidth;
+    document.body.removeChild(probe);
+  }
+
+  function startAnimation() {
+    measureTarget();
+
+    // Show guides
+    setTimeout(() => {
+      guideLeft.classList.add('visible');
+      guideRight.classList.add('visible');
+    }, 200);
+
+    // Entrance: staggered slide in with random offsets
+    lineElements.forEach((el, i) => {
+      const txt = el.querySelector('.line-text');
+      const delay = i * 80;
+
+      // Random initial offset
+      const randomOffset = Math.random() * 60 + 10;
+      txt.style.transform = `scaleX(${(targetWidth - randomOffset) / targetWidth})`;
+      txt.style.display = 'inline-block';
+
+      setTimeout(() => {
+        el.classList.add('animate-in');
+        el.style.animationDelay = '0ms';
+      }, delay);
+    });
+
+    // After entrance, begin justification
+    const justificationStart = lineElements.length * 80 + 600;
+
+    lineElements.forEach((el, i) => {
+      const txt = el.querySelector('.line-text');
+      const delay = justificationStart + i * 100;
+
+      setTimeout(() => {
+        // Elastic-like precise easing via JS for mechanical feel
+        const startScale = parseFloat(txt.style.transform.replace(/[^0-9.]/g, '') || '0.8');
+        const duration = 600;
+        const startTime = performance.now();
+
+        function easeSnap(t) {
+          // Smooth ease-out with slight mechanical precision
+          return 1 - Math.pow(1 - t, 4);
+        }
+
+        function animate(now) {
+          const elapsed = now - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          const eased = easeSnap(progress);
+          const currentScale = startScale + (1 - startScale) * eased;
+          txt.style.transform = `scaleX(${currentScale})`;
+
+          if (progress < 1) {
+            requestAnimationFrame(animate);
+          } else {
+            // Final state: switch to proper justification
+            txt.style.transform = '';
+            txt.style.width = '100%';
+            txt.style.textAlign = 'justify';
+            txt.style.whiteSpace = 'normal';
+            txt.style.display = 'block';
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }, delay);
+    });
+
+    // Fade guides after completion
+    const totalDuration = justificationStart + lineElements.length * 100 + 800;
+    setTimeout(() => {
+      guideLeft.classList.remove('visible');
+      guideRight.classList.remove('visible');
+    }, totalDuration);
+  }
+
+  // Start on load
+  if (document.readyState === 'complete') {
+    startAnimation();
+  } else {
+    window.addEventListener('load', startAnimation);
+  }
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GridGuard — Substation Relay Status Board</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --charcoal: #1a1a1a;
+  --safe: #f1faee;
+  --warning: #e9c46a;
+  --critical: #e63946;
+  --stripe-black: #000000;
+}
+
+html, body {
+  height: 100%;
+  font-family: 'IBM Plex Mono', monospace;
+  text-transform: uppercase;
+  background: var(--charcoal);
+  color: var(--safe);
+  overflow-x: hidden;
+}
+
+/* Brushed metal texture */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 1px,
+    rgba(255,255,255,0.008) 1px,
+    rgba(255,255,255,0.008) 2px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Film grain overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+  animation: grain 0.5s steps(3) infinite;
+}
+
+@keyframes grain {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-1px, 1px); }
+  66% { transform: translate(1px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after { animation: none; }
+  .relay-module { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .led-dot { transition: none !important; }
+  .relay-lever { transition: none !important; }
+  .hazard-stripe-bg { animation: none !important; }
+  .relay-module.critical-pulse { animation: none !important; }
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header */
+.panel-header {
+  text-align: center;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(241,250,238,0.15);
+}
+
+.panel-header h1 {
+  font-size: clamp(22px, 5vw, 36px);
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: var(--safe);
+  margin-bottom: 4px;
+}
+
+.panel-header .subtitle {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: rgba(241,250,238,0.4);
+  font-weight: 400;
+}
+
+.panel-header .sys-time {
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: rgba(241,250,238,0.55);
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grid Layout */
+.relay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .relay-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Relay Module */
+.relay-module {
+  background: #1e1e1e;
+  border: 1px solid #2a2a2a;
+  border-radius: 2px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(20px);
+  animation: moduleEnter 0.4s ease-out forwards;
+}
+
+.relay-module:nth-child(1) { animation-delay: 0ms; }
+.relay-module:nth-child(2) { animation-delay: 100ms; }
+.relay-module:nth-child(3) { animation-delay: 200ms; }
+.relay-module:nth-child(4) { animation-delay: 300ms; }
+
+@keyframes moduleEnter {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Critical pulse border */
+.relay-module.critical-pulse {
+  animation: criticalBorder 1s ease-in-out infinite;
+}
+
+@keyframes criticalBorder {
+  0%, 100% { border-color: #2a2a2a; box-shadow: inset 0 0 0 0 transparent; }
+  50% { border-color: var(--critical); box-shadow: inset 0 0 8px rgba(230,57,70,0.15); }
+}
+
+/* Hazard stripe background for critical */
+.hazard-stripe-bg {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  z-index: 0;
+}
+
+.relay-module[data-status="CRITICAL"] .hazard-stripe-bg {
+  opacity: 0.06;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--stripe-black),
+    var(--stripe-black) 8px,
+    var(--warning) 8px,
+    var(--warning) 16px
+  );
+  background-size: 200% 200%;
+  animation: hazardSlide 2s linear infinite;
+}
+
+@keyframes hazardSlide {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+
+/* Module Header */
+.module-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.module-id {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: rgba(241,250,238,0.7);
+}
+
+.status-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding: 3px 8px;
+  border-radius: 1px;
+  position: relative;
+  overflow: hidden;
+}
+
+.status-label[data-state="SAFE"] {
+  color: var(--safe);
+  border: 1px solid rgba(241,250,238,0.3);
+}
+
+.status-label[data-state="WARNING"] {
+  color: var(--warning);
+  border: 1px solid rgba(233,196,106,0.4);
+}
+
+.status-label[data-state="CRITICAL"] {
+  color: var(--critical);
+  border: 1px solid rgba(230,57,70,0.5);
+}
+
+/* LED Matrix */
+.led-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, 10px);
+  grid-template-rows: repeat(4, 10px);
+  gap: 3px;
+  margin-bottom: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.led-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: rgba(241,250,238,0.06);
+  border: 1px solid rgba(241,250,238,0.04);
+  transition: background 0.08s, box-shadow 0.08s;
+}
+
+.led-dot.lit-safe {
+  background: var(--safe);
+  box-shadow: 0 0 3px rgba(241,250,238,0.3);
+}
+
+.led-dot.lit-warning {
+  background: var(--warning);
+  box-shadow: 0 0 3px rgba(233,196,106,0.4);
+}
+
+.led-dot.lit-critical {
+  background: var(--critical);
+  box-shadow: 0 0 3px rgba(230,57,70,0.5);
+}
+
+/* Relay Toggle Visualization */
+.relay-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.relay-housing {
+  width: 36px;
+  height: 52px;
+  background: #151515;
+  border: 1px solid #333;
+  border-radius: 2px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.relay-track {
+  width: 6px;
+  height: 36px;
+  background: #111;
+  border-radius: 1px;
+  position: relative;
+}
+
+.relay-lever {
+  position: absolute;
+  width: 16px;
+  height: 10px;
+  background: #444;
+  border: 1px solid #555;
+  border-radius: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  transition: top 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.15s;
+}
+
+.relay-lever.position-up {
+  top: 2px;
+  background: #555;
+}
+
+.relay-lever.position-down {
+  top: 38px;
+}
+
+.relay-contact-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: rgba(241,250,238,0.35);
+  writing-mode: vertical-lr;
+  text-orientation: mixed;
+  margin-left: 2px;
+}
+
+.relay-state-text {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: rgba(241,250,238,0.5);
+}
+
+/* Data Readout */
+.data-readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.data-item {
+  background: #151515;
+  border: 1px solid #2a2a2a;
+  border-radius: 1px;
+  padding: 8px 10px;
+}
+
+.data-item .label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: rgba(241,250,238,0.35);
+  margin-bottom: 4px;
+}
+
+.data-item .value {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s;
+}
+
+.data-item .unit {
+  font-size: 10px;
+  font-weight: 400;
+  color: rgba(241,250,238,0.4);
+  margin-left: 2px;
+}
+
+/* Footer */
+.panel-footer {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(241,250,238,0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: rgba(241,250,238,0.25);
+}
+
+.scan-line {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--safe);
+  margin-right: 6px;
+  animation: scanBlink 2s step-end infinite;
+}
+
+@keyframes scanBlink {
+  0%, 70% { opacity: 1; }
+  71%, 100% { opacity: 0.2; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="panel-header">
+    <h1>GRIDGUARD</h1>
+    <div class="subtitle">SUBSTATION RELAY STATUS BOARD</div>
+    <div class="sys-time" id="sysTime">--:--:--</div>
+  </header>
+
+  <div class="relay-grid" id="relayGrid"></div>
+
+  <footer class="panel-footer">
+    <span><span class="scan-line"></span>MONITORING ACTIVE</span>
+    <span>POLL INTERVAL: 3–5S</span>
+  </footer>
+</div>
+
+<script>
+const STATES = ['SAFE', 'WARNING', 'CRITICAL'];
+const STATE_CLASS = { SAFE: 'lit-safe', WARNING: 'lit-warning', CRITICAL: 'lit-critical' };
+const MODULES = [
+  { id: 'GRID A', prefix: 'GA' },
+  { id: 'GRID B', prefix: 'GB' },
+  { id: 'FEEDER 1', prefix: 'F1' },
+  { id: 'FEEDER 2', prefix: 'F2' }
+];
+
+// LED patterns per state (bottom-to-top row fill in a 4x4 grid, rows indexed 0=top)
+const LED_PATTERNS = {
+  SAFE:     [false,false,true,true,  false,false,true,true,  false,false,true,true,  false,false,true,true],
+  WARNING:  [false,false,false,false,  false,true,true,false,  false,true,true,false,  true,true,true,true],
+  CRITICAL: [true,true,true,true,  true,true,true,true,  true,true,true,true,  true,true,true,true]
+};
+
+function createModule(cfg) {
+  const el = document.createElement('div');
+  el.className = 'relay-module';
+  el.dataset.id = cfg.id;
+  el.dataset.status = 'SAFE';
+
+  el.innerHTML = `
+    <div class="hazard-stripe-bg"></div>
+    <div class="module-header">
+      <span class="module-id">${cfg.id}</span>
+      <span class="status-label" data-state="SAFE">SAFE</span>
+    </div>
+    <div class="led-matrix">${Array(16).fill('<div class="led-dot lit-safe"></div>').join('')}</div>
+    <div class="relay-toggle-row">
+      <div class="relay-housing">
+        <div class="relay-track">
+          <div class="relay-lever position-up"></div>
+        </div>
+      </div>
+      <span class="relay-contact-label">CONTACT</span>
+      <span class="relay-state-text">CLOSED</span>
+    </div>
+    <div class="data-readout">
+      <div class="data-item">
+        <div class="label">VOLTAGE</div>
+        <div class="value voltage">138.0<span class="unit">kV</span></div>
+      </div>
+      <div class="data-item">
+        <div class="label">CURRENT</div>
+        <div class="value current">420<span class="unit">A</span></div>
+      </div>
+    </div>
+  `;
+
+  return el;
+}
+
+function updateLEDs(moduleEl, state) {
+  const dots = moduleEl.querySelectorAll('.led-dot');
+  const pattern = LED_PATTERNS[state];
+  const cls = STATE_CLASS[state];
+
+  // Rows bottom-to-top: visual rows 3,2,1,0 => indices 12-15, 8-11, 4-7, 0-3
+  const rows = [[12,13,14,15],[8,9,10,11],[4,5,6,7],[0,1,2,3]];
+  let delay = 0;
+
+  rows.forEach(rowIndices => {
+    rowIndices.forEach((dotIdx, colIdx) => {
+      const dot = dots[dotIdx];
+      setTimeout(() => {
+        dot.className = 'led-dot';
+        if (pattern[dotIdx]) {
+          // Flicker effect
+          dot.classList.add(cls);
+          dot.style.opacity = '0.4';
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              dot.style.opacity = '1';
+            });
+          });
+        }
+      }, delay);
+      delay += 50;
+    });
+  });
+}
+
+function updateModule(moduleEl, newState) {
+  const oldState = moduleEl.dataset.status;
+  if (oldState === newState) return;
+
+  moduleEl.dataset.status = newState;
+
+  // Status label
+  const label = moduleEl.querySelector('.status-label');
+  label.dataset.state = newState;
+  label.textContent = newState;
+
+  // Critical pulse
+  if (newState === 'CRITICAL') {
+    moduleEl.classList.add('critical-pulse');
+  } else {
+    moduleEl.classList.remove('critical-pulse');
+  }
+
+  // LEDs
+  updateLEDs(moduleEl, newState);
+
+  // Relay flip
+  const lever = moduleEl.querySelector('.relay-lever');
+  const contactText = moduleEl.querySelector('.relay-state-text');
+  if (newState === 'CRITICAL') {
+    lever.classList.remove('position-up');
+    lever.classList.add('position-down');
+    contactText.textContent = 'OPEN';
+  } else {
+    lever.classList.remove('position-down');
+    lever.classList.add('position-up');
+    contactText.textContent = 'CLOSED';
+  }
+
+  // Data values
+  const voltEl = moduleEl.querySelector('.voltage');
+  const currEl = moduleEl.querySelector('.current');
+
+  let voltage, current;
+  switch(newState) {
+    case 'SAFE':
+      voltage = (135 + Math.random() * 6).toFixed(1);
+      current = Math.floor(380 + Math.random() * 80);
+      break;
+    case 'WARNING':
+      voltage = (130 + Math.random() * 4).toFixed(1);
+      current = Math.floor(500 + Math.random() * 100);
+      break;
+    case 'CRITICAL':
+      voltage = (120 + Math.random() * 5).toFixed(1);
+      current = Math.floor(700 + Math.random() * 300);
+      break;
+  }
+
+  voltEl.innerHTML = `${voltage}<span class="unit">kV</span>`;
+  currEl.innerHTML = `${current}<span class="unit">A</span>`;
+
+  // Color the values
+  const valColor = newState === 'CRITICAL' ? 'var(--critical)' : newState === 'WARNING' ? 'var(--warning)' : 'var(--safe)';
+  voltEl.style.color = valColor;
+  currEl.style.color = valColor;
+}
+
+// Clock
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2, '0');
+  const m = String(now.getMinutes()).padStart(2, '0');
+  const s = String(now.getSeconds()).padStart(2, '0');
+  document.getElementById('sysTime').textContent = `${h}:${m}:${s} UTC`;
+}
+
+// Init
+const grid = document.getElementById('relayGrid');
+const modules = [];
+
+MODULES.forEach(cfg => {
+  const mod = createModule(cfg);
+  grid.appendChild(mod);
+  modules.push(mod);
+});
+
+// Set initial safe LED states properly
+modules.forEach(m => {
+  const dots = m.querySelectorAll('.led-dot');
+  const pattern = LED_PATTERNS.SAFE;
+  dots.forEach((dot, i) => {
+    dot.className = 'led-dot' + (pattern[i] ? ' lit-safe' : '');
+  });
+});
+
+updateClock();
+setInterval(updateClock, 1000);
+
+// Random state updates every 3-5 seconds
+function scheduleUpdate() {
+  const delay = 3000 + Math.random() * 2000;
+  setTimeout(() => {
+    // Pick 1-2 random modules to update
+    const count = Math.random() > 0.6 ? 2 : 1;
+    const indices = new Set();
+    while (indices.size < count) {
+      indices.add(Math.floor(Math.random() * modules.length));
+    }
+
+    indices.forEach(idx => {
+      const mod = modules[idx];
+      // Weighted random: more likely to stay safe or go to warning
+      const r = Math.random();
+      let newState;
+      if (mod.dataset.status === 'CRITICAL') {
+        newState = r < 0.4 ? 'CRITICAL' : r < 0.7 ? 'WARNING' : 'SAFE';
+      } else if (mod.dataset.status === 'WARNING') {
+        newState = r < 0.3 ? 'SAFE' : r < 0.7 ? 'WARNING' : 'CRITICAL';
+      } else {
+        newState = r < 0.5 ? 'SAFE' : r < 0.85 ? 'WARNING' : 'CRITICAL';
+      }
+      updateModule(mod, newState);
+    });
+
+    scheduleUpdate();
+  }, delay);
+}
+
+scheduleUpdate();
+</script>
+</body>
+</html>

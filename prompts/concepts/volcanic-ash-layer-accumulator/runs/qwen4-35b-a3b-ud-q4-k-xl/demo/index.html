@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Volcanic Ash Layer Accumulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#111;font-family:'Inter','Helvetica Neue',sans-serif}
+canvas{display:block;width:100%;height:100%}
+#depth-display{position:fixed;top:28px;left:32px;color:#6b6b6b;font-weight:300;font-size:13px;letter-spacing:.6px;z-index:10;user-select:none;line-height:1.7}
+#brand{position:fixed;bottom:28px;right:32px;color:#3a3a3a;font-weight:300;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;z-index:10;user-select:none}
+@media(max-width:768px){#depth-display{top:16px;left:16px;font-size:11px}#brand{bottom:16px;right:16px;font-size:9px}}
+</style>
+</head>
+<body>
+<div id="depth-display">Depth: 0.0 mm<br>Layers: 0</div>
+<div id="brand">Volcanic Ash Layer Accumulator</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ── constants ─────────────────────────────────────── */
+const MAX_P = 15000;
+const GRID_W = 220, GRID_D = 220;
+const WORLD_W = 18, WORLD_D = 18;
+const BASE_Y = -7;
+const MAX_H = 10;
+const DEPOSIT = 0.028;
+const SPAWN_Y = 16;
+const FALL_MIN = 1.2, FALL_MAX = 3.0;
+const BG = 0x111111;
+
+/* ── renderer / scene / camera ─────────────────────── */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.FogExp2(BG, 0.018);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 120);
+camera.position.set(0, 5, 22);
+camera.lookAt(0, -1, 0);
+
+/* ── lights ────────────────────────────────────────── */
+const dirLight = new THREE.DirectionalLight(0xffffff, 2.2);
+dirLight.position.set(-12, 18, 8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.camera.left = -14;
+dirLight.shadow.camera.right = 14;
+dirLight.shadow.camera.top = 14;
+dirLight.shadow.camera.bottom = -14;
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 50;
+dirLight.shadow.bias = -0.001;
+dirLight.shadow.radius = 3;
+scene.add(dirLight);
+scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+const fillLight = new THREE.DirectionalLight(0xffffff, 0.3);
+fillLight.position.set(5, 3, -6);
+scene.add(fillLight);
+
+/* ── noise helpers ─────────────────────────────────── */
+function hash(x, y) { let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+function fbm(x, y, oct) {
+  let v = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < oct; i++) { v += amp * smoothNoise(x * freq, y * freq); amp *= 0.5; freq *= 2; }
+  return v;
+}
+
+/* ── height-field terrain ──────────────────────────── */
+const hfData = new Float32Array(GRID_W * GRID_D);
+const maxCol = new Float32Array(GRID_W * GRID_D);
+const terrainGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_D, GRID_W - 1, GRID_D - 1);
+terrainGeo.rotateX(-Math.PI / 2);
+
+const posArr = terrainGeo.attributes.position.array;
+const colArr = new Float32Array(posArr.length);
+for (let i = 0; i < GRID_W * GRID_D; i++) {
+  posArr[i * 3 + 1] = BASE_Y;
+  const g = 0.35 + Math.random() * 0.08;
+  colArr[i * 3] = g; colArr[i * 3 + 1] = g; colArr[i * 3 + 2] = g;
+}
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+terrainGeo.computeVertexNormals();
+
+const terrainMat = new THREE.MeshStandardMaterial({
+  vertexColors: true, roughness: 0.95, metalness: 0.0, flatShading: false
+});
+const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+terrainMesh.receiveShadow = true;
+terrainMesh.position.y = 0;
+scene.add(terrainMesh);
+
+// ground plane
+const groundGeo = new THREE.PlaneGeometry(60, 60);
+groundGeo.rotateX(-Math.PI / 2);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 1 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.position.y = BASE_Y - 0.05;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ── instanced particles ───────────────────────────── */
+const pGeo = new THREE.IcosahedronGeometry(0.035, 0);
+{ // distort vertices for irregularity
+  const pa = pGeo.attributes.position.array;
+  for (let i = 0; i < pa.length; i += 3) {
+    const s = 0.6 + Math.random() * 0.8;
+    pa[i] *= s; pa[i+1] *= s; pa[i+2] *= s;
+  }
+  pGeo.computeVertexNormals();
+}
+const pMat = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, roughness: 0.9, metalness: 0 });
+const particles = new THREE.InstancedMesh(pGeo, pMat, MAX_P);
+particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+particles.frustumCulled = false;
+particles.count = 0;
+scene.add(particles);
+
+const pState = []; // {x,y,z,vy,active,size,gray}
+const dummy = new THREE.Object3D();
+const tempColor = new THREE.Color();
+let activeCount = 0;
+
+function spawnParticle(px, py, pz) {
+  if (pState.length >= MAX_P) return;
+  const gray = 0.45 + Math.random() * 0.35;
+  pState.push({
+    x: px !== undefined ? px : (Math.random() - 0.5) * WORLD_W * 0.92,
+    y: py !== undefined ? py : SPAWN_Y + Math.random() * 4,
+    z: pz !== undefined ? pz : (Math.random() - 0.5) * WORLD_D * 0.92,
+    vy: -(FALL_MIN + Math.random() * (FALL_MAX - FALL_MIN)),
+    size: 0.6 + Math.random() * 0.8,
+    gray,
+    repelX: 0, repelZ: 0
+  });
+  activeCount++;
+  particles.count = pState.length;
+  const idx = pState.length - 1;
+  tempColor.setRGB(gray, gray, gray);
+  particles.setColorAt(idx, tempColor);
+  if (particles.instanceColor) particles.instanceColor.needsUpdate = true;
+}
+
+/* ── deposit into height-field ─────────────────────── */
+function worldToGrid(wx, wz) {
+  const gx = ((wx / WORLD_W) + 0.5) * (GRID_W - 1);
+  const gz = ((wz / WORLD_D) + 0.5) * (GRID_D - 1);
+  return [gx, gz];
+}
+
+function deposit(wx, wz) {
+  const [cx, cz] = worldToGrid(wx, wz);
+  const r = 3.5;
+  const ix = Math.round(cx), iz = Math.round(cz);
+  for (let dz = -Math.ceil(r); dz <= Math.ceil(r); dz++) {
+    for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+      const px = ix + dx, pz = iz + dz;
+      if (px < 0 || px >= GRID_W || pz < 0 || pz >= GRID_D) continue;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      if (dist > r) continue;
+      const falloff = Math.max(0, 1 - dist / r);
+      const amount = DEPOSIT * falloff * falloff;
+      const gi = pz * GRID_W + px;
+      hfData[gi] = Math.min(hfData[gi] + amount, MAX_H);
+      // noise variation per cell
+      const nv = fbm(px * 0.15, pz * 0.15, 3) * 0.015;
+      hfData[gi] = Math.min(hfData[gi] + nv * falloff, MAX_H);
+      // update max column for color
+      if (hfData[gi] > maxCol[gi]) maxCol[gi] = hfData[gi];
+    }
+  }
+  scheduleTerrainUpdate();
+}
+
+let terrainDirty = true;
+function scheduleTerrainUpdate() { terrainDirty = true; }
+
+function updateTerrain() {
+  if (!terrainDirty) return;
+  terrainDirty = false;
+  const pa = terrainGeo.attributes.position.array;
+  const ca = terrainGeo.attributes.color.array;
+
+  // simple angle-of-repose relaxation (run a few passes)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let z = 1; z < GRID_D - 1; z++) {
+      for (let x = 1; x < GRID_W - 1; x++) {
+        const i = z * GRID_W + x;
+        const h = hfData[i];
+        if (h < 0.01) continue;
+        let minN = h;
+        if (hfData[i - 1] < minN) minN = hfData[i - 1];
+        if (hfData[i + 1] < minN) minN = hfData[i + 1];
+        if (hfData[i - GRID_W] < minN) minN = hfData[i - GRID_W];
+        if (hfData[i + GRID_W] < minN) minN = hfData[i + GRID_W];
+        const diff = h - minN;
+        const maxDiff = 0.04; // angle of repose
+        if (diff > maxDiff) {
+          const transfer = (diff - maxDiff) * 0.25;
+          hfData[i] -= transfer;
+          // distribute to lower neighbors
+          const nbrs = [];
+          if (hfData[i - 1] < h) nbrs.push(i - 1);
+          if (hfData[i + 1] < h) nbrs.push(i + 1);
+          if (hfData[i - GRID_W] < h) nbrs.push(i - GRID_W);
+          if (hfData[i + GRID_W] < h) nbrs.push(i + GRID_W);
+          if (nbrs.length) {
+            const each = transfer / nbrs.length;
+            for (const ni of nbrs) hfData[ni] += each;
+          }
+        }
+      }
+    }
+  }
+
+  let totalH = 0, count = 0;
+  for (let z = 0; z < GRID_D; z++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const i = z * GRID_W + x;
+      const h = hfData[i];
+      totalH += h; count++;
+      pa[i * 3 + 1] = BASE_Y + h;
+
+      // color based on height & noise
+      const noiseVal = fbm(x * 0.08, z * 0.08, 4);
+      let gray;
+      if (h < 0.01) {
+        gray = 0.12 + noiseVal * 0.04; // ground level dark
+      } else {
+        const hn = Math.min(h / 4, 1);
+        gray = 0.25 + hn * 0.35 + noiseVal * 0.12;
+        // top surfaces lighter (directional light simulation baked in)
+        if (z > 0 && x > 0) {
+          const slope = hfData[i] - Math.min(hfData[i - 1], hfData[i - GRID_W]);
+          if (slope > 0.02) gray += 0.06; // highlight on lit side
+          if (slope < -0.02) gray -= 0.04; // shadow
+        }
+      }
+      gray = Math.max(0.08, Math.min(0.85, gray));
+      ca[i * 3] = gray;
+      ca[i * 3 + 1] = gray;
+      ca[i * 3 + 2] = gray;
+    }
+  }
+
+  terrainGeo.attributes.position.needsUpdate = true;
+  terrainGeo.attributes.color.needsUpdate = true;
+  terrainGeo.computeVertexNormals();
+
+  // update depth display
+  const avgDepth = (totalH / count) * 100;
+  const maxDepth = Math.max(...hfData) * 100;
+  const layers = Math.floor(maxDepth / 0.5);
+  depthEl.innerHTML = `Depth: ${avgDepth.toFixed(1)} mm<br>Layers: ${layers}`;
+}
+
+/* ── interaction state ─────────────────────────────── */
+let fallRateMultiplier = 1;
+let scrollAccum = 0;
+const mouse3D = new THREE.Vector3(999, 999, 999);
+let mouseActive = false;
+let camParallaxX = 0, camParallaxY = 0;
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2(9999, 9999);
+const interactPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+const depthEl = document.getElementById('depth-display');
+
+window.addEventListener('wheel', e => {
+  scrollAccum += e.deltaY * 0.002;
+  fallRateMultiplier = Math.max(0.2, Math.min(4, 1 + scrollAccum));
+}, { passive: true });
+
+window.addEventListener('mousemove', e => {
+  mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  mouseActive = true;
+  camParallaxX = mouseNDC.x * 1.5;
+  camParallaxY = mouseNDC.y * 0.8;
+
+  raycaster.setFromCamera(mouseNDC, camera);
+  const target = new THREE.Vector3();
+  raycaster.ray.intersectPlane(interactPlane, target);
+  if (target) mouse3D.copy(target);
+});
+
+window.addEventListener('mouseleave', () => { mouseActive = false; mouse3D.set(999, 999, 999); });
+
+window.addEventListener('click', e => {
+  // burst
+  const bx = (Math.random() - 0.5) * 6;
+  const bz = (Math.random() - 0.5) * 6;
+  for (let i = 0; i < 200; i++) {
+    const ox = (Math.random() - 0.5) * 3;
+    const oz = (Math.random() - 0.5) * 3;
+    spawnParticle(bx + ox, SPAWN_Y + Math.random() * 2, bz + oz);
+  }
+});
+
+window.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    const bx = (Math.random() - 0.5) * 6;
+    const bz = (Math.random() - 0.5) * 6;
+    for (let i = 0; i < 150; i++) {
+      spawnParticle(bx + (Math.random()-0.5)*3, SPAWN_Y + Math.random()*2, bz + (Math.random()-0.5)*3);
+    }
+  }
+}, { passive: true });
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ── reduced motion check ──────────────────────────── */
+const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (prefersReduced) fallRateMultiplier = 0.3;
+
+/* ── main loop ─────────────────────────────────────── */
+let lastTime = performance.now();
+let spawnAccum = 0;
+let frameCount = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  frameCount++;
+
+  // spawn ambient particles
+  const spawnRate = 40 * fallRateMultiplier;
+  spawnAccum += spawnRate * dt;
+  while (spawnAccum >= 1) {
+    spawnAccum -= 1;
+    if (pState.length < MAX_P) spawnParticle();
+  }
+
+  // update particles
+  const speedMult = fallRateMultiplier * (prefersReduced ? 0.4 : 1);
+  for (let i = 0; i < pState.length; i++) {
+    const p = pState[i];
+    p.vy = Math.max(p.vy - 0.5 * dt, -4);
+    p.y += p.vy * speedMult * dt;
+
+    // hover repel
+    if (mouseActive) {
+      const dx = p.x - mouse3D.x;
+      const dy = p.y - mouse3D.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 4 && dist > 0.01) {
+        const force = (4 - dist) * 0.3 * dt;
+        p.repelX += (dx / dist) * force;
+        p.repelZ += (Math.random() - 0.5) * force * 0.5;
+      }
+    }
+    p.x += p.repelX;
+    p.z += p.repelZ;
+    p.repelX *= 0.92;
+    p.repelZ *= 0.92;
+
+    // get terrain height at this position
+    const [gx, gz] = worldToGrid(p.x, p.z);
+    const gxi = Math.max(0, Math.min(GRID_W - 1, Math.round(gx)));
+    const gzi = Math.max(0, Math.min(GRID_D - 1, Math.round(gz)));
+    const terrainH = (gxi >= 0 && gxi < GRID_W && gzi >= 0 && gzi < GRID_D)
+      ? BASE_Y + hfData[gzi * GRID_W + gxi]
+      : BASE_Y;
+
+    // check landing
+    if (p.y <= terrainH + 0.04) {
+      deposit(p.x, p.z);
+      // recycle particle — move it back to top
+      p.y = SPAWN_Y + Math.random() * 4;
+      p.x = (Math.random() - 0.5) * WORLD_W * 0.92;
+      p.z = (Math.random() - 0.5) * WORLD_D * 0.92;
+      p.vy = -(FALL_MIN + Math.random() * (FALL_MAX - FALL_MIN));
+      p.repelX = 0;
+      p.repelZ = 0;
+    }
+
+    // update instance matrix
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.setScalar(p.size);
+    dummy.rotation.set(p.x * 3, p.y * 2, p.z * 5); // pseudo-random rotation
+    dummy.updateMatrix();
+    particles.setMatrixAt(i, dummy.matrix);
+  }
+  particles.instanceMatrix.needsUpdate = true;
+
+  // update terrain every few frames
+  if (frameCount % 3 === 0) updateTerrain();
+
+  // camera parallax
+  const baseY = 5 + Math.max(...hfData) * 0.3;
+  camera.position.x += (camParallaxX - camera.position.x) * 0.02;
+  camera.position.y += (baseY + camParallaxY - camera.position.y) * 0.02;
+  camera.lookAt(0, BASE_Y + Math.max(...hfData) * 0.3, 0);
+
+  renderer.render(scene, camera);
+}
+
+// kick off with a few initial particles
+for (let i = 0; i < 30; i++) {
+  spawnParticle(
+    (Math.random() - 0.5) * WORLD_W * 0.8,
+    SPAWN_Y - Math.random() * 20,
+    (Math.random() - 0.5) * WORLD_D * 0.8
+  );
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

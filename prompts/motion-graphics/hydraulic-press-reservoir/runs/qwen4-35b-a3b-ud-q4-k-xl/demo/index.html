@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pascal's Squeeze — HydroForm</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0e0e0e;display:flex;align-items:center;justify-content:center}
+#wrap{position:relative;width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh}
+canvas{display:block;width:100%;height:100%}
+@media(max-width:600px){#wrap{width:100vw;height:56.25vw}}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas></div>
+<script>
+(function(){
+"use strict";
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1920, H = 1080;
+canvas.width = W; canvas.height = H;
+
+// --- Reduced motion check ---
+const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// --- Colors ---
+const COL_BG = '#1A1A1A';
+const COL_FLUID = '#00B4D8';
+const COL_FLUID_DARK = '#008aaa';
+const COL_HEAT = '#FF5722';
+const COL_METAL = '#5a5a5a';
+const COL_METAL_LIGHT = '#8a8a8a';
+const COL_METAL_DARK = '#3a3a3a';
+const COL_TEXT = '#FFFFFF';
+
+// --- Timing ---
+const LOOP_DUR = 6.0;
+let startTime = null;
+let animId = null;
+
+// --- Noise texture (offscreen) ---
+const noiseCanvas = document.createElement('canvas');
+noiseCanvas.width = W; noiseCanvas.height = H;
+const noiseCtx = noiseCanvas.getContext('2d');
+function generateNoise(){
+  const img = noiseCtx.createImageData(W,H);
+  for(let i=0;i<img.data.length;i+=4){
+    const v = Math.random()*20;
+    img.data[i]=v; img.data[i+1]=v; img.data[i+2]=v; img.data[i+3]=12;
+  }
+  noiseCtx.putImageData(img,0,0);
+}
+generateNoise();
+
+// --- Easing ---
+function easeInOut(t){return t<0.5?2*t*t:(4-2*t)*t-1;}
+function easeIn(t){return t*t*t;}
+function easeOut(t){return 1-Math.pow(1-t,3);}
+
+// --- Spark system ---
+class Spark {
+  constructor(x,y){
+    this.x=x; this.y=y;
+    const angle = -Math.PI/2 + (Math.random()-0.5)*Math.PI*1.2;
+    const speed = 3+Math.random()*8;
+    this.vx=Math.cos(angle)*speed*(Math.random()>0.5?1:-1);
+    this.vy=-Math.abs(Math.sin(angle))*speed - Math.random()*4;
+    this.life=1.0;
+    this.decay=0.015+Math.random()*0.025;
+    this.size=2+Math.random()*3;
+  }
+  update(){
+    this.x+=this.vx;
+    this.y+=this.vy;
+    this.vy+=0.3;
+    this.life-=this.decay;
+  }
+  draw(c){
+    if(this.life<=0)return;
+    const alpha=this.life;
+    const r = this.life > 0.7 ? 255 : 255;
+    const g = this.life > 0.7 ? 255 : Math.floor(this.life*200);
+    const b = this.life > 0.7 ? 200 : 0;
+    c.beginPath();
+    c.arc(this.x,this.y,this.size*this.life,0,Math.PI*2);
+    c.fillStyle=`rgba(${r},${g},${b},${alpha})`;
+    c.fill();
+    // glow
+    c.beginPath();
+    c.arc(this.x,this.y,this.size*this.life*2,0,Math.PI*2);
+    c.fillStyle=`rgba(255,100,0,${alpha*0.3})`;
+    c.fill();
+  }
+}
+
+let sparks = [];
+let shakeX=0, shakeY=0, shakeTimer=0;
+
+// --- Gauge spring-damper ---
+let gaugeAngle = -Math.PI*0.75; // start at 0 PSI position
+let gaugeVel = 0;
+const GAUGE_TARGET_MAX = Math.PI*0.75;
+const GAUGE_SPRING = 4.0;
+const GAUGE_DAMP = 0.7;
+
+// --- Layout constants ---
+const MASTER_X = 280, MASTER_Y = 350, MASTER_W = 160, MASTER_H = 400;
+const SLAVE_X = 1400, SLAVE_Y = 250, SLAVE_W = 240, SLAVE_H = 500;
+const PIPE_Y = 550, PIPE_H = 40;
+const GAUGE_CX = 960, GAUGE_CY = 380, GAUGE_R = 120;
+const BILLET_X = SLAVE_X + SLAVE_W/2, BILLET_Y = SLAVE_Y + SLAVE_H + 30;
+const BILLET_W = 200, BILLET_H = 60;
+
+// --- Fluid level tracking ---
+let masterFluidLevel = 0.85; // fraction of cylinder filled
+let slaveFluidLevel = 0.15;
+let fluidPulsePhase = 0;
+
+// --- Billet deformation ---
+let billetSquash = 0; // 0 = normal, 1 = fully squashed
+
+// --- Draw helpers ---
+function drawRoundedRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.lineTo(x+w-r,y);
+  c.quadraticCurveTo(x+w,y,x+w,y+r);
+  c.lineTo(x+w,y+h-r);
+  c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  c.lineTo(x+r,y+h);
+  c.quadraticCurveTo(x,y+h,x,y+h-r);
+  c.lineTo(x,y+r);
+  c.quadraticCurveTo(x,y,x+r,y);
+  c.closePath();
+}
+
+function drawMetalGradient(c,x,y,w,h,dark){
+  const grad = c.createLinearGradient(x,y,x+w,y);
+  if(dark){
+    grad.addColorStop(0,'#4a4a4a');
+    grad.addColorStop(0.3,'#6a6a6a');
+    grad.addColorStop(0.5,'#7a7a7a');
+    grad.addColorStop(0.7,'#6a6a6a');
+    grad.addColorStop(1,'#4a4a4a');
+  } else {
+    grad.addColorStop(0,'#5a5a5a');
+    grad.addColorStop(0.2,'#8a8a8a');
+    grad.addColorStop(0.5,'#9a9a9a');
+    grad.addColorStop(0.8,'#8a8a8a');
+    grad.addColorStop(1,'#5a5a5a');
+  }
+  return grad;
+}
+
+function drawCylinder(c, x, y, w, h, label){
+  // Outer shell
+  c.save();
+  drawRoundedRect(c,x-8,y-8,w+16,h+16,8);
+  c.fillStyle='#3a3a3a';
+  c.fill();
+  c.strokeStyle='#555';
+  c.lineWidth=2;
+  c.stroke();
+
+  // Inner bore
+  drawRoundedRect(c,x,y,w,h,4);
+  const innerGrad = c.createLinearGradient(x,y,x+w,y);
+  innerGrad.addColorStop(0,'#2a2a2a');
+  innerGrad.addColorStop(0.5,'#353535');
+  innerGrad.addColorStop(1,'#2a2a2a');
+  c.fillStyle=innerGrad;
+  c.fill();
+  c.restore();
+
+  // Bolts on sides
+  const boltPositions = [y+30, y+h/2, y+h-30];
+  boltPositions.forEach(by=>{
+    [x-14, x+w+14].forEach(bx=>{
+      c.beginPath();
+      c.arc(bx,by,6,0,Math.PI*2);
+      c.fillStyle='#666';
+      c.fill();
+      c.strokeStyle='#444';
+      c.lineWidth=1.5;
+      c.stroke();
+      // hex pattern
+      c.beginPath();
+      c.arc(bx,by,3,0,Math.PI*2);
+      c.fillStyle='#555';
+      c.fill();
+    });
+  });
+}
+
+function drawPiston(c, x, y, w, pistonH, progress, isSmall){
+  const metalW = isSmall ? w-20 : w-20;
+  const px = x + (w-metalW)/2;
+  
+  // Piston rod (above)
+  const rodW = isSmall ? 30 : 40;
+  const rodX = x + w/2 - rodW/2;
+  const rodTop = y - 120;
+  const rodBottom = y;
+  
+  c.save();
+  const rodGrad = c.createLinearGradient(rodX,rodTop,rodX+rodW,rodTop);
+  rodGrad.addColorStop(0,'#777');
+  rodGrad.addColorStop(0.3,'#aaa');
+  rodGrad.addColorStop(0.5,'#bbb');
+  rodGrad.addColorStop(0.7,'#aaa');
+  rodGrad.addColorStop(1,'#777');
+  c.fillStyle=rodGrad;
+  c.fillRect(rodX,rodTop,rodW,rodBottom-rodTop+pistonH);
+  c.strokeStyle='#555';
+  c.lineWidth=1;
+  c.strokeRect(rodX,rodTop,rodW,rodBottom-rodTop+pistonH);
+  c.restore();
+
+  // Piston head
+  c.save();
+  const headY = y + progress * (isSmall ? 150 : 200);
+  drawRoundedRect(c,px,headY,metalW,isSmall?30:40,3);
+  const headGrad = c.createLinearGradient(px,headY,px+metalW,headY);
+  headGrad.addColorStop(0,'#666');
+  headGrad.addColorStop(0.3,'#999');
+  headGrad.addColorStop(0.5,'#aaa');
+  headGrad.addColorStop(0.7,'#999');
+  headGrad.addColorStop(1,'#666');
+  c.fillStyle=headGrad;
+  c.fill();
+  c.strokeStyle='#444';
+  c.lineWidth=2;
+  c.stroke();
+
+  // Piston rings
+  for(let i=0;i<3;i++){
+    const ringY = headY + 6 + i*8;
+    c.beginPath();
+    c.moveTo(px+2,ringY);
+    c.lineTo(px+metalW-2,ringY);
+    c.strokeStyle='#555';
+    c.lineWidth=1.5;
+    c.stroke();
+  }
+  c.restore();
+  return headY;
+}
+
+function drawFluid(c, x, y, w, h, level, time, sloshing){
+  if(level <= 0) return;
+  const fluidH = h * level;
+  const fluidY = y + h - fluidH;
+  
+  c.save();
+  c.beginPath();
+  c.rect(x,fluidY,w,fluidH);
+  c.clip();
+  
+  // Base fluid
+  const fGrad = c.createLinearGradient(x,fluidY,x,y+h);
+  fGrad.addColorStop(0,COL_FLUID);
+  fGrad.addColorStop(1,COL_FLUID_DARK);
+  c.fillStyle=fGrad;
+  c.fillRect(x,fluidY,w,fluidH);
+  
+  // Surface wave
+  if(sloshing > 0){
+    c.beginPath();
+    c.moveTo(x,fluidY+5);
+    for(let i=0;i<=w;i+=2){
+      const wave = Math.sin(i*0.05+time*8)*sloshing*3 + Math.sin(i*0.08+time*5)*sloshing*2;
+      c.lineTo(x+i,fluidY+wave);
+    }
+    c.lineTo(x+w,fluidY+5);
+    c.lineTo(x+w,fluidY-10);
+    c.lineTo(x,fluidY-10);
+    c.closePath();
+    c.fillStyle=COL_BG;
+    c.fill();
+    
+    // Re-draw surface with wave
+    c.beginPath();
+    c.moveTo(x,fluidY);
+    for(let i=0;i<=w;i+=2){
+      const wave = Math.sin(i*0.05+time*8)*sloshing*3 + Math.sin(i*0.08+time*5)*sloshing*2;
+      c.lineTo(x+i,fluidY+wave);
+    }
+    c.lineTo(x+w,fluidY+fluidH);
+    c.lineTo(x,fluidY+fluidH);
+    c.closePath();
+    const surfGrad = c.createLinearGradient(x,fluidY,x,y+h);
+    surfGrad.addColorStop(0,'rgba(0,180,216,0.8)');
+    surfGrad.addColorStop(1,COL_FLUID_DARK);
+    c.fillStyle=surfGrad;
+    c.fill();
+  }
+  
+  // Highlight streak
+  c.globalAlpha=0.15;
+  c.fillStyle='#fff';
+  c.fillRect(x+w*0.2,fluidY+5,w*0.1,fluidH-10);
+  c.globalAlpha=1;
+  
+  c.restore();
+}
+
+function drawPipe(c, x1, x2, y, h, pressure, time){
+  const pulse = pressure > 0 ? Math.sin(time*12)*pressure*2 : 0;
+  
+  // Pipe body
+  c.save();
+  const pipeGrad = c.createLinearGradient(x1,y-pulse,x1,y+h+pulse);
+  pipeGrad.addColorStop(0,'#5a5a5a');
+  pipeGrad.addColorStop(0.3,'#7a7a7a');
+  pipeGrad.addColorStop(0.5,'#8a8a8a');
+  pipeGrad.addColorStop(0.7,'#7a7a7a');
+  pipeGrad.addColorStop(1,'#5a5a5a');
+  
+  c.fillStyle=pipeGrad;
+  c.fillRect(x1,y-pulse,x2-x1,h+pulse*2);
+  c.strokeStyle='#444';
+  c.lineWidth=2;
+  c.strokeRect(x1,y-pulse,x2-x1,h+pulse*2);
+  
+  // Fluid inside pipe
+  if(pressure > 0){
+    const fw = (x2-x1)*Math.min(pressure*1.2,1);
+    const fGrad = c.createLinearGradient(x1,y,x1,y+h);
+    fGrad.addColorStop(0,COL_FLUID);
+    fGrad.addColorStop(0.5,'#0098b8');
+    fGrad.addColorStop(1,COL_FLUID);
+    c.fillStyle=fGrad;
+    c.globalAlpha=0.7+pressure*0.3;
+    c.fillRect(x1,y+4,fw,h-8);
+    c.globalAlpha=1;
+  }
+  
+  // Flanges
+  [x1,x2].forEach(fx=>{
+    c.fillStyle='#666';
+    c.fillRect(fx-6,y-10,12,h+20);
+    c.strokeStyle='#444';
+    c.lineWidth=1;
+    c.strokeRect(fx-6,y-10,12,h+20);
+  });
+  
+  c.restore();
+}
+
+function drawGauge(c, cx, cy, r, psiValue, maxPsi){
+  c.save();
+  
+  // Outer ring
+  c.beginPath();
+  c.arc(cx,cy,r+10,0,Math.PI*2);
+  const ringGrad = c.createRadialGradient(cx,cy,r,cx,cy,r+10);
+  ringGrad.addColorStop(0,'#666');
+  ringGrad.addColorStop(1,'#444');
+  c.fillStyle=ringGrad;
+  c.fill();
+  c.strokeStyle='#555';
+  c.lineWidth=2;
+  c.stroke();
+  
+  // Face
+  c.beginPath();
+  c.arc(cx,cy,r,0,Math.PI*2);
+  const faceGrad = c.createRadialGradient(cx-20,cy-20,0,cx,cy,r);
+  faceGrad.addColorStop(0,'#2a2a2a');
+  faceGrad.addColorStop(1,'#1a1a1a');
+  c.fillStyle=faceGrad;
+  c.fill();
+  
+  // Tick marks
+  const startAngle = Math.PI*0.75;
+  const endAngle = Math.PI*2.25;
+  const numTicks = 10;
+  for(let i=0;i<=numTicks;i++){
+    const angle = startAngle + (endAngle-startAngle)*(i/numTicks);
+    const inner = r*0.75;
+    const outer = r*0.9;
+    c.beginPath();
+    c.moveTo(cx+Math.cos(angle)*inner, cy+Math.sin(angle)*inner);
+    c.lineTo(cx+Math.cos(angle)*outer, cy+Math.sin(angle)*outer);
+    c.strokeStyle = i>=numTicks*0.8 ? COL_HEAT : '#888';
+    c.lineWidth = i%5===0 ? 3 : 1.5;
+    c.stroke();
+    
+    // Numbers
+    if(i%2===0){
+      const numR = r*0.6;
+      const num = Math.round((i/numTicks)*maxPsi);
+      c.font='bold 14px "Space Mono"';
+      c.fillStyle='#aaa';
+      c.textAlign='center';
+      c.textBaseline='middle';
+      c.fillText(num.toString(), cx+Math.cos(angle)*numR, cy+Math.sin(angle)*numR);
+    }
+  }
+  
+  // PSI label
+  c.font='bold 16px "Space Mono"';
+  c.fillStyle=COL_FLUID;
+  c.textAlign='center';
+  c.fillText('PSI', cx, cy+r*0.35);
+  
+  // Digital readout
+  const displayPsi = Math.round(psiValue);
+  c.font='bold 22px "Space Mono"';
+  c.fillStyle=displayPsi>maxPsi*0.8?COL_HEAT:COL_FLUID;
+  c.fillText(displayPsi+'', cx, cy+r*0.55);
+  
+  // Needle (spring-damper driven)
+  const needleAngle = startAngle + (endAngle-startAngle)*(psiValue/maxPsi);
+  c.save();
+  c.translate(cx,cy);
+  c.rotate(needleAngle);
+  
+  // Needle shadow
+  c.beginPath();
+  c.moveTo(-5,0);
+  c.lineTo(r*0.85,-1.5);
+  c.lineTo(r*0.85,1.5);
+  c.closePath();
+  c.fillStyle='rgba(0,0,0,0.3)';
+  c.fill();
+  
+  // Needle
+  c.beginPath();
+  c.moveTo(-8,0);
+  c.lineTo(r*0.82,-2);
+  c.lineTo(r*0.82,2);
+  c.closePath();
+  c.fillStyle=COL_HEAT;
+  c.fill();
+  
+  c.restore();
+  
+  // Center cap
+  c.beginPath();
+  c.arc(cx,cy,8,0,Math.PI*2);
+  c.fillStyle='#666';
+  c.fill();
+  c.strokeStyle='#888';
+  c.lineWidth=1;
+  c.stroke();
+  
+  c.restore();
+}
+
+function drawBillet(c, cx, cy, w, h, squash){
+  c.save();
+  
+  // Volume conservation: as height decreases, width increases proportionally
+  const currentH = h * (1 - squash*0.6);
+  const currentW = w / (1 - squash*0.6);
+  const bx = cx - currentW/2;
+  const by = cy - currentH;
+  
+  // Heat glow underneath
+  if(squash < 0.9){
+    const glowGrad = c.createRadialGradient(cx,cy,0,cx,cy,currentW*0.8);
+    glowGrad.addColorStop(0,'rgba(255,87,34,0.4)');
+    glowGrad.addColorStop(0.5,'rgba(255,87,34,0.15)');
+    glowGrad.addColorStop(1,'rgba(255,87,34,0)');
+    c.fillStyle=glowGrad;
+    c.fillRect(cx-currentW,cy-currentH-20,currentW*2,currentH+40);
+  }
+  
+  // Billet body
+  drawRoundedRect(c,bx,by,currentW,currentH,3);
+  const billetGrad = c.createLinearGradient(bx,by,bx,by+currentH);
+  billetGrad.addColorStop(0,'#ff6633');
+  billetGrad.addColorStop(0.3,COL_HEAT);
+  billetGrad.addColorStop(0.7,'#cc3300');
+  billetGrad.addColorStop(1,'#aa2200');
+  c.fillStyle=billetGrad;
+  c.fill();
+  c.strokeStyle='#ff8844';
+  c.lineWidth=1;
+  c.stroke();
+  
+  // Hot spots
+  for(let i=0;i<5;i++){
+    const sx = bx + currentW*0.2 + Math.sin(i*2.3)*currentW*0.3;
+    const sy = by + currentH*0.3 + Math.cos(i*1.7)*currentH*0.2;
+    c.beginPath();
+    c.arc(sx,sy,3+Math.random()*2,0,Math.PI*2);
+    c.fillStyle='rgba(255,200,50,0.4)';
+    c.fill();
+  }
+  
+  // Anvil/base plate
+  c.fillStyle='#4a4a4a';
+  c.fillRect(cx-w*0.8,cy,w*1.6,15);
+  c.strokeStyle='#666';
+  c.lineWidth=1;
+  c.strokeRect(cx-w*0.8,cy,w*1.6,15);
+  
+  c.restore();
+}
+
+function drawTitle(c, text, x, y, size, color, alpha){
+  if(alpha <= 0) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.font = `${size}px "Archivo Black"`;
+  c.fillStyle = color || COL_TEXT;
+  c.textAlign = 'left';
+  c.textBaseline = 'top';
+  c.fillText(text, x, y);
+  c.restore();
+}
+
+function drawLabel(c, text, x, y, size, color, alpha){
+  if(alpha <= 0) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.font = `${size}px "Space Mono"`;
+  c.fillStyle = color || COL_TEXT;
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.fillText(text, x, y);
+  c.restore();
+}
+
+// --- Arrow indicator ---
+function drawArrow(c, x, y, dir, size, alpha){
+  if(alpha<=0) return;
+  c.save();
+  c.globalAlpha=alpha;
+  c.fillStyle=COL_FLUID;
+  c.beginPath();
+  if(dir==='down'){
+    c.moveTo(x,y);
+    c.lineTo(x-size*0.5,y-size*0.6);
+    c.lineTo(x+size*0.5,y-size*0.6);
+  } else if(dir==='up'){
+    c.moveTo(x,y);
+    c.lineTo(x-size*0.5,y+size*0.6);
+    c.lineTo(x+size*0.5,y+size*0.6);
+  } else {
+    c.moveTo(x,y);
+    c.lineTo(x-size*0.6,y-size*0.5);
+    c.lineTo(x-size*0.6,y+size*0.5);
+  }
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+// --- Main render ---
+function render(time){
+  const t = time % LOOP_DUR; // normalized loop time
+  
+  ctx.clearRect(0,0,W,H);
+  
+  // Background
+  ctx.fillStyle=COL_BG;
+  ctx.fillRect(0,0,W,H);
+  ctx.drawImage(noiseCanvas,0,0);
+  
+  // Apply screen shake
+  ctx.save();
+  ctx.translate(shakeX,shakeY);
+  
+  // === Compute animation state ===
+  let smallPistonProgress = 0;
+  let largePistonLift = 0;
+  let pressure = 0;
+  let targetPsi = 0;
+  let outputAlpha = 0;
+  let inputAlpha = 0;
+  let sloshAmount = 0;
+  let billetSq = 0;
+  let showSparks = false;
+  
+  if(t < 1.5){
+    // INPUT phase
+    const p = t / 1.5;
+    smallPistonProgress = easeInOut(p) * 0.7; // partial depression
+    pressure = easeInOut(p) * 0.3;
+    targetPsi = easeInOut(p) * 400;
+    inputAlpha = Math.min(1, p * 3);
+    sloshAmount = Math.sin(p * Math.PI) * 0.8;
+  } else if(t < 3.5){
+    // TRANSMISSION phase
+    const p = (t - 1.5) / 2.0;
+    smallPistonProgress = 0.7 + easeInOut(p) * 0.3;
+    pressure = 0.3 + easeInOut(p) * 0.7;
+    targetPsi = 400 + easeInOut(p) * 600;
+    largePistonLift = easeInOut(p) * 0.5;
+    inputAlpha = 1 - easeIn(Math.max(0,p-0.3)/0.7);
+    sloshAmount = (1-p) * 0.3;
+  } else {
+    // OUTPUT phase
+    const p = (t - 3.5) / 2.5;
+    smallPistonProgress = 1.0;
+    pressure = 1.0;
+    targetPsi = 1000;
+    
+    if(p < 0.3){
+      // Rapid slam down
+      const sp = p / 0.3;
+      largePistonLift = 0.5 * (1 - easeIn(sp));
+      billetSq = easeIn(sp);
+    } else if(p < 0.5){
+      largePistonLift = 0;
+      billetSq = 1.0;
+      if(!showSparks && p < 0.35){
+        showSparks = true;
+      }
+    } else {
+      // Reset phase - smoothly return
+      const rp = (p - 0.5) / 0.5;
+      largePistonLift = easeInOut(rp) * 0.5;
+      billetSq = 1.0 - easeInOut(rp);
+      smallPistonProgress = 1.0 - easeInOut(rp);
+      pressure = 1.0 - easeInOut(rp);
+      targetPsi = 1000 * (1 - easeInOut(rp));
+    }
+    
+    outputAlpha = Math.min(1, p * 4);
+    if(p > 0.7) outputAlpha = 1 - (p-0.7)/0.3;
+  }
+  
+  // Update gauge with spring-damper
+  const dt = 1/60;
+  const gaugeTarget = GAUGE_START_ANGLE + (GAUGE_END_ANGLE - GAUGE_START_ANGLE) * (targetPsi / 1000);
+  const force = (gaugeTarget - gaugeAngle) * GAUGE_SPRING;
+  gaugeVel += force * dt;
+  gaugeVel *= (1 - GAUGE_DAMP * dt);
+  gaugeAngle += gaugeVel;
+  
+  // Trigger sparks on impact
+  if(showSparks && sparks.length === 0){
+    for(let i=0;i<14;i++){
+      sparks.push(new Spark(BILLET_X + (Math.random()-0.5)*BILLET_W, BILLET_Y - 10));
+    }
+    shakeTimer = 0.1;
+  }
+  
+  // Screen shake update
+  if(shakeTimer > 0){
+    shakeTimer -= dt;
+    shakeX = (Math.random()-0.5)*4;
+    shakeY = (Math.random()-0.5)*4;
+  } else {
+    shakeX = 0; shakeY = 0;
+  }
+  
+  // Update sparks
+  sparks = sparks.filter(s => s.life > 0);
+  sparks.forEach(s => s.update());
+  
+  // === Draw scene ===
+  
+  // Connecting pipe (behind cylinders)
+  drawPipe(ctx, MASTER_X+MASTER_W, SLAVE_X, PIPE_Y, PIPE_H, pressure, t);
+  
+  // Master cylinder (left)
+  drawCylinder(ctx, MASTER_X, MASTER_Y, MASTER_W, MASTER_H, 'MASTER');
+  drawFluid(ctx, MASTER_X+4, MASTER_Y+4, MASTER_W-8, MASTER_H-8, 
+            masterFluidLevel - smallPistonProgress*0.15, t, sloshAmount);
+  
+  // Small piston
+  drawPiston(ctx, MASTER_X, MASTER_Y, MASTER_W, 30, smallPistonProgress, true);
+  
+  // Down arrow on small piston
+  drawArrow(ctx, MASTER_X+MASTER_W/2, MASTER_Y-130, 'down', 20, 
+            t < 1.5 ? Math.min(1,t*2) : (t<3.5?1-(t-1.5):0));
+  
+  // Slave cylinder (right)
+  drawCylinder(ctx, SLAVE_X, SLAVE_Y, SLAVE_W, SLAVE_H, 'SLAVE');
+  drawFluid(ctx, SLAVE_X+4, SLAVE_Y+4, SLAVE_W-8, SLAVE_H-8,
+            slaveFluidLevel + largePistonLift*0.1, t, sloshAmount*0.3);
+  
+  // Large piston
+  const largePistonY = SLAVE_Y + (1-largePistonLift) * (-100);
+  drawPiston(ctx, SLAVE_X, largePistonY, SLAVE_W, 40, largePistonLift, false);
+  
+  // Pressure ram extension from large piston to billet
+  const ramTop = largePistonY + 40;
+  const ramW = 60;
+  const ramX = SLAVE_X + SLAVE_W/2 - ramW/2;
+  ctx.save();
+  const ramGrad = ctx.createLinearGradient(ramX,ramTop,ramX+ramW,ramTop);
+  ramGrad.addColorStop(0,'#666');
+  ramGrad.addColorStop(0.5,'#999');
+  ramGrad.addColorStop(1,'#666');
+  ctx.fillStyle=ramGrad;
+  ctx.fillRect(ramX, ramTop+SLAVE_H, ramW, BILLET_Y-BILLET_H-ramTop-SLAVE_H);
+  ctx.strokeStyle='#444';
+  ctx.lineWidth=1;
+  ctx.strokeRect(ramX, ramTop+SLAVE_H, ramW, BILLET_Y-BILLET_H-ramTop-SLAVE_H);
+  ctx.restore();
+  
+  // Steel billet
+  drawBillet(ctx, BILLET_X, BILLET_Y, BILLET_W, BILLET_H, billetSq);
+  
+  // Sparks
+  sparks.forEach(s => s.draw(ctx));
+  
+  // Pressure gauge
+  drawGauge(ctx, GAUGE_CX, GAUGE_CY, GAUGE_R, targetPsi, 1000);
+  
+  // Labels
+  drawLabel(ctx, 'PRESSURE MULTIPLICATION', GAUGE_CX, GAUGE_CY+GAUGE_R+30, 16, '#888', 
+            t>1.5&&t<4.5 ? Math.min(1,(t-1.5)*2) : 0);
+  
+  // Title cards
+  drawTitle(ctx, 'INPUT FORCE', 80, 80, 48, COL_TEXT, inputAlpha);
+  drawTitle(ctx, 'OUTPUT FORCE', W-420, H-120, 48, COL_TEXT, outputAlpha);
+  
+  // Brand title - always visible
+  drawTitle(ctx, "Pascal's Squeeze", 80, H-80, 32, 'rgba(255,255,255,0.5)', 1);
+  
+  // HydroForm branding
+  ctx.save();
+  ctx.font = 'bold 20px "Space Mono"';
+  ctx.fillStyle = COL_FLUID;
+  ctx.textAlign = 'right';
+  ctx.fillText('HydroForm', W-80, 50);
+  ctx.font = '14px "Space Mono"';
+  ctx.fillStyle = '#666';
+  ctx.fillText('HYDRAULIC SYSTEMS', W-80, 75);
+  ctx.restore();
+  
+  // Force ratio indicator
+  ctx.save();
+  ctx.font = '14px "Space Mono"';
+  ctx.fillStyle = '#666';
+  ctx.textAlign = 'center';
+  const ratio = Math.round(pressure * 10);
+  if(ratio > 0){
+    ctx.fillText(`×${ratio} FORCE MULTIPLIER`, GAUGE_CX, GAUGE_CY - GAUGE_R - 30);
+  }
+  ctx.restore();
+  
+  ctx.restore(); // end shake transform
+  
+  // Progress bar at bottom
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(0, H-4, W, 4);
+  ctx.fillStyle = COL_FLUID;
+  ctx.fillRect(0, H-4, W*(t/LOOP_DUR), 4);
+  ctx.restore();
+}
+
+// --- Animation loop ---
+const GAUGE_START_ANGLE = Math.PI*0.75;
+const GAUGE_END_ANGLE = Math.PI*2.25;
+
+function animate(timestamp){
+  if(!startTime) startTime = timestamp;
+  const elapsed = (timestamp - startTime) / 1000;
+  
+  render(elapsed);
+  
+  // Check for loop boundary to reset sparks
+  const prevT = ((elapsed - 1/60) % LOOP_DUR + LOOP_DUR) % LOOP_DUR;
+  const currT = elapsed % LOOP_DUR;
+  if(currT < prevT){
+    sparks = [];
+    shakeTimer = 0;
+    shakeX = 0; shakeY = 0;
+  }
+  
+  animId = requestAnimationFrame(animate);
+}
+
+function renderStatic(){
+  // Static poster frame for reduced motion or initial load
+  gaugeAngle = GAUGE_START_ANGLE + (GAUGE_END_ANGLE-GAUGE_START_ANGLE)*0.5;
+  render(1.5);
+}
+
+// --- Init ---
+function init(){
+  if(prefersReduced){
+    renderStatic();
+    // Show restart hint
+    ctx.save();
+    ctx.font = '16px "Space Mono"';
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.textAlign = 'center';
+    ctx.fillText('Press Space or click to play', W/2, H-30);
+    ctx.restore();
+  } else {
+    animId = requestAnimationFrame(animate);
+  }
+}
+
+// --- Restart ---
+function restart(){
+  if(animId) cancelAnimationFrame(animId);
+  startTime = null;
+  sparks = [];
+  shakeTimer = 0;
+  shakeX = 0; shakeY = 0;
+  gaugeAngle = GAUGE_START_ANGLE;
+  gaugeVel = 0;
+  animId = requestAnimationFrame(animate);
+}
+
+document.addEventListener('keydown', e => {
+  if(e.code === 'Space'){
+    e.preventDefault();
+    restart();
+  }
+});
+canvas.addEventListener('click', restart);
+
+// Wait for fonts then init
+document.fonts.ready.then(init).catch(init);
+
+})();
+</script>
+</body>
+</html>

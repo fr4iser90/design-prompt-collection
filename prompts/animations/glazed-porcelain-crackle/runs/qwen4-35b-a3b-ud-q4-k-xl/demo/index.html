@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glazed Porcelain Crackle</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#E8E6E1}
+  body{display:flex;align-items:center;justify-content:center}
+  #canvas{position:fixed;top:0;left:0;width:100%;height:100%;filter:blur(14px);transition:filter 2.8s cubic-bezier(.25,.1,.25,1)}
+  #canvas.focused{filter:blur(0px)}
+  .overlay-text{position:fixed;bottom:7vh;left:0;right:0;text-align:center;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-weight:300;font-size:clamp(11px,1.4vw,17px);letter-spacing:.38em;text-transform:uppercase;color:#4A4A45;opacity:0;transition:opacity 3s ease;pointer-events:none;z-index:10}
+  .overlay-text.visible{opacity:.45}
+  @media(prefers-reduced-motion:reduce){
+    #canvas{filter:none!important;transition:none!important}
+    .overlay-text{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="overlay-text" id="textOverlay">Glazed Porcelain Crackle</div>
+
+<script type="x-shader/x-fragment" id="vs-shader">
+attribute vec2 aPosition;
+varying vec2 vUv;
+void main(){
+  vUv=aPosition*0.5+0.5;
+  gl_Position=vec4(aPosition,0.0,1.0);
+}
+</script>
+
+<script type="x-shader/x-fragment" id="fs-shader">
+precision highp float;
+varying vec2 vUv;
+uniform float uTime;
+uniform vec2 uResolution;
+
+/* ---- Perlin Noise ---- */
+vec2 hash2(vec2 p){
+  p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));
+  return -1.0+2.0*fract(sin(p)*43758.5453123);
+}
+float perlin(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  vec2 u=f*f*f*(f*(f*6.0-15.0)+10.0);
+  float n00=dot(hash2(i),f);
+  float n10=dot(hash2(i+vec2(1,0)),f-vec2(1,0));
+  float n01=dot(hash2(i+vec2(0,1)),f-vec2(0,1));
+  float n11=dot(hash2(i+vec2(1,1)),f-vec2(1,1));
+  return mix(mix(n00,n10,u.x),mix(n01,n11,u.x),u.y);
+}
+float fbm(vec2 p){
+  float v=0.0,a=0.5;
+  mat2 rot=mat2(0.866,-0.5,0.5,0.866);
+  for(int i=0;i<5;i++){v+=a*perlin(p);p=rot*p*2.0;a*=0.5;}
+  return v;
+}
+
+/* ---- Worley (Voronoi) for crackle cells ---- */
+vec2 worleyHash(vec2 p){
+  return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);
+}
+vec4 worley(vec2 p){
+  vec2 n=floor(p), f=fract(p);
+  float mD=8.0, sD=8.0;
+  for(int y=-1;y<=1;y++){
+    for(int x=-1;x<=1;x++){
+      vec2 g=vec2(float(x),float(y));
+      vec2 o=worleyHash(n+g);
+      o=0.5+0.5*sin(uTime*0.05+6.2831*o);
+      o=o*0.85+0.075;
+      float d=length(g+o-f);
+      if(d<mD){sD=mD;mD=d;}
+      else if(d<sD){sD=d;}
+    }
+  }
+  return vec4(mD,sD,0.0,0.0);
+}
+
+/* ---- Crack pattern from Worley edges ---- */
+float crackPattern(vec2 uv, float scale){
+  vec2 p=uv*scale;
+  /* warp coordinates with noise for organic feel */
+  vec2 warp=vec2(fbm(p*0.6+0.5),fbm(p*0.6+3.7))-0.5;
+  p+=warp*1.2;
+  vec4 w1=worley(p);
+  float edge1=w1.y-w1.x;
+  vec2 p2=p+vec2(5.3,1.7);
+  vec4 w2=worley(p2);
+  float edge2=w2.y-w2.x;
+  /* combine two layers */
+  float e=min(edge1,edge2*1.3);
+  /* primary cracks: thin lines at cell boundaries */
+  float crack1=1.0-smoothstep(0.0,0.06,e);
+  /* secondary micro-cracks: thinner */
+  float crack2=(1.0-smoothstep(0.0,0.03,e))*0.5;
+  /* very fine sub-cracks using higher frequency */
+  vec4 w3=worley(p*2.3+vec2(11.1,7.4));
+  float e3=w3.y-w3.x;
+  float crack3=(1.0-smoothstep(0.0,0.04,e3))*0.25;
+  return min(crack1+crack2+crack3,1.0);
+}
+
+/* ---- Grain noise ---- */
+float grain(vec2 uv){
+  return fract(sin(dot(uv,vec2(12.9898,78.233)))*43758.5453);
+}
+
+void main(){
+  vec2 uv=vUv;
+  float aspect=uResolution.x/uResolution.y;
+  vec2 auv=vec2(uv.x*aspect,uv.y);
+
+  /* === Porcelain base color === */
+  vec3 porcelainBase=vec3(0.961,0.961,0.953); /* #F5F5F3 */
+
+  /* Subtle subsurface warmth variation */
+  float ssNoise=fbm(auv*3.0+vec2(uTime*0.008))*0.02;
+  vec3 baseColor=porcelainBase+ssNoise*vec3(0.01,0.005,0.0);
+
+  /* Very subtle surface undulation (ceramic curvature) */
+  float surfUndulation=fbm(auv*1.5)*0.015;
+  baseColor-=surfUndulation*0.3;
+
+  /* === Crackle growth timing === */
+  float crackleStart=2.0;
+  float crackleDuration=13.0;
+  float rawProgress=clamp((uTime-crackleStart)/crackleDuration,0.0,1.0);
+  /* non-linear easing: slow start, accelerate, then settle */
+  float progress=rawProgress*rawProgress*(3.0-2.0*rawProgress);
+  /* additional spatial variation so cracks don't appear uniformly */
+  float spatialDelay=fbm(auv*2.5+vec2(7.7,3.3))*0.35+0.15;
+  float localProgress=clamp((progress-spatialDelay)/(1.0-spatialDelay),0.0,1.0);
+  localProgress=smoothstep(0.0,1.0,localProgress);
+
+  /* === Crack pattern === */
+  float cracks=crackPattern(uv,8.0)*localProgress;
+
+  /* Deep crevice shadow */
+  vec3 deepCrack=vec3(0.290,0.290,0.271); /* #4A4A45 */
+  vec3 crackColor=vec3(0.820,0.800,0.753); /* #D1CCC0 */
+
+  /* Blend cracks into surface */
+  vec3 color=mix(baseColor,crackColor,cracks*0.6);
+  /* Add deep shadow in the very center of cracks */
+  float deepMask=smoothstep(0.7,1.0,cracks)*localProgress;
+  color=mix(color,deepCrack,deepMask*0.15);
+
+  /* === Light sweep === */
+  float sweepCycle=mod(uTime,15.0)/15.0;
+  /* Light position moves diagonally */
+  vec2 lightPos=vec2(sweepCycle*1.6-0.3,1.0-sweepCycle*0.4+0.2);
+  float distToLight=length((uv-lightPos)*vec2(1.0,1.0));
+  float lightFalloff=exp(-distToLight*distToLight*3.0);
+
+  /* Warm highlight color */
+  vec3 highlight=vec3(0.769,0.643,0.518); /* #C4A484 */
+
+  /* Base diffuse lighting */
+  color+=highlight*lightFalloff*0.12;
+
+  /* Specular-like glint on crack edges where light hits */
+  float edgeGradient=cracks*lightFalloff;
+  color+=highlight*edgeGradient*0.25;
+
+  /* Subsurface scattering approximation: soft glow near light */
+  float sss=exp(-distToLight*distToLight*1.5)*0.04;
+  color+=vec3(0.95,0.88,0.82)*sss;
+
+  /* === Film grain === */
+  float g=grain(uv*uResolution*0.5+vec2(fract(uTime*0.1)*100.0))*2.0-1.0;
+  color+=g*0.012;
+
+  /* Second grain layer at different frequency */
+  float g2=grain(uv*uResolution*0.25+vec2(fract(uTime*0.07+0.5)*50.0))*2.0-1.0;
+  color+=g2*0.008;
+
+  /* === Vignette (subtle) === */
+  float vig=1.0-length((uv-0.5)*1.1)*0.3;
+  color*=vig;
+
+  /* === Entrance fade === */
+  float entrance=smoothstep(0.0,1.5,uTime);
+  color*=entrance;
+
+  /* Tone mapping - gentle filmic curve */
+  color=color/(color+0.8)*1.3;
+
+  gl_FragColor=vec4(color,1.0);
+}
+</script>
+
+<script>
+(function(){
+  const canvas=document.getElementById('canvas');
+  const textOverlay=document.getElementById('textOverlay');
+  const prefersReducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const gl=canvas.getContext('webgl',{alpha:false,antialias:false,premultipliedAlpha:false});
+  if(!gl){
+    // Fallback: just show static background
+    document.body.style.background='#F5F5F3';
+    return;
+  }
+
+  function resize(){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    canvas.width=window.innerWidth*dpr;
+    canvas.height=window.innerHeight*dpr;
+    gl.viewport(0,0,canvas.width,canvas.height);
+  }
+  resize();
+  window.addEventListener('resize',resize);
+
+  function compileShader(type,source){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,source);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+      console.error(gl.getShaderInfoLog(s));
+      gl.deleteShader(s);
+      return null;
+    }
+    return s;
+  }
+
+  const vsSource=document.getElementById('vs-shader').textContent;
+  const fsSource=document.getElementById('fs-shader').textContent;
+
+  const vs=compileShader(gl.VERTEX_SHADER,vsSource);
+  const fs=compileShader(gl.FRAGMENT_SHADER,fsSource);
+  if(!vs||!fs)return;
+
+  const program=gl.createProgram();
+  gl.attachShader(program,vs);
+  gl.attachShader(program,fs);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+    console.error(gl.getProgramInfoLog(program));
+    return;
+  }
+  gl.useProgram(program);
+
+  // Full-screen quad
+  const vertices=new Float32Array([-1,-1,1,-1,-1,1,1,1]);
+  const buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+
+  const aPos=gl.getAttribLocation(program,'aPosition');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0);
+
+  const uTime=gl.getUniformLocation(program,'uTime');
+  const uRes=gl.getUniformLocation(program,'uResolution');
+
+  const startTime=performance.now();
+
+  // Entrance blur transition
+  setTimeout(()=>{canvas.classList.add('focused');},100);
+
+  // Show text after crackle settles (~16s)
+  setTimeout(()=>{textOverlay.classList.add('visible');},16000);
+
+  function render(){
+    const elapsed=(performance.now()-startTime)/1000;
+    const t=prefersReducedMotion?Math.min(elapsed,15.0):elapsed;
+
+    gl.uniform1f(uTime,t);
+    gl.uniform2f(uRes,canvas.width,canvas.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+    if(!prefersReducedMotion||elapsed<16){
+      requestAnimationFrame(render);
+    }
+  }
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

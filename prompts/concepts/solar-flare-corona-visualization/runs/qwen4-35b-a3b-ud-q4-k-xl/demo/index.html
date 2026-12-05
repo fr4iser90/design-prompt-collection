@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Solar Flare Corona Visualization</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#050505;font-family:'JetBrains Mono',monospace;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
+.hud{position:fixed;color:#666;font-size:10px;text-transform:uppercase;letter-spacing:.14em;line-height:2.2;pointer-events:none;z-index:10;opacity:0;transition:opacity 1.2s ease}
+.hud.visible{opacity:1}
+.hud-tl{top:20px;left:22px}
+.hud-br{bottom:20px;right:22px;text-align:right}
+.hud-val{color:#999}
+.hint{position:fixed;bottom:50%;left:50%;transform:translate(-50%,calc(50vh * 0.38));color:#555;font-size:10px;text-transform:uppercase;letter-spacing:.2em;pointer-events:none;z-index:10;transition:opacity 2s ease;text-align:center;line-height:1.8}
+@media(prefers-reduced-motion:reduce){.hint{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud hud-tl" id="hTL"><div>CORE TEMP <span class="hud-val" id="vT">5,778 K</span></div><div>MAG FLUX <span class="hud-val" id="vF">2200 Gx</span></div><div>LUMINOSITY <span class="hud-val" id="vL">1.00 L☉</span></div></div>
+<div class="hud hud-br" id="hBR"><div>PLASMA DENSITY <span class="hud-val" id="vD">2.3×10¹⁴ m⁻³</span></div><div>FLARE CLASS <span class="hud-val" id="vC">B4.2</span></div><div>ENERGY <span class="hud-val" id="vE">10²⁴ J</span></div></div>
+<div class="hint" id="hint">DRAG MAGNETIC NODES TOGETHER<br>RELEASE TO TRIGGER FLARE</div>
+
+<script>
+'use strict';
+
+// ─── WebGL Setup ──────────────────────────────────────────
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false });
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;padding:2em">WebGL not supported</p>'; throw 'no gl'; }
+
+const isMobile = /Mobi|Android|iPhone/i.test(navigator.userAgent);
+let W, H, dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+}
+resize();
+window.addEventListener('resize', () => { resize(); initNodes(); });
+
+// ─── Shaders ──────────────────────────────────────────────
+const VS = `attribute vec2 aP;void main(){gl_Position=vec4(aP,0,1);}`;
+
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uR;
+uniform float uT;
+uniform float uIgnite;
+uniform float uBreath;
+uniform vec2 uN1;
+uniform vec2 uN2;
+uniform float uPull;
+uniform float uShakeX;
+uniform float uShakeY;
+
+#define PI 3.14159265359
+#define TAU 6.28318530718
+#define MAXL 16.0
+#define MAXP 20.0
+
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.0-2.0*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+float fbm(vec2 p){
+    float v=0.0,a=0.5;
+    mat2 r=mat2(0.8,0.6,-0.6,0.8);
+    for(int i=0;i<5;i++){v+=a*noise(p);p=r*p*2.0;a*=0.5;}
+    return v;
+}
+float sdSeg(vec2 p,vec2 a,vec2 b){
+    vec2 pa=p-a,ba=b-a;
+    float t=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);
+    return length(pa-ba*t);
+}
+vec3 heatRamp(float t){
+    t=clamp(t,0.0,1.0);
+    vec3 c1=vec3(0.4,0.05,0.0);
+    vec3 c2=vec3(1.0,0.27,0.0);
+    vec3 c3=vec3(1.0,0.84,0.0);
+    vec3 c4=vec3(1.0,1.0,1.0);
+    if(t<0.33)return mix(c1,c2,t/0.33);
+    if(t<0.66)return mix(c2,c3,(t-0.33)/0.33);
+    return mix(c3,c4,(t-0.66)/0.34);
+}
+
+void main(){
+    vec2 uv=(gl_FragCoord.xy+vec2(uShakeX,uShakeY))/uR;
+    float aspect=uR.x/uR.y;
+    vec2 p=(uv-0.5)*vec2(aspect,1.0);
+    float time=uT;
+    float breathe=sin(time*0.4)*0.08*uBreath;
+    float starR=0.18+breathe;
+    starR*=smoothstep(0.0,1.0,uIgnite);
+    float dist=length(p);
+    float ang=atan(p.y,p.x);
+
+    // Heat haze distortion
+    float coronaMask=exp(-max(dist-starR,0.0)*3.5)*step(starR*0.8,dist);
+    float haze=fbm(p*6.0+time*0.15)*coronaMask*0.012*(1.0+uPull*2.0);
+    vec2 dp=p+normalize(p+vec2(0.0001))*haze;
+    float dd=length(dp);
+
+    vec3 col=vec3(0.019);
+
+    // Star disc
+    if(dd<starR&&uIgnite>0.01){
+        float sr=dd/starR;
+        float gran=fbm(dp*18.0+vec2(time*0.08,time*0.05))*0.25;
+        float core=smoothstep(1.0,0.0,sr);
+        vec3 sc=mix(vec3(1.0,0.843,0.0),vec3(1.0),core*core);
+        sc+=gran*vec3(0.3,0.15,0.0)*core;
+        col=mix(col,sc,smoothstep(starR,starR*0.92,dd)*uIgnite);
+    }
+
+    // Inner glow
+    float ig=exp(-max(dd-starR,0.0)*6.0)*0.7*uIgnite;
+    col+=vec3(1.0,0.843,0.2)*ig;
+
+    // Corona
+    float cr=exp(-max(dd-starR,0.0)*2.2)*0.35*uIgnite;
+    float cn=fbm(vec2(ang*3.0,dd*5.0-time*0.12))*0.5+0.5;
+    col+=vec3(1.0,0.5,0.05)*cr*cn;
+
+    // Outer corona
+    float oc=exp(-max(dd-starR,0.0)*1.1)*0.12*uIgnite;
+    float on=fbm(vec2(ang*2.0+time*0.04,dd*3.0-time*0.06));
+    col+=vec3(0.8,0.25,0.0)*oc*(on*0.6+0.4);
+
+    // Ambient prominences
+    for(float i=0.0;i<MAXL;i++){
+        float fi=i/MAXL;
+        float ba=fi*TAU+sin(time*0.18+i*2.3)*0.35;
+        float bh=0.04+fbm(vec2(fi*10.0,time*0.22))*0.1;
+        float bw=0.002+fbm(vec2(fi*7.0+50.0,time*0.18))*0.003;
+        vec2 bs=vec2(cos(ba),sin(ba))*starR;
+        float bm=bh*(0.6+0.4*sin(time*0.35+i*1.7))*(1.0+uPull*0.3);
+        float perp=-sin(ba),para=cos(ba);
+        vec2 bp=bs+vec2(perp,para)*bm*0.5+normalize(bs)*bm*0.8;
+        float d=sdSeg(dp,bs,bp);
+        float g=exp(-d/bw)*0.4;
+        float en=1.0-smoothstep(0.0,bm,distance(dp,bs)-starR);
+        col+=heatRamp(en*0.7)*g*uIgnite;
+    }
+
+    // Interactive field lines
+    float nDist=length(uN1-uN2);
+    float proximity=1.0-clamp(nDist/(starR*3.0),0.0,1.0);
+    for(float i=0.0;i<12.0;i++){
+        float fi=i/12.0;
+        float spread=0.12+proximity*0.04;
+        float lAngle=atan(uN2.y-uN1.y,uN2.x-uN1.x)+(fi-0.5)*spread*PI;
+        float lLen=nDist*(0.8+0.2*sin(fi*PI));
+        vec2 lp1=uN1-vec2(cos(lAngle),sin(lAngle))*lLen*0.3;
+        vec2 lp2=uN1+vec2(cos(lAngle),sin(lAngle))*lLen*0.7;
+        float bulge=(0.08+proximity*0.15)*sin(fi*PI)*(1.0+sin(time*2.0+fi*TAU)*0.3);
+        vec2 mid=(lp1+lp2)*0.5+normalize((lp1+lp2)*0.5+vec2(0.001))*bulge;
+        float lw=0.0015+proximity*0.002;
+        float d1=sdSeg(dp,lp1,mid);
+        float d2=sdSeg(dp,mid,lp2);
+        float d=min(d1,d2);
+        float g=exp(-d/lw);
+        float e=0.5+proximity*0.5;
+        float pulse=0.7+0.3*sin(time*4.0+fi*TAU*2.0);
+        col+=heatRamp(e)*g*pulse*(0.3+proximity*0.7)*uIgnite;
+    }
+
+    // Magnetic nodes
+    for(float j=0.0;j<2.0;j++){
+        vec2 np=j<0.5?uN1:uN2;
+        float nd=length(dp-np);
+        float ng=exp(-nd*35.0)*(0.4+proximity*0.6);
+        col+=vec3(1.0,0.9,0.6)*ng*uIgnite;
+        float ring=exp(-abs(nd-0.012-proximity*0.005)*200.0)*0.3;
+        col+=vec3(1.0,0.7,0.2)*ring*uIgnite;
+    }
+
+    // Energy buildup glow between nodes
+    if(proximity>0.3&&uIgnite>0.5){
+        float nm=length((uN1+uN2)*0.5);
+        float eg=exp(-length(dp-(uN1+uN2)*0.5)*20.0)*pow((proximity-0.3)/0.7,2.0)*0.5;
+        eg*=0.7+0.3*sin(time*6.0);
+        col+=vec3(1.0,0.85,0.3)*eg*uIgnite;
+    }
+
+    col*=smoothstep(0.0,1.0,uIgnite);
+    col=pow(col,vec3(0.95));
+    col=tanh(col*1.2);
+    col=max(col,vec3(0.019));
+
+    float vig=1.0-length(p)*0.35;
+    col*=vig;
+    gl_FragColor=vec4(col,1.0);
+}`;
+
+function compile(src, type) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+        gl.deleteShader(s);
+        return null;
+    }
+    return s;
+}
+
+const vs = compile(VS, gl.VERTEX_SHADER);
+const fs = compile(FS, gl.FRAGMENT_SHADER);
+const prog = gl.createProgram();
+gl.attachShader(prog, vs);
+gl.attachShader(prog, fs);
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const aP = gl.getAttribLocation(prog, 'aP');
+gl.enableVertexAttribArray(aP);
+gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+
+const uR = gl.getUniformLocation(prog, 'uR');
+const uT = gl.getUniformLocation(prog, 'uT');
+const uIgnite = gl.getUniformLocation(prog, 'uIgnite');
+const uBreath = gl.getUniformLocation(prog, 'uBreath');
+const uN1 = gl.getUniformLocation(prog, 'uN1');
+const uN2 = gl.getUniformLocation(prog, 'uN2');
+const uPull = gl.getUniformLocation(prog, 'uPull');
+const uShakeX = gl.getUniformLocation(prog, 'uShakeX');
+const uShakeY = gl.getUniformLocation(prog, 'uShakeY');
+
+// ─── State ────────────────────────────────────────────────
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let startTime = performance.now();
+let igniteStart = 0;
+let node1 = { x: 0, y: 0 }, node2 = { x: 0, y: 0 };
+let dragging = 0; // 0=none, 1=node1, 2=node2
+let pullStrength = 0;
+let shakeAmount = 0;
+let flareActive = false;
+let flareTime = 0;
+let hintVisible = true;
+let hudVisible = false;
+
+function getStarRadius() { return 0.18; }
+
+function initNodes() {
+    const aspect = W / H;
+    const sr = getStarRadius();
+    node1 = { x: -sr * 1.8, y: sr * 0.5 };
+    node2 = { x: sr * 1.8, y: -sr * 0.5 };
+}
+initNodes();
+
+function screenToScene(sx, sy) {
+    const aspect = W / H;
+    return {
+        x: (sx / W - 0.5) * aspect,
+        y: -(sy / H - 0.5)
+    };
+}
+
+function sceneToScreen(x, y) {
+    const aspect = W / H;
+    return {
+        x: (x / aspect + 0.5) * W,
+        y: (-y + 0.5) * H
+    };
+}
+
+// ─── Particles ────────────────────────────────────────────
+const MAX_PARTICLES = isMobile ? 200 : 600;
+const particles = [];
+
+class Particle {
+    constructor() { this.alive = false; }
+    spawn(x, y, intensity) {
+        this.x = x; this.y = y;
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.3 + Math.random() * 0.8) * intensity;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.life = 1.0;
+        this.maxLife = 1.5 + Math.random() * 2.0;
+        this.decay = 1.0 / this.maxLife;
+        this.size = 1.0 + Math.random() * 3.0;
+        this.alive = true;
+        this.energy = 0.5 + Math.random() * 0.5;
+    }
+    update(dt) {
+        if (!this.alive) return;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        // gravity toward center
+        const dx = -this.x, dy = -this.y;
+        const gd = Math.sqrt(dx * dx + dy * dy) + 0.01;
+        const gf = 0.15 / (gd * gd + 0.1);
+        this.vx += dx / gd * gf * dt;
+        this.vy += dy / gd * gf * dt;
+        // drag
+        this.vx *= (1 - 0.5 * dt);
+        this.vy *= (1 - 0.5 * dt);
+        this.life -= this.decay * dt;
+        if (this.life <= 0) this.alive = false;
+    }
+}
+
+for (let i = 0; i < MAX_PARTICLES; i++) particles.push(new Particle());
+
+function emitFlare(intensity) {
+    const cx = (node1.x + node2.x) * 0.5;
+    const cy = (node1.y + node2.y) * 0.5;
+    const count = Math.floor((isMobile ? 80 : 200) * intensity);
+    let spawned = 0;
+    for (let i = 0; i < particles.length && spawned < count; i++) {
+        if (!particles[i].alive) {
+            particles[i].spawn(cx, cy, intensity);
+            spawned++;
+        }
+    }
+}
+
+// ─── 2D Overlay Canvas ───────────────────────────────────
+const ctx2d = document.createElement('canvas').getContext('2d');
+
+// ─── Interaction ──────────────────────────────────────────
+function getEventPos(e) {
+    if (e.touches) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    return { x: e.clientX, y: e.clientY };
+}
+
+function onDown(e) {
+    e.preventDefault();
+    const pos = getEventPos(e);
+    const sp = screenToScene(pos.x, pos.y);
+    const d1 = Math.hypot(sp.x - node1.x, sp.y - node1.y);
+    const d2 = Math.hypot(sp.x - node2.x, sp.y - node2.y);
+    const threshold = 0.12;
+    if (d1 < d2 && d1 < threshold) dragging = 1;
+    else if (d2 < threshold) dragging = 2;
+    else {
+        // pick closest
+        if (d1 < d2) dragging = 1; else dragging = 2;
+    }
+    if (hintVisible) {
+        hintVisible = false;
+        document.getElementById('hint').style.opacity = '0';
+    }
+}
+
+function onMove(e) {
+    e.preventDefault();
+    if (!dragging) return;
+    const pos = getEventPos(e);
+    const sp = screenToScene(pos.x, pos.y);
+    if (dragging === 1) { node1.x = sp.x; node1.y = sp.y; }
+    else { node2.x = sp.x; node2.y = sp.y; }
+}
+
+function onUp(e) {
+    e.preventDefault();
+    if (!dragging) return;
+    // Check if close enough to trigger flare
+    const nDist = Math.hypot(node1.x - node2.x, node1.y - node2.y);
+    const sr = getStarRadius();
+    if (nDist < sr * 1.2 && pullStrength > 0.2) {
+        triggerFlare(pullStrength);
+    }
+    dragging = 0;
+}
+
+function triggerFlare(intensity) {
+    flareActive = true;
+    flareTime = 0;
+    emitFlare(intensity);
+    if (!reducedMotion) {
+        shakeAmount = intensity * 4;
+    }
+    // Reset nodes
+    setTimeout(() => {
+        initNodes();
+    }, 500);
+}
+
+canvas.addEventListener('mousedown', onDown);
+canvas.addEventListener('mousemove', onMove);
+canvas.addEventListener('mouseup', onUp);
+canvas.addEventListener('touchstart', onDown, { passive: false });
+canvas.addEventListener('touchmove', onMove, { passive: false });
+canvas.addEventListener('touchend', onUp, { passive: false });
+
+// ─── HUD Update ───────────────────────────────────────────
+const vT = document.getElementById('vT');
+const vF = document.getElementById('vF');
+const vL = document.getElementById('vL');
+const vD = document.getElementById('vD');
+const vC = document.getElementById('vC');
+const vE = document.getElementById('vE');
+
+function updateHUD(temp, flux, lum, density, flareClass, energy) {
+    vT.textContent = temp;
+    vF.textContent = flux;
+    vL.textContent = lum;
+    vD.textContent = density;
+    vC.textContent = flareClass;
+    vE.textContent = energy;
+}
+
+// ─── Animation Loop ──────────────────────────────────────
+let lastTime = 0;
+let frameCount = 0;
+
+function render(now) {
+    requestAnimationFrame(render);
+    const t = (now - startTime) * 0.001;
+    const dt = Math.min((now - lastTime) * 0.001, 0.05);
+    lastTime = now;
+    frameCount++;
+
+    // Ignition
+    const elapsed = t - igniteStart;
+    let ignite = reducedMotion ? 1.0 : Math.min(elapsed / 2.0, 1.0);
+    ignite = ignite * ignite * (3 - 2 * ignite); // smoothstep
+
+    // Show HUD after ignition
+    if (ignite >= 1.0 && !hudVisible) {
+        hudVisible = true;
+        document.getElementById('hTL').classList.add('visible');
+        document.getElementById('hBR').classList.add('visible');
+    }
+
+    // Auto-hide hint
+    if (hintVisible && elapsed > 5) {
+        hintVisible = false;
+        document.getElementById('hint').style.opacity = '0';
+    }
+
+    // Calculate pull strength
+    const nDist = Math.hypot(node1.x - node2.x, node1.y - node2.y);
+    const sr = getStarRadius();
+    const maxDist = sr * 3.0;
+    pullStrength = dragging ? Math.pow(Math.max(0, 1 - nDist / maxDist), 1.5) : 0;
+
+    // Shake decay
+    if (shakeAmount > 0.01) {
+        shakeAmount *= Math.pow(0.05, dt);
+    } else {
+        shakeAmount = 0;
+    }
+    const shakeX = shakeAmount * (Math.sin(t * 47) * 0.5 + Math.sin(t * 73) * 0.3);
+    const shakeY = shakeAmount * (Math.cos(t * 53) * 0.5 + Math.cos(t * 89) * 0.3);
+
+    // Flare timer
+    if (flareActive) {
+        flareTime += dt;
+        if (flareTime > 3.0) flareActive = false;
+    }
+
+    // Breathing
+    const breath = reducedMotion ? 0 : 1.0;
+
+    // Update particles
+    for (const p of particles) p.update(dt);
+
+    // Render WebGL
+    gl.uniform2f(uR, canvas.width, canvas.height);
+    gl.uniform1f(uT, t);
+    gl.uniform1f(uIgnite, ignite);
+    gl.uniform1f(uBreath, breath);
+    gl.uniform2f(uN1, node1.x, node1.y);
+    gl.uniform2f(uN2, node2.x, node2.y);
+    gl.uniform1f(uPull, pullStrength);
+    gl.uniform1f(uShakeX, shakeX * dpr);
+    gl.uniform1f(uShakeY, shakeY * dpr);
+
+    gl.clearColor(0.019, 0.019, 0.019, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Draw particles on overlay
+    drawParticles(shakeX, shakeY);
+
+    // Update HUD every 10 frames
+    if (frameCount % 10 === 0) {
+        const baseTemp = 5778;
+        const tempVar = Math.round(baseTemp + pullStrength * 25000 + (flareActive ? 50000 * Math.exp(-flareTime) : 0));
+        const fluxG = Math.round(2200 + pullStrength * 8000 + (flareActive ? 15000 * Math.exp(-flareTime) : 0));
+        const lumVal = (1.0 + pullStrength * 0.5 + (flareActive ? 2.0 * Math.exp(-flareTime * 0.5) : 0)).toFixed(2);
+        const densExp = Math.round(14 + pullStrength * 1);
+        const densVal = (2.3 + pullStrength * 5).toFixed(1);
+
+        const classes = ['A', 'B', 'C', 'M', 'X'];
+        const ci = Math.min(Math.floor(pullStrength * 3 + (flareActive ? 2 : 0)), 4);
+        const cv = (1 + Math.random() * 9).toFixed(1);
+
+        const eExp = Math.round(24 + pullStrength * 2 + (flareActive ? 1 : 0));
+
+        updateHUD(
+            tempVar.toLocaleString() + ' K',
+            fluxG.toLocaleString() + ' Gx',
+            lumVal + ' L☉',
+            densVal + '×10' + superscript(densExp) + ' m⁻³',
+            classes[ci] + cv,
+            '10' + superscript(eExp) + ' J'
+        );
+    }
+}
+
+function superscript(n) {
+    const sups = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    return String(n).split('').map(c => sups[parseInt(c)] || c).join('');
+}
+
+function drawParticles(shakeX, shakeY) {
+    // We'll draw particles using the same canvas via a second pass
+    // Actually, let's use the main canvas with 2D context overlay approach
+    // Since we only have one canvas and it's WebGL, we need a different approach
+    // Let's create an overlay canvas
+    if (!drawParticles.overlay) {
+        drawParticles.overlay = document.createElement('canvas');
+        drawParticles.octx = drawParticles.overlay.getContext('2d');
+        drawParticles.overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:5';
+        document.body.appendChild(drawParticles.overlay);
+    }
+
+    const oc = drawParticles.overlay;
+    const ox = drawParticles.octx;
+
+    if (oc.width !== canvas.width || oc.height !== canvas.height) {
+        oc.width = canvas.width;
+        oc.height = canvas.height;
+    }
+
+    ox.clearRect(0, 0, oc.width, oc.height);
+
+    const sx = shakeX * dpr;
+    const sy = shakeY * dpr;
+
+    for (const p of particles) {
+        if (!p.alive) continue;
+        const scr = sceneToScreen(p.x, p.y);
+        const px = scr.x * dpr + sx;
+        const py = scr.y * dpr + sy;
+
+        const alpha = p.life * p.life;
+        const size = p.size * dpr * (0.5 + p.life * 0.5);
+
+        // Color based on energy
+        const r = 255;
+        const g = Math.floor(150 + p.energy * 105 * p.life);
+        const b = Math.floor(p.energy * 80 * p.life);
+
+        ox.beginPath();
+        ox.arc(px, py, size, 0, Math.PI * 2);
+        ox.fillStyle = `rgba(${r},${g},${b},${alpha * 0.8})`;
+        ox.fill();
+
+        // Glow
+        if (size > 1.5) {
+            const grad = ox.createRadialGradient(px, py, 0, px, py, size * 4);
+            grad.addColorStop(0, `rgba(${r},${g},${b},${alpha * 0.3})`);
+            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+            ox.beginPath();
+            ox.arc(px, py, size * 4, 0, Math.PI * 2);
+            ox.fillStyle = grad;
+            ox.fill();
+        }
+    }
+}
+
+// ─── Init ─────────────────────────────────────────────────
+document.getElementById('hint').style.opacity = '1';
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

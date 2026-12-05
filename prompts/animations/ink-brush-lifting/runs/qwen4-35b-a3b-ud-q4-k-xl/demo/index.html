@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ink Brush Lifting</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;1,300&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1714;display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100vw;height:100vh;max-width:100%;max-height:100%}
+@media(prefers-reduced-motion){canvas{opacity:1!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
+let reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function resize(){
+  const ar=1200/630;
+  let w=window.innerWidth,h=window.innerHeight;
+  if(w/h>ar){w=h*ar}else{h=w/ar}
+  canvas.width=W=Math.round(w*dpr);
+  canvas.height=H=Math.round(h*dpr);
+  canvas.style.width=w+'px';
+  canvas.style.height=h+'px';
+  generateTextures();
+}
+
+// Paper texture generation
+let paperPattern=null;
+let fiberData=[];
+
+function generateTextures(){
+  // Create offscreen paper texture
+  const pc=document.createElement('canvas');
+  pc.width=W;pc.height=H;
+  const px=pc.getContext('2d');
+  
+  // Base cream color
+  px.fillStyle='#f5f2eb';
+  px.fillRect(0,0,W,H);
+  
+  // Subtle warm variation
+  for(let i=0;i<W;i+=2){
+    for(let j=0;j<H;j+=2){
+      const n=(Math.random()-0.5)*8;
+      const r=245+n,g=242+n,b=235+n;
+      px.fillStyle=`rgb(${r},${g},${b})`;
+      px.fillRect(i,j,2,2);
+    }
+  }
+  
+  // Paper fibers
+  px.globalAlpha=0.03;
+  fiberData=[];
+  for(let i=0;i<3000;i++){
+    const x=Math.random()*W;
+    const y=Math.random()*H;
+    const len=2+Math.random()*12;
+    const angle=Math.random()*Math.PI;
+    const bright=Math.random()>0.5?200:255;
+    px.strokeStyle=`rgba(${bright},${bright-10},${bright-20},0.5)`;
+    px.lineWidth=0.5+dpr*0.3;
+    px.beginPath();
+    px.moveTo(x,y);
+    px.lineTo(x+Math.cos(angle)*len,y+Math.sin(angle)*len);
+    px.stroke();
+    fiberData.push({x,y,len,angle});
+  }
+  px.globalAlpha=1;
+  
+  // Subtle grain overlay
+  for(let i=0;i<W;i+=1){
+    for(let j=0;j<H;j+=1){
+      if(Math.random()>0.97){
+        px.fillStyle=`rgba(0,0,0,${Math.random()*0.02})`;
+        px.fillRect(i,j,1,1);
+      }
+    }
+  }
+  
+  paperPattern=pc;
+}
+
+// Animation state
+const CYCLE_DURATION=6000; // ms for full cycle
+let startTime=null;
+let phase='press'; // press, lift, strand, vibrate, break, settle, pause
+let brushY=0;
+let strandPoints=[];
+let inkPoolSize=1;
+let absorbProgress=0;
+let vibrationPhase=0;
+let strokeOpacity=1;
+let snapTime=0;
+let recoilDrops=[];
+
+// Easing functions
+function easeInOutCubic(t){return t<0.5?4*t*t*t:(t-1)*(t-1)*(t-1)+1}
+function easeOutQuart(t){return 1-Math.pow(1-t,4)}
+function easeInQuad(t){return t*t}
+function easeOutElastic(t){
+  const c4=(2*Math.PI)/3;
+  return t===0?0:t===1?1:Math.pow(2,-10*t)*Math.sin((t*10-0.75)*c4)+1;
+}
+
+// Ink stain on paper (permanent)
+let inkStains=[];
+
+function drawPaper(){
+  if(paperPattern){
+    ctx.drawImage(paperPattern,0,0);
+  }
+  
+  // Lighting gradient - soft side light
+  const lg=ctx.createLinearGradient(0,0,W,H);
+  lg.addColorStop(0,'rgba(255,252,245,0.15)');
+  lg.addColorStop(0.5,'rgba(0,0,0,0)');
+  lg.addColorStop(1,'rgba(0,0,0,0.08)');
+  ctx.fillStyle=lg;
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawInkStroke(progress){
+  // The calligraphy stroke that's already on the paper
+  const cx=W*0.5,cy=H*0.55;
+  const strokeLen=W*0.35;
+  const startX=cx-strokeLen*0.5;
+  
+  ctx.save();
+  
+  // Main stroke body - already laid down
+  const endX=startX+strokeLen*Math.min(progress,1);
+  
+  // Fuzzy edge effect (ink absorption into fibers)
+  for(let layer=3;layer>=0;layer--){
+    const spread=layer*2*dpr;
+    const alpha=layer===0?0.95:0.15-layer*0.03;
+    
+    ctx.beginPath();
+    ctx.moveTo(startX-spread,cy+spread*0.5);
+    
+    // Brush stroke shape - thicker at start, tapering
+    const steps=50;
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;
+      const x=startX+t*(endX-startX);
+      const thickness=(8+Math.sin(t*Math.PI)*4-layer)*dpr;
+      const wobble=Math.sin(t*12+layer)*1.5*dpr;
+      ctx.lineTo(x,cy-thickness+wobble);
+    }
+    for(let i=steps;i>=0;i--){
+      const t=i/steps;
+      const x=startX+t*(endX-startX);
+      const thickness=(8+Math.sin(t*Math.PI)*4-layer)*dpr;
+      const wobble=Math.sin(t*12+layer+1)*1.5*dpr;
+      ctx.lineTo(x,cy+thickness+wobble);
+    }
+    ctx.closePath();
+    
+    if(layer===0){
+      // Wet glossy ink
+      const inkGrad=ctx.createLinearGradient(startX,cy-12*dpr,startX,cy+12*dpr);
+      inkGrad.addColorStop(0,'#1a1a1a');
+      inkGrad.addColorStop(0.3,'#0a0a0a');
+      inkGrad.addColorStop(0.5,'#0f0f0f');
+      inkGrad.addColorStop(0.7,'#050505');
+      inkGrad.addColorStop(1,'#0f0f0f');
+      ctx.fillStyle=inkGrad;
+    }else{
+      ctx.fillStyle=`rgba(15,15,15,${alpha})`;
+    }
+    ctx.fill();
+  }
+  
+  // Glossy highlight on wet ink
+  ctx.beginPath();
+  const hlSteps=50;
+  for(let i=0;i<=hlSteps;i++){
+    const t=i/hlSteps;
+    const x=startX+t*(endX-startX);
+    const thickness=(8+Math.sin(t*Math.PI)*4)*dpr;
+    const hlY=cy-thickness*0.3+Math.sin(t*8)*0.5*dpr;
+    if(i===0)ctx.moveTo(x,hlY);
+    else ctx.lineTo(x,hlY);
+  }
+  ctx.strokeStyle='rgba(60,60,60,0.15)';
+  ctx.lineWidth=1.5*dpr;
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+function drawBrush(yOffset, pressing){
+  const cx=W*0.5+strokeLen_current();
+  const cy=H*0.55+yOffset;
+  const bristleWidth=6*dpr;
+  const bristleLength=80*dpr;
+  const handleLength=200*dpr;
+  
+  ctx.save();
+  
+  // Brush handle (bamboo)
+  const handleGrad=ctx.createLinearGradient(cx-bristleWidth*2,0,cx+bristleWidth*2,0);
+  handleGrad.addColorStop(0,'#4a3728');
+  handleGrad.addColorStop(0.3,'#6b4e37');
+  handleGrad.addColorStop(0.5,'#7d5a3c');
+  handleGrad.addColorStop(0.7,'#6b4e37');
+  handleGrad.addColorStop(1,'#3d2e20');
+  
+  ctx.beginPath();
+  ctx.moveTo(cx-bristleWidth*1.2,cy-bristleLength);
+  ctx.lineTo(cx-bristleWidth*0.8,cy-bristleLength-handleLength);
+  ctx.lineTo(cx+bristleWidth*0.8,cy-bristleLength-handleLength);
+  ctx.lineTo(cx+bristleWidth*1.2,cy-bristleLength);
+  ctx.closePath();
+  ctx.fillStyle=handleGrad;
+  ctx.fill();
+  
+  // Metal ferrule
+  const ferruleGrad=ctx.createLinearGradient(cx-bristleWidth*1.5,0,cx+bristleWidth*1.5,0);
+  ferruleGrad.addColorStop(0,'#2a2a2a');
+  ferruleGrad.addColorStop(0.3,'#5a5a5a');
+  ferruleGrad.addColorStop(0.5,'#6a6a6a');
+  ferruleGrad.addColorStop(0.7,'#5a5a5a');
+  ferruleGrad.addColorStop(1,'#2a2a2a');
+  
+  ctx.beginPath();
+  ctx.rect(cx-bristleWidth*1.4,cy-bristleLength-5*dpr,bristleWidth*2.8,15*dpr);
+  ctx.fillStyle=ferruleGrad;
+  ctx.fill();
+  
+  // Bristles
+  const numBristles=25;
+  for(let i=0;i<numBristles;i++){
+    const bx=cx+(i/(numBristles-1)-0.5)*bristleWidth*2;
+    const spread=pressing?0.3:0.1;
+    const tipSpread=(Math.random()-0.5)*spread*bristleWidth;
+    
+    ctx.beginPath();
+    ctx.moveTo(bx,cy-bristleLength+10*dpr);
+    
+    // Bristle curve
+    const cp1x=bx+tipSpread*0.5;
+    const cp1y=cy-bristleLength*0.3;
+    const tipX=bx+tipSpread;
+    const tipY=cy;
+    
+    ctx.quadraticCurveTo(cp1x,cp1y,tipX,tipY);
+    
+    const bAlpha=0.6+Math.random()*0.3;
+    ctx.strokeStyle=`rgba(30,20,10,${bAlpha})`;
+    ctx.lineWidth=0.8*dpr;
+    ctx.stroke();
+  }
+  
+  // Ink on bristles (wet, glossy)
+  ctx.beginPath();
+  const inkBristleTop=cy-bristleLength*0.4;
+  ctx.moveTo(cx-bristleWidth*0.9,inkBristleTop);
+  ctx.quadraticCurveTo(cx-bristleWidth*1.1,cy-bristleLength*0.1,cx-bristleWidth*0.5,cy);
+  ctx.lineTo(cx+bristleWidth*0.5,cy);
+  ctx.quadraticCurveTo(cx+bristleWidth*1.1,cy-bristleLength*0.1,cx+bristleWidth*0.9,inkBristleTop);
+  ctx.closePath();
+  
+  const bristleInkGrad=ctx.createLinearGradient(cx,cy-bristleLength*0.4,cx,cy);
+  bristleInkGrad.addColorStop(0,'rgba(10,10,10,0.9)');
+  bristleInkGrad.addColorStop(0.5,'rgba(5,5,5,0.95)');
+  bristleInkGrad.addColorStop(1,'rgba(15,15,15,1)');
+  ctx.fillStyle=bristleInkGrad;
+  ctx.fill();
+  
+  // Glossy reflection on wet bristles
+  ctx.beginPath();
+  ctx.moveTo(cx-bristleWidth*0.3,cy-bristleLength*0.35);
+  ctx.quadraticCurveTo(cx-bristleWidth*0.2,cy-bristleLength*0.15,cx-bristleWidth*0.1,cy-2*dpr);
+  ctx.strokeStyle='rgba(80,80,80,0.2)';
+  ctx.lineWidth=1*dpr;
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+function strokeLen_current(){return W*0.35*0.5}
+
+function drawStrand(topY, bottomY, thickness, vibration, opacity){
+  if(opacity<=0)return;
+  
+  const cx=W*0.5+strokeLen_current();
+  const height=bottomY-topY;
+  if(height<=0)return;
+  
+  ctx.save();
+  ctx.globalAlpha=opacity;
+  
+  // Draw the ink thread/strand
+  const segments=30;
+  const points=[];
+  
+  for(let i=0;i<=segments;i++){
+    const t=i/segments;
+    const y=topY+t*height;
+    
+    // Strand narrows as it stretches (thinner in middle)
+    const narrowFactor=1-0.7*Math.sin(t*Math.PI);
+    const currentThick=thickness*narrowFactor;
+    
+    // Vibration - sinusoidal displacement
+    let vibX=0;
+    if(vibration>0){
+      vibX=Math.sin(t*Math.PI*3+vibrationPhase)*vibration*currentThick*2;
+      vibX*=Math.sin(t*Math.PI); // More vibration in middle
+    }
+    
+    points.push({x:cx+vibX,y:y,t:t,thick:currentThick});
+  }
+  
+  // Draw strand with varying width
+  ctx.beginPath();
+  // Left side going down
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    if(i===0)ctx.moveTo(p.x-p.thick,p.y);
+    else ctx.lineTo(p.x-p.thick,p.y);
+  }
+  // Right side going up
+  for(let i=points.length-1;i>=0;i--){
+    const p=points[i];
+    ctx.lineTo(p.x+p.thick,p.y);
+  }
+  ctx.closePath();
+  
+  // Ink color - slightly lighter where thin
+  const strandGrad=ctx.createLinearGradient(cx,topY,cx,bottomY);
+  strandGrad.addColorStop(0,'#0a0a0a');
+  strandGrad.addColorStop(0.3,'#111111');
+  strandGrad.addColorStop(0.5,'#1a1a1a');
+  strandGrad.addColorStop(0.7,'#111111');
+  strandGrad.addColorStop(1,'#0a0a0a');
+  ctx.fillStyle=strandGrad;
+  ctx.fill();
+  
+  // Meniscus glow at connection points
+  ctx.beginPath();
+  ctx.arc(cx,topY,thickness*2,0,Math.PI*2);
+  ctx.fillStyle='rgba(10,10,10,0.5)';
+  ctx.fill();
+  
+  ctx.beginPath();
+  ctx.arc(cx,bottomY,thickness*1.5,0,Math.PI*2);
+  ctx.fillStyle='rgba(10,10,10,0.3)';
+  ctx.fill();
+  
+  // Glossy highlight on strand
+  ctx.beginPath();
+  for(let i=0;i<points.length;i++){
+    const p=points[i];
+    if(i===0)ctx.moveTo(p.x-p.thick*0.3,p.y);
+    else ctx.lineTo(p.x-p.thick*0.3,p.y);
+  }
+  ctx.strokeStyle='rgba(70,70,70,0.15)';
+  ctx.lineWidth=0.5*dpr;
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+function drawRecoilDrop(x,y,radius,opacity){
+  if(opacity<=0||radius<=0)return;
+  ctx.save();
+  ctx.globalAlpha=opacity;
+  
+  // Teardrop shape
+  ctx.beginPath();
+  ctx.moveTo(x,y-radius*2);
+  ctx.quadraticCurveTo(x+radius,y-radius,x+radius,y);
+  ctx.arc(x,y,radius,0,Math.PI);
+  ctx.quadraticCurveTo(x-radius,y-radius,x,y-radius*2);
+  ctx.closePath();
+  
+  const dropGrad=ctx.createRadialGradient(x-radius*0.2,y-radius*0.3,0,x,y,radius);
+  dropGrad.addColorStop(0,'#2a2a2a');
+  dropGrad.addColorStop(0.5,'#0f0f0f');
+  dropGrad.addColorStop(1,'#050505');
+  ctx.fillStyle=dropGrad;
+  ctx.fill();
+  
+  ctx.restore();
+}
+
+function drawAbsorptionSpot(x,y,radius,progress){
+  // Ink spreading into paper fibers
+  ctx.save();
+  
+  const maxRadius=radius*(1+progress*0.5);
+  
+  // Multiple layers for fuzzy edge
+  for(let i=5;i>=0;i--){
+    const r=maxRadius+i*3*dpr;
+    const alpha=0.05*(1-i/6)*(1-progress*0.3);
+    
+    ctx.beginPath();
+    // Irregular shape following fibers
+    const points=12;
+    for(let j=0;j<=points;j++){
+      const angle=(j/points)*Math.PI*2;
+      const fiberNoise=0.7+fiberData[(j*7)%fiberData.length]?
+        Math.abs(Math.sin(fiberData[(j*7)%fiberData.length].angle))*0.6:
+        Math.random()*0.4;
+      const pr=r*fiberNoise;
+      const px=x+Math.cos(angle)*pr;
+      const py=y+Math.sin(angle)*pr;
+      if(j===0)ctx.moveTo(px,py);
+      else ctx.lineTo(px,py);
+    }
+    ctx.closePath();
+    ctx.fillStyle=`rgba(15,15,15,${alpha})`;
+    ctx.fill();
+  }
+  
+  ctx.restore();
+}
+
+function render(timestamp){
+  if(!startTime)startTime=timestamp;
+  
+  let elapsed=reducedMotion?CYCLE_DURATION*0.6:timestamp-startTime;
+  let cyclePos=elapsed%CYCLE_DURATION;
+  
+  // Phase timing (ms within cycle)
+  const PRESS_END=800;
+  const LIFT_START=800;
+  const STRAND_START=1800;
+  const VIBRATE_START=2800;
+  const BREAK_TIME=3800;
+  const SETTLE_START=4000;
+  const PAUSE_START=5000;
+  
+  ctx.clearRect(0,0,W,H);
+  
+  // Draw paper background
+  drawPaper();
+  
+  // Permanent ink stains from previous cycles
+  for(const stain of inkStains){
+    drawAbsorptionSpot(stain.x,stain.y,stain.r,stain.p);
+  }
+  
+  // Calculate animation values based on phase
+  let brushOffset=0;
+  let showStrand=false;
+  let strandThickness=4*dpr;
+  let strandVibration=0;
+  let strandOpacity=1;
+  let poolScale=1;
+  let absorbProg=0;
+  
+  if(cyclePos<PRESS_END){
+    // Press phase - brush is down, ink pooling
+    const t=cyclePos/PRESS_END;
+    poolScale=1+t*0.3;
+    brushOffset=0;
+    
+  }else if(cyclePos<STRAND_START){
+    // Lift initiation
+    const t=(cyclePos-LIFT_START)/(STRAND_START-LIFT_START);
+    brushOffset=-easeInQuad(t)*H*0.08;
+    poolScale=1.3-t*0.3;
+    showStrand=t>0.2;
+    strandThickness=(4-t*2)*dpr;
+    
+  }else if(cyclePos<VIBRATE_START){
+    // Strand formation - brush rising, strand stretching
+    const t=(cyclePos-STRAND_START)/(VIBRATE_START-STRAND_START);
+    brushOffset=-H*0.08-easeInOutCubic(t)*H*0.12;
+    showStrand=true;
+    strandThickness=(2-t*0.8)*dpr;
+    strandVibration=t*0.5;
+    
+  }else if(cyclePos<BREAK_TIME){
+    // Vibration before break
+    const t=(cyclePos-VIBRATE_START)/(BREAK_TIME-VIBRATE_START);
+    brushOffset=-H*0.08-H*0.12-t*H*0.02;
+    showStrand=true;
+    strandThickness=(1.2-t*0.4)*dpr;
+    strandVibration=0.5+t*2;
+    vibrationPhase=timestamp*0.02;
+    
+  }else if(cyclePos<SETTLE_START){
+    // Break moment!
+    const t=(cyclePos-BREAK_TIME)/(SETTLE_START-BREAK_TIME);
+    brushOffset=-H*0.08-H*0.12-H*0.02-easeOutQuart(t)*H*0.05;
+    showStrand=false;
+    strandOpacity=1-t;
+    
+    // Create recoil drops at break
+    if(recoilDrops.length===0){
+      const breakCx=W*0.5+strokeLen_current();
+      const breakY=H*0.55-H*0.08-H*0.12-H*0.02;
+      for(let i=0;i<3;i++){
+        recoilDrops.push({
+          x:breakCx+(Math.random()-0.5)*10*dpr,
+          y:breakY+Math.random()*20*dpr,
+          vy:-Math.random()*2*dpr,
+          vx:(Math.random()-0.5)*3*dpr,
+          r:(1+Math.random()*2)*dpr,
+          life:1
+        });
+      }
+    }
+    
+  }else if(cyclePos<PAUSE_START){
+    // Settle - ink absorbing
+    const t=(cyclePos-SETTLE_START)/(PAUSE_START-SETTLE_START);
+    brushOffset=-H*0.25;
+    absorbProg=easeOutQuart(t);
+    showStrand=false;
+    
+  }else{
+    // Pause before restart
+    brushOffset=-H*0.25;
+    absorbProg=1;
+    showStrand=false;
+    
+    // Reset for next cycle
+    if(cyclePos>CYCLE_DURATION-50){
+      recoilDrops=[];
+      const cx=W*0.5+strokeLen_current();
+      inkStains.push({x:cx,y:H*0.55,r:15*dpr,p:1});
+      if(inkStains.length>5)inkStains.shift();
+    }
+  }
+  
+  // Draw the ink stroke on paper
+  const strokeProgress=Math.min(1,(cyclePos/PRESS_END)*0.3+0.7);
+  drawInkStroke(strokeProgress);
+  
+  // Draw absorption effect
+  if(absorbProg>0){
+    const cx=W*0.5+strokeLen_current();
+    drawAbsorptionSpot(cx,H*0.55,12*dpr,absorbProg);
+  }
+  
+  // Draw ink pool at contact point during press
+  if(cyclePos<LIFT_START){
+    const cx=W*0.5+strokeLen_current();
+    const cy=H*0.55;
+    const poolR=8*dpr*poolScale;
+    
+    ctx.beginPath();
+    ctx.ellipse(cx,cy+2*dpr,poolR,poolR*0.4,0,0,Math.PI*2);
+    const poolGrad=ctx.createRadialGradient(cx,cy,poolR*0.2,cx,cy,poolR);
+    poolGrad.addColorStop(0,'rgba(5,5,5,0.9)');
+    poolGrad.addColorStop(0.7,'rgba(10,10,10,0.7)');
+    poolGrad.addColorStop(1,'rgba(15,15,15,0)');
+    ctx.fillStyle=poolGrad;
+    ctx.fill();
+  }
+  
+  // Draw strand
+  if(showStrand&&strandOpacity>0){
+    const cx=W*0.5+strokeLen_current();
+    const brushTipY=H*0.55+brushOffset;
+    const paperY=H*0.55;
+    drawStrand(brushTipY,paperY,strandThickness,strandVibration,strandOpacity);
+  }
+  
+  // Draw recoil drops
+  for(const drop of recoilDrops){
+    drop.y+=drop.vy;
+    drop.x+=drop.vx;
+    drop.vy+=0.15*dpr; // gravity
+    drop.life-=0.015;
+    drop.r*=0.995;
+    drawRecoilDrop(drop.x,drop.y,drop.r,Math.max(0,drop.life));
+  }
+  recoilDrops=recoilDrops.filter(d=>d.life>0);
+  
+  // Draw brush
+  const pressing=cyclePos<LIFT_START;
+  drawBrush(brushOffset,pressing);
+  
+  // Shadow of brush on paper
+  if(brushOffset<-2){
+    const cx=W*0.5+strokeLen_current();
+    const shadowY=H*0.55;
+    const shadowScale=1+Math.abs(brushOffset)/(H*0.3);
+    ctx.save();
+    ctx.globalAlpha=0.08/shadowScale;
+    ctx.beginPath();
+    ctx.ellipse(cx,shadowY+3*dpr,6*dpr*shadowScale,2*dpr*shadowScale,0,0,Math.PI*2);
+    ctx.fillStyle='#000';
+    ctx.fill();
+    ctx.restore();
+  }
+  
+  // Subtle vignette
+  const vignette=ctx.createRadialGradient(W*0.5,H*0.5,W*0.2,W*0.5,H*0.5,W*0.7);
+  vignette.addColorStop(0,'rgba(0,0,0,0)');
+  vignette.addColorStop(1,'rgba(0,0,0,0.15)');
+  ctx.fillStyle=vignette;
+  ctx.fillRect(0,0,W,H);
+  
+  requestAnimationFrame(render);
+}
+
+// Initialize
+window.addEventListener('resize',resize);
+resize();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Salt Flat Horizon Alignment</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400&family=JetBrains+Mono:wght@300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bone-white: #F5F5F0;
+    --pale-ash: #E0D8D0;
+    --dust-grey: #8A857C;
+    --shadow-blue-grey: #6E7A8A;
+    --horizon-progress: 0;
+    --scroll-y: 0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--bone-white);
+    font-family: 'Inter', sans-serif;
+    font-weight: 200;
+    color: var(--dust-grey);
+    overflow-x: hidden;
+    min-height: 300vh;
+    cursor: default;
+  }
+
+  .scene {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: linear-gradient(
+      180deg,
+      var(--pale-ash) 0%,
+      var(--bone-white) 40%,
+      var(--bone-white) 60%,
+      var(--pale-ash) 100%
+    );
+  }
+
+  /* ── Horizon Line ── */
+  .horizon-line {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 1px;
+    transform: translateY(-50%);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .horizon-line::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: calc(var(--horizon-progress) * 100%);
+    background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(110,122,138,0.15) 5%,
+      rgba(110,122,138,0.35) 30%,
+      rgba(110,122,138,0.4) 50%,
+      rgba(110,122,138,0.35) 70%,
+      rgba(110,122,138,0.15) 95%,
+      transparent 100%
+    );
+    transition: width 0.05s linear;
+  }
+
+  /* ── Content Layers ── */
+  .content-plane {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+    perspective: 800px;
+    pointer-events: none;
+  }
+
+  .content-plane > * {
+    pointer-events: auto;
+  }
+
+  /* ── Floating Elements ── */
+  .flat-element {
+    text-align: center;
+    opacity: 0;
+    transform: translateY(-30px);
+    transition: opacity 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    position: relative;
+    will-change: transform, opacity;
+  }
+
+  .flat-element.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .flat-element:hover .element-shadow {
+    transform: scaleY(var(--hover-stretch, 1)) skewX(var(--hover-skew, 0deg));
+    opacity: var(--hover-opacity, 0.3);
+  }
+
+  .brand-title {
+    font-size: clamp(2rem, 6vw, 5rem);
+    font-weight: 200;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    line-height: 1.1;
+    margin-bottom: 2rem;
+    position: relative;
+  }
+
+  .brand-title .word {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(-40px);
+    transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .brand-title .word.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+    font-size: clamp(0.65rem, 1.2vw, 0.9rem);
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(138,133,124,0.6);
+    margin-bottom: 3rem;
+  }
+
+  .data-markers {
+    display: flex;
+    gap: clamp(2rem, 5vw, 5rem);
+    margin-top: 2rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .marker {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+    font-size: clamp(0.6rem, 1vw, 0.8rem);
+    letter-spacing: 0.15em;
+    color: rgba(138,133,124,0.5);
+    position: relative;
+    cursor: default;
+  }
+
+  .marker-value {
+    display: block;
+    font-size: clamp(1.2rem, 2.5vw, 2rem);
+    font-weight: 200;
+    color: var(--dust-grey);
+    letter-spacing: 0.05em;
+    margin-bottom: 0.3rem;
+  }
+
+  /* ── Shadows ── */
+  .element-shadow {
+    position: absolute;
+    bottom: -4px;
+    left: 50%;
+    width: 100%;
+    height: 200%;
+    transform-origin: top center;
+    transform: translateX(-50%) scaleY(1) skewX(0deg);
+    background: radial-gradient(ellipse at top center,
+      rgba(110,122,138,0.12) 0%,
+      rgba(110,122,138,0.05) 40%,
+      transparent 70%
+    );
+    pointer-events: none;
+    transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                opacity 0.6s ease;
+    opacity: 0.2;
+    z-index: -1;
+    filter: blur(8px);
+  }
+
+  .long-shadow-container {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 50vh;
+    z-index: 2;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .cast-shadow {
+    position: absolute;
+    top: 0;
+    transform-origin: top center;
+    background: linear-gradient(180deg,
+      rgba(110,122,138,0.08) 0%,
+      rgba(110,122,138,0.03) 30%,
+      transparent 100%
+    );
+    filter: blur(20px);
+    transition: transform 0.8s ease, opacity 0.8s ease;
+  }
+
+  /* ── Dust Particles ── */
+  .dust-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 8;
+    pointer-events: none;
+  }
+
+  /* ── Heat Haze ── */
+  .heat-haze {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 15vh;
+    z-index: 9;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .haze-layer {
+    position: absolute;
+    bottom: 0;
+    left: -10%;
+    width: 120%;
+    height: 100%;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(224,216,208,0.08) 3px,
+      rgba(224,216,208,0.08) 4px
+    );
+    animation: hazeShimmer 4s ease-in-out infinite alternate;
+    filter: blur(2px);
+  }
+
+  .haze-layer:nth-child(2) {
+    animation-delay: -1.5s;
+    animation-duration: 5s;
+    opacity: 0.5;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 5px,
+      rgba(245,245,240,0.06) 5px,
+      rgba(245,245,240,0.06) 6px
+    );
+  }
+
+  @keyframes hazeShimmer {
+    0% { transform: translateX(-2%) skewY(0deg); }
+    25% { transform: translateX(1%) skewY(0.1deg); }
+    50% { transform: translateX(-1%) skewY(-0.1deg); }
+    75% { transform: translateX(2%) skewY(0.05deg); }
+    100% { transform: translateX(-1%) skewY(-0.05deg); }
+  }
+
+  /* ── Scroll Indicator ── */
+  .scroll-hint {
+    position: fixed;
+    bottom: 3vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: rgba(138,133,124,0.3);
+    animation: fadebreath 3s ease-in-out infinite;
+    transition: opacity 0.8s ease;
+  }
+
+  @keyframes fadebreath {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.7; }
+  }
+
+  /* ── Depth Sections (scroll-driven) ── */
+  .depth-sections {
+    position: relative;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .depth-spacer {
+    height: 100vh;
+    position: relative;
+  }
+
+  .depth-content {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+
+  .depth-content.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .depth-text {
+    text-align: center;
+    max-width: 600px;
+    padding: 0 2rem;
+  }
+
+  .depth-text h2 {
+    font-weight: 200;
+    font-size: clamp(1.2rem, 3vw, 2.2rem);
+    letter-spacing: 0.08em;
+    margin-bottom: 1rem;
+    line-height: 1.4;
+  }
+
+  .depth-text p {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+    font-size: clamp(0.6rem, 1vw, 0.75rem);
+    letter-spacing: 0.15em;
+    line-height: 2;
+    color: rgba(138,133,124,0.5);
+  }
+
+  /* ── Perspective ground shadows that grow ── */
+  .ground-shadows {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 50vh;
+    z-index: 3;
+    pointer-events: none;
+    perspective: 600px;
+    perspective-origin: 50% 0%;
+  }
+
+  .ground-shadow-strip {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(180deg,
+      rgba(110,122,138,0.06) 0%,
+      rgba(110,122,138,0.02) 50%,
+      transparent 100%
+    );
+    transform-origin: top center;
+    filter: blur(15px);
+    transition: transform 1s ease;
+  }
+
+  /* ── Reduced Motion ── */
+  @media (prefers-reduced-motion: reduce) {
+    .haze-layer { animation: none; }
+    .scroll-hint { animation: none; opacity: 0.5; }
+    .flat-element { transition: opacity 0.01s; }
+    .brand-title .word { transition: opacity 0.01s; }
+    .element-shadow { transition: none; }
+    .cast-shadow { transition: none; }
+    .horizon-line::after { transition: none; }
+  }
+
+  /* ── Mobile ── */
+  @media (max-width: 768px) {
+    .horizon-line { top: 33%; }
+    .content-plane { justify-content: flex-start; padding-top: 15vh; }
+    .ground-shadows { top: 33%; height: 67vh; }
+    .long-shadow-container { top: 33%; height: 67vh; }
+    .data-markers { gap: 1.5rem; }
+    .brand-title { letter-spacing: 0.06em; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene">
+  <div class="horizon-line" id="horizonLine"></div>
+</div>
+
+<canvas class="dust-canvas" id="dustCanvas"></canvas>
+
+<div class="content-plane" id="contentPlane">
+  <div class="flat-element" id="heroElement" style="position:relative;">
+    <div class="element-shadow" id="heroShadow"></div>
+    <div class="subtitle" id="subtitleEl">Concept · 001</div>
+    <h1 class="brand-title" id="brandTitle">
+      <span class="word" data-word>Salt</span>
+      <span class="word" data-word>Flat</span><br>
+      <span class="word" data-word>Horizon</span>
+      <span class="word" data-word>Alignment</span>
+    </h1>
+    <div class="data-markers">
+      <div class="marker" data-marker>
+        <span class="marker-value" data-count="3658">0</span>
+        Elevation · m
+      </div>
+      <div class="marker" data-marker>
+        <span class="marker-value" data-count="10582">0</span>
+        Area · km²
+      </div>
+      <div class="marker" data-marker>
+        <span class="marker-value">∞</span>
+        Vanishing Point
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ground-shadows" id="groundShadows"></div>
+
+<div class="heat-haze">
+  <div class="haze-layer"></div>
+  <div class="haze-layer"></div>
+</div>
+
+<div class="scroll-hint" id="scrollHint">Scroll to reveal</div>
+
+<div class="depth-sections" id="depthSections">
+  <div class="depth-spacer"></div>
+  <div class="depth-spacer"></div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ── State ──
+  let scrollProgress = 0;
+  let horizonProgress = 0;
+  let mouseX = 0.5;
+  let mouseY = 0.5;
+
+  // ── Horizon Reveal ──
+  function updateHorizon(progress) {
+    document.documentElement.style.setProperty('--horizon-progress', progress);
+  }
+
+  // ── Entrance Animation ──
+  function triggerEntrance() {
+    const hero = document.getElementById('heroElement');
+    const words = document.querySelectorAll('[data-word]');
+    const markers = document.querySelectorAll('[data-marker]');
+
+    setTimeout(() => {
+      hero.classList.add('visible');
+    }, 300);
+
+    words.forEach((word, i) => {
+      setTimeout(() => {
+        word.classList.add('visible');
+      }, 600 + i * 150);
+    });
+
+    // Animate horizon draw
+    let start = null;
+    const duration = prefersReducedMotion ? 10 : 2500;
+    function drawHorizon(ts) {
+      if (!start) start = ts;
+      const elapsed = ts - start;
+      const t = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      updateHorizon(eased);
+      if (t < 1) requestAnimationFrame(drawHorizon);
+    }
+    requestAnimationFrame(drawHorizon);
+
+    // Counter animation
+    setTimeout(() => {
+      document.querySelectorAll('[data-count]').forEach(el => {
+        const target = parseInt(el.dataset.count);
+        animateCount(el, target, 2000);
+      });
+    }, 1200);
+  }
+
+  function animateCount(el, target, duration) {
+    let start = null;
+    function step(ts) {
+      if (!start) start = ts;
+      const progress = Math.min((ts - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 4);
+      el.textContent = Math.floor(eased * target).toLocaleString();
+      if (progress < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  // ── Shadow Perspective on Scroll ──
+  function updateShadows(scrollY) {
+    const vh = window.innerHeight;
+    const isMobile = window.innerWidth <= 768;
+    const horizonY = isMobile ? vh * 0.33 : vh * 0.5;
+
+    // Scale and shadow based on scroll depth
+    const elements = document.querySelectorAll('.flat-element');
+    elements.forEach(el => {
+      const scale = 1 + scrollY * 0.0003;
+      const shadowStretch = 1 + scrollY * 0.003;
+      el.style.transform = `translateY(${Math.min(scrollY * 0.05, 30)}px) scale(${scale})`;
+
+      const shadow = el.querySelector('.element-shadow');
+      if (shadow) {
+        shadow.style.transform = `translateX(-50%) scaleY(${shadowStretch}) skewX(${(mouseX - 0.5) * 5}deg)`;
+        shadow.style.opacity = 0.2 + scrollY * 0.0003;
+      }
+    });
+
+    // Ground shadow strips
+    updateGroundShadows(scrollY);
+  }
+
+  // ── Create ground shadow strips ──
+  function createGroundShadows() {
+    const container = document.getElementById('groundShadows');
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      const strip = document.createElement('div');
+      strip.className = 'ground-shadow-strip';
+      const x = (i - (count - 1) / 2) * 15 + 50;
+      const w = 3 + Math.random() * 6;
+      strip.style.left = `calc(${x}% - ${w/2}px)`;
+      strip.style.width = `${w}vw`;
+      strip.style.opacity = 0.3 + Math.random() * 0.3;
+      container.appendChild(strip);
+    }
+  }
+
+  function updateGroundShadows(scrollY) {
+    const strips = document.querySelectorAll('.ground-shadow-strip');
+    const stretch = 1 + scrollY * 0.002;
+    const skew = (mouseX - 0.5) * 8;
+    strips.forEach((strip, i) => {
+      const offset = (i - 2) * 0.3;
+      strip.style.transform = `scaleY(${stretch + offset * 0.1}) skewX(${skew + offset}deg)`;
+    });
+  }
+
+  // ── Hover Shadow Interaction ──
+  function setupHoverInteraction() {
+    const markers = document.querySelectorAll('[data-marker]');
+    markers.forEach(marker => {
+      marker.addEventListener('mouseenter', () => {
+        marker.style.transition = 'transform 0.4s ease';
+        marker.style.transform = 'scale(1.05)';
+      });
+      marker.addEventListener('mouseleave', () => {
+        marker.style.transform = 'scale(1)';
+      });
+    });
+  }
+
+  // ── Dust Particles ──
+  function initDust() {
+    const canvas = document.getElementById('dustCanvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    const PARTICLE_COUNT = prefersReducedMotion ? 0 : 60;
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    class Particle {
+      constructor() { this.reset(); }
+      reset() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.size = Math.random() * 1.5 + 0.5;
+        this.speedX = (Math.random() - 0.3) * 0.3;
+        this.speedY = (Math.random() - 0.5) * 0.1;
+        this.opacity = Math.random() * 0.15 + 0.03;
+        this.life = Math.random() * 400 + 200;
+        this.maxLife = this.life;
+      }
+      update() {
+        this.x += this.speedX;
+        this.y += this.speedY;
+        this.life--;
+        if (this.life <= 0 || this.x < -10 || this.x > canvas.width + 10) {
+          this.reset();
+        }
+      }
+      draw() {
+        const fadeRatio = Math.min(this.life / 50, (this.maxLife - this.life) / 50, 1);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(138,133,124,${this.opacity * fadeRatio})`;
+        ctx.fill();
+      }
+    }
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      particles.push(new Particle());
+    }
+
+    function animateDust() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        p.update();
+        p.draw();
+      });
+      requestAnimationFrame(animateDust);
+    }
+
+    if (PARTICLE_COUNT > 0) animateDust();
+  }
+
+  // ── Mouse tracking for shadow direction ──
+  function initMouseTracking() {
+    document.addEventListener('mousemove', (e) => {
+      mouseX = e.clientX / window.innerWidth;
+      mouseY = e.clientY / window.innerHeight;
+    });
+  }
+
+  // ── Scroll Handler ──
+  function initScroll() {
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          scrollY = window.pageYOffset;
+          const vh = window.innerHeight;
+          scrollProgress = scrollY / vh;
+
+          // Fade scroll hint
+          const hint = document.getElementById('scrollHint');
+          if (hint) {
+            hint.style.opacity = Math.max(0, 0.5 - scrollProgress * 0.5);
+          }
+
+          // Subtle parallax on content
+          const plane = document.getElementById('contentPlane');
+          if (plane) {
+            const yOffset = scrollY * 0.15;
+            const scale = 1 + scrollY * 0.0002;
+            plane.style.transform = `translateY(${-yOffset}px) scale(${scale})`;
+          }
+
+          updateShadows(scrollY);
+          ticking = false;
+        });
+        ticking = true;
+      }
+    });
+  }
+
+  // ── Init ──
+  function init() {
+    createGroundShadows();
+    initDust();
+    initMouseTracking();
+    initScroll();
+    setupHoverInteraction();
+
+    // Small delay then entrance
+    requestAnimationFrame(() => {
+      triggerEntrance();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+</body>
+</html>

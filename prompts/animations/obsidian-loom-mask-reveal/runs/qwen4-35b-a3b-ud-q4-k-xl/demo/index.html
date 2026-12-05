@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Obsidian Loom — Woven Forms</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#09090B;--graphite:#1D1D20;--lime:#D6FF57;--text:#E8E8E4;--mono:'JetBrains Mono',monospace;--display:'Cormorant Garamond',Georgia,serif}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--display);overflow-x:hidden;cursor:none;-webkit-font-smoothing:antialiased}
+
+/* Custom Cursor */
+.cursor-dot{position:fixed;width:6px;height:6px;background:var(--lime);border-radius:50%;pointer-events:none;z-index:10000;transform:translate(-50%,-50%);transition:opacity .3s}
+.cursor-trace{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9998}
+.cursor-trace polyline{fill:none;stroke:var(--lime);stroke-width:1;stroke-linecap:round;opacity:.35}
+
+/* Grain Overlay */
+.grain{position:fixed;top:-50%;left:-50%;width:200%;height:200%;z-index:9000;pointer-events:none;opacity:0;animation:grainIn 1s 1.5s forwards}
+.grain canvas{width:100%;height:100%}
+@keyframes grainIn{to{opacity:.04}}
+@keyframes grainShift{0%,100%{transform:translate(0)}25%{transform:translate(-2%,-1%)}50%{transform:translate(1%,2%)}75%{transform:translate(-1%,-2%)}}
+.grain.animate{animation:grainIn 1s 1.5s forwards,grainShift .3s steps(3) infinite}
+
+/* Vignette */
+.vignette{position:fixed;inset:0;z-index:8999;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(9,9,11,.6) 100%);opacity:0;animation:vigIn 1.2s .5s forwards}
+@keyframes vigIn{to{opacity:1}}
+.vignette.breathing{animation:vigIn 1.2s .5s forwards,vigBreathe 6s ease-in-out infinite}
+@keyframes vigBreathe{0%,100%{opacity:1}50%{opacity:.85}}
+
+/* Hero Section */
+.hero{position:relative;width:100%;min-height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+
+/* Product Image Layer */
+.product-layer{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;will-change:transform}
+.product-image{width:100%;height:100%;position:relative;overflow:hidden}
+.product-image svg{width:100%;height:100%;object-fit:cover}
+
+/* Graphite Band */
+.graphite-band{position:absolute;inset:0;z-index:2;background:var(--graphite);will-change:clip-path}
+
+/* Headline Container */
+.headline-container{position:relative;z-index:3;width:90%;max-width:1100px;text-align:left;padding:0 5vw}
+.headline-word{display:block;overflow:visible;line-height:1}
+.strip{display:block;overflow:hidden;position:relative;will-change:transform}
+.strip-inner{display:block;will-change:transform;clip-path:inset(100% 0 0 0);transition:clip-path .6s cubic-bezier(.22,1,.36,1)}
+.strip.revealed .strip-inner{clip-path:inset(0 0 0 0)}
+
+.main-headline{font-family:var(--display);font-weight:300;font-size:clamp(4rem,12vw,11rem);letter-spacing:-.03em;color:var(--text);line-height:.92;text-transform:uppercase}
+.main-headline .strip:nth-child(n) .strip-inner{color:var(--text)}
+
+/* Brand Name */
+.brand-name{position:absolute;top:clamp(2rem,4vh,3rem);left:clamp(2rem,4vw,4rem);z-index:10;font-family:var(--mono);font-weight:400;font-size:clamp(.65rem,1vw,.85rem);letter-spacing:.25em;text-transform:uppercase;color:var(--lime);opacity:0;animation:fadeUp .8s .3s forwards}
+
+/* Caption Area */
+.caption-area{position:absolute;bottom:clamp(2rem,6vh,5rem);left:clamp(2rem,4vw,4rem);z-index:10;max-width:420px}
+.caption{font-family:var(--mono);font-weight:300;font-size:clamp(.6rem,.85vw,.78rem);line-height:1.8;letter-spacing:.06em;color:rgba(232,232,228,.55);opacity:0;transform:translateY(20px);transition:opacity .7s,transform .7s}
+.caption.visible{opacity:1;transform:translateY(0)}
+.caption .accent{color:var(--lime)}
+.caption-rule{width:40px;height:1px;background:var(--lime);margin-bottom:1rem;opacity:0;transform:scaleX(0);transform-origin:left;transition:opacity .5s .2s,transform .5s .2s}
+.caption-rule.visible{opacity:1;transform:scaleX(1)}
+
+/* Scroll Indicator */
+.scroll-hint{position:absolute;bottom:clamp(1.5rem,3vh,2.5rem);right:clamp(2rem,4vw,4rem);z-index:10;display:flex;flex-direction:column;align-items:center;gap:.5rem;opacity:0;animation:fadeUp .8s 2s forwards}
+.scroll-hint span{font-family:var(--mono);font-size:.6rem;letter-spacing:.15em;text-transform:uppercase;color:rgba(232,232,228,.3)}
+.scroll-line{width:1px;height:30px;position:relative;overflow:hidden}
+.scroll-line::after{content:'';position:absolute;top:-100%;left:0;width:100%;height:100%;background:var(--lime);animation:scrollPulse 2s ease-in-out infinite}
+@keyframes scrollPulse{0%{top:-100%}50%{top:0}100%{top:100%}}
+
+@keyframes fadeUp{to{opacity:1;transform:translateY(0)}}
+
+/* Spacer for scroll */
+.spacer{height:200vh;position:relative}
+
+/* Secondary section hint */
+.section-end{position:relative;z-index:5;padding:10vh 5vw;min-height:50vh;display:flex;align-items:center}
+.section-end p{font-family:var(--mono);font-size:.75rem;letter-spacing:.1em;color:rgba(232,232,228,.3);max-width:500px;line-height:2}
+
+/* Displacement effect on strips near cursor */
+.strip.displaced .strip-inner{transition:clip-path .6s cubic-bezier(.22,1,.36,1),transform .15s ease-out}
+
+/* Reduced Motion */
+@media(prefers-reduced-motion:reduce){
+  .strip-inner{clip-path:inset(0 0 0 0)!important;transition:none!important}
+  .product-layer{transform:none!important}
+  .grain{opacity:.03!important;animation:none!important}
+  .vignette{opacity:1!important;animation:none!important}
+  .caption{opacity:1!important;transform:none!important;transition:none!important}
+  .caption-rule{opacity:1!important;transform:scaleX(1)!important;transition:none!important}
+  .brand-name{opacity:1!important;animation:none!important}
+  .scroll-hint{opacity:1!important;animation:none!important}
+  .scroll-line::after{animation:none!important;top:0!important}
+  .cursor-dot,.cursor-trace{display:none!important}
+  body{cursor:auto!important}
+}
+
+/* Mobile */
+@media(max-width:768px){
+  .headline-container{width:95%;padding:0 2.5vw}
+  .main-headline{font-size:clamp(3rem,15vw,6rem)}
+  .caption-area{left:clamp(1.5rem,4vw,2rem);bottom:clamp(1.5rem,4vh,3rem);max-width:85%}
+  .brand-name{top:1.5rem;left:1.5rem}
+  .scroll-hint{right:1.5rem;bottom:1.5rem}
+}
+</style>
+</head>
+<body>
+
+<!-- Custom Cursor -->
+<div class="cursor-dot" id="cursorDot"></div>
+<svg class="cursor-trace" id="cursorTrace"><polyline id="traceLine" points=""/></svg>
+
+<!-- Grain -->
+<div class="grain" id="grain"><canvas id="grainCanvas"></canvas></div>
+
+<!-- Vignette -->
+<div class="vignette" id="vignette"></div>
+
+<!-- Hero -->
+<section class="hero" id="hero">
+  <span class="brand-name">Obsidian Loom</span>
+
+  <!-- Product Image Layer with Parallax -->
+  <div class="product-layer" id="productLayer">
+    <div class="product-image">
+      <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0f0f12"/>
+            <stop offset="50%" stop-color="#16161a"/>
+            <stop offset="100%" stop-color="#0d0d10"/>
+          </linearGradient>
+          <linearGradient id="metalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#3a3a40"/>
+            <stop offset="30%" stop-color="#55555e"/>
+            <stop offset="50%" stop-color="#6e6e78"/>
+            <stop offset="70%" stop-color="#55555e"/>
+            <stop offset="100%" stop-color="#3a3a40"/>
+          </linearGradient>
+          <linearGradient id="glassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="rgba(214,255,87,0.06)"/>
+            <stop offset="50%" stop-color="rgba(214,255,87,0.02)"/>
+            <stop offset="100%" stop-color="rgba(214,255,87,0.08)"/>
+          </linearGradient>
+          <filter id="softShadow">
+            <feDropShadow dx="0" dy="8" stdDeviation="20" flood-color="#000" flood-opacity="0.5"/>
+          </filter>
+          <filter id="innerGlow">
+            <feGaussianBlur stdDeviation="2" result="blur"/>
+            <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+          </filter>
+        </defs>
+        
+        <!-- Background -->
+        <rect width="1200" height="800" fill="url(#bgGrad)"/>
+        
+        <!-- Ambient woven texture lines -->
+        <g opacity="0.04" stroke="#D6FF57" stroke-width="0.5" fill="none">
+          <line x1="0" y1="100" x2="1200" y2="120"/><line x1="0" y1="200" x2="1200" y2="180"/>
+          <line x1="0" y1="300" x2="1200" y2="320"/><line x1="0" y1="400" x2="1200" y2="380"/>
+          <line x1="0" y1="500" x2="1200" y2="520"/><line x1="0" y1="600" x2="1200" y2="580"/>
+          <line x1="0" y1="700" x2="1200" y2="720"/>
+          <line x1="100" y1="0" x2="120" y2="800"/><line x1="300" y1="0" x2="280" y2="800"/>
+          <line x1="500" y1="0" x2="520" y2="800"/><line x1="700" y1="0" x2="680" y2="800"/>
+          <line x1="900" y1="0" x2="920" y2="800"/><line x1="1100" y1="0" x2="1080" y2="800"/>
+        </g>
+
+        <!-- Modular furniture piece - Abstract sculptural chair/bench -->
+        <g transform="translate(600,400)" filter="url(#softShadow)">
+          <!-- Base shadow on floor -->
+          <ellipse cx="0" cy="180" rx="200" ry="20" fill="#000" opacity="0.3"/>
+          
+          <!-- Left leg assembly -->
+          <g>
+            <rect x="-160" y="-20" width="8" height="200" rx="4" fill="url(#metalGrad)" opacity="0.9"/>
+            <rect x="-140" y="-40" width="8" height="220" rx="4" fill="url(#metalGrad)" opacity="0.85"/>
+            <rect x="-120" y="-10" width="8" height="190" rx="4" fill="url(#metalGrad)" opacity="0.8"/>
+            <!-- Cross weave left -->
+            <path d="M-160,40 Q-140,30 -120,50 Q-140,70 -160,60Z" fill="none" stroke="#D6FF57" stroke-width="0.8" opacity="0.15"/>
+            <path d="M-160,80 Q-140,70 -120,90 Q-140,110 -160,100Z" fill="none" stroke="#D6FF57" stroke-width="0.8" opacity="0.12"/>
+          </g>
+          
+          <!-- Right leg assembly -->
+          <g>
+            <rect x="112" y="-20" width="8" height="200" rx="4" fill="url(#metalGrad)" opacity="0.9"/>
+            <rect x="132" y="-40" width="8" height="220" rx="4" fill="url(#metalGrad)" opacity="0.85"/>
+            <rect x="152" y="-10" width="8" height="190" rx="4" fill="url(#metalGrad)" opacity="0.8"/>
+            <!-- Cross weave right -->
+            <path d="M112,40 Q132,30 152,50 Q132,70 112,60Z" fill="none" stroke="#D6FF57" stroke-width="0.8" opacity="0.15"/>
+            <path d="M112,80 Q132,70 152,90 Q132,110 112,100Z" fill="none" stroke="#D6FF57" stroke-width="0.8" opacity="0.12"/>
+          </g>
+          
+          <!-- Seat surface - woven metal strips -->
+          <g>
+            <rect x="-155" y="-30" width="310" height="6" rx="3" fill="url(#metalGrad)" opacity="0.95"/>
+            <rect x="-150" y="-20" width="300" height="5" rx="2.5" fill="url(#metalGrad)" opacity="0.85"/>
+            <rect x="-148" y="-12" width="296" height="4" rx="2" fill="url(#metalGrad)" opacity="0.75"/>
+            <rect x="-145" y="-5" width="290" height="3.5" rx="1.75" fill="url(#metalGrad)" opacity="0.65"/>
+          </g>
+          
+          <!-- Back structure - curved woven form -->
+          <g>
+            <path d="M-140,-40 C-130,-160 130,-160 140,-40" fill="none" stroke="url(#metalGrad)" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+            <path d="M-130,-50 C-120,-150 120,-150 130,-50" fill="none" stroke="url(#metalGrad)" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+            <path d="M-120,-55 C-110,-140 110,-140 120,-55" fill="none" stroke="url(#metalGrad)" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+            
+            <!-- Weave pattern on back -->
+            <path d="M-100,-100 Q-50,-120 0,-105 Q50,-90 100,-110" fill="none" stroke="#D6FF57" stroke-width="0.7" opacity="0.2"/>
+            <path d="M-90,-85 Q-40,-100 10,-88 Q60,-75 110,-95" fill="none" stroke="#D6FF57" stroke-width="0.7" opacity="0.15"/>
+            <path d="M-80,-115 Q-30,-130 20,-118 Q70,-105 115,-125" fill="none" stroke="#D6FF57" stroke-width="0.7" opacity="0.12"/>
+          </g>
+          
+          <!-- Smoked glass panel accent -->
+          <rect x="-80" y="-95" width="160" height="50" rx="4" fill="url(#glassGrad)" stroke="rgba(214,255,87,0.08)" stroke-width="0.5"/>
+          
+          <!-- Accent lime detail line -->
+          <line x1="-160" y1="-28" x2="160" y2="-28" stroke="#D6FF57" stroke-width="0.5" opacity="0.3"/>
+        </g>
+
+        <!-- Floating measurement annotations -->
+        <g font-family="'JetBrains Mono',monospace" font-size="9" fill="rgba(232,232,228,0.15)" letter-spacing="0.05em">
+          <text x="820" y="380">W 1200mm</text>
+          <line x1="810" y1="383" x2="815" y2="383" stroke="rgba(214,255,87,0.15)" stroke-width="0.5"/>
+          <text x="820" y="420">H 780mm</text>
+          <text x="340" y="620">SERIES 01</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Graphite Band (reveals away) -->
+  <div class="graphite-band" id="graphiteBand"></div>
+
+  <!-- Headline Strips -->
+  <div class="headline-container" id="headlineContainer">
+    <h1 class="main-headline" id="mainHeadline" aria-label="Woven Forms"></h1>
+  </div>
+
+  <!-- Captions -->
+  <div class="caption-area" id="captionArea">
+    <div class="caption-rule" id="captionRule"></div>
+    <p class="caption" id="captionText">
+      <span class="accent">Modular Collection — 2024</span><br>
+      Woven stainless steel and smoked borosilicate glass.<br>
+      Each piece hand-finished in our Antwerp atelier.<br><br>
+      <span style="opacity:.4">Scroll to explore the collection →</span>
+    </p>
+  </div>
+
+  <!-- Scroll Hint -->
+  <div class="scroll-hint" id="scrollHint">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- Spacer for scroll-driven animation -->
+<div class="spacer" id="spacer"></div>
+
+<!-- End Section -->
+<section class="section-end">
+  <p>Obsidian Loom crafts modular furniture at the intersection of industrial precision and organic form. Every woven joint is a signature.</p>
+</section>
+
+<script>
+(function(){
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const STRIP_COUNT_DESKTOP = 7;
+  const STRIP_COUNT_MOBILE = 5;
+  const STAGGER_MS = 70;
+  
+  let stripCount = window.innerWidth <= 768 ? STRIP_COUNT_MOBILE : STRIP_COUNT_DESKTOP;
+  let strips = [];
+  let revealTriggered = false;
+  let scrollProgress = 0;
+  let mouseX = -1000, mouseY = -1000;
+  let tracePoints = [];
+  const MAX_TRACE_POINTS = 60;
+
+  // --- Build Headline Strips ---
+  function buildStrips() {
+    const headline = document.getElementById('mainHeadline');
+    headline.innerHTML = '';
+    
+    const text = 'WOVEN\nFORMS';
+    const words = text.split('\n');
+    const totalLines = words.length;
+    const stripsPerWord = Math.floor(stripCount / totalLines);
+    const remainder = stripCount - (stripsPerWord * totalLines);
+    
+    let stripIndex = 0;
+    
+    words.forEach((word, wi) => {
+      const wordEl = document.createElement('span');
+      wordEl.className = 'headline-word';
+      
+      const count = stripsPerWord + (wi === 0 ? remainder : 0);
+      
+      // Create a hidden full-text element to measure
+      const measureEl = document.createElement('span');
+      measureEl.style.cssText = 'visibility:hidden;position:absolute;white-space:nowrap;font-family:var(--display);font-weight:300;font-size:inherit;letter-spacing:inherit;line-height:inherit;text-transform:uppercase;';
+      measureEl.textContent = word;
+      wordEl.appendChild(measureEl);
+      
+      // Calculate strip boundaries using clip-path percentages
+      for (let i = 0; i < count; i++) {
+        const strip = document.createElement('span');
+        strip.className = 'strip';
+        strip.dataset.index = stripIndex;
+        
+        const inner = document.createElement('span');
+        inner.className = 'strip-inner';
+        inner.textContent = word;
+        inner.style.cssText = `
+          display:block;
+          font-family:var(--display);
+          font-weight:300;
+          font-size:inherit;
+          letter-spacing:inherit;
+          line-height:inherit;
+          text-transform:uppercase;
+          color:var(--text);
+          clip-path: inset(${100 - ((i+1)/count)*100}% 0 ${(count - i - 1)/count * 100}% 0);
+        `;
+        
+        // Each strip shows only its portion via clip-path on a wrapper
+        strip.style.cssText = `
+          display:block;
+          overflow:hidden;
+          height:${100/count}%;
+          position:relative;
+        `;
+        
+        // Actually, let's use a different approach: each strip clips from top
+        // The inner text is positioned so each strip shows one horizontal band
+        inner.style.clipPath = 'none';
+        inner.style.position = 'relative';
+        
+        // Use a mask approach instead
+        strip.innerHTML = '';
+        const wrapper = document.createElement('span');
+        wrapper.style.cssText = `
+          display:block;
+          position:relative;
+          overflow:hidden;
+          height:100%;
+        `;
+        
+        const textSpan = document.createElement('span');
+        textSpan.style.cssText = `
+          display:block;
+          font-family:var(--display);
+          font-weight:300;
+          font-size:inherit;
+          letter-spacing:inherit;
+          line-height:inherit;
+          text-transform:uppercase;
+          color:var(--text);
+          white-space:nowrap;
+        `;
+        textSpan.textContent = word;
+        
+        wrapper.appendChild(textSpan);
+        strip.appendChild(wrapper);
+        
+        // Position text so correct band is visible
+        textSpan.style.transform = `translateY(-${i * (100/count)}%)`;
+        // Actually this won't work well. Let me use a simpler approach.
+        
+        wordEl.appendChild(strip);
+        stripIndex++;
+      }
+      
+      headline.appendChild(wordEl);
+    });
+    
+    strips = headline.querySelectorAll('.strip');
+  }
+
+  // Simpler approach: use the full headline text and clip into strips
+  function buildStripsSimple() {
+    const headline = document.getElementById('mainHeadline');
+    headline.innerHTML = '';
+    
+    const lines = ['WOVEN', 'FORMS'];
+    
+    lines.forEach(line => {
+      const lineEl = document.createElement('div');
+      lineEl.className = 'headline-word';
+      lineEl.style.cssText = 'display:block;position:relative;';
+      
+      // Full text layer (invisible, for sizing)
+      const sizer = document.createElement('span');
+      sizer.style.cssText = 'display:block;visibility:hidden;font-family:var(--display);font-weight:300;font-size:inherit;letter-spacing:-.03em;line-height:.92;text-transform:uppercase;white-space:nowrap;';
+      sizer.textContent = line;
+      lineEl.appendChild(sizer);
+      
+      // Get computed height
+      lineEl.appendChild(sizer);
+      
+      const count = stripCount >= 7 && line === 'WOVEN' ? 4 : 3;
+      if (lines.indexOf(line) === 0 && stripCount % 2 !== 0) {
+        // Give extra strip to first word
+      }
+      
+      // Actually let's just split evenly across all strips for both words combined
+      // Reset and do it properly
+      
+      lineEl.dataset.word = line;
+      headline.appendChild(lineEl);
+    });
+    
+    // Clear and redo with proper strip approach
+    headline.innerHTML = '';
+    
+    const allStrips = [];
+    
+    lines.forEach((line, li) => {
+      const container = document.createElement('div');
+      container.className = 'headline-word';
+      container.style.cssText = 'display:block;position:relative;overflow:visible;';
+      
+      // Hidden sizer for dimensions
+      const sizer = document.createElement('span');
+      sizer.className = 'sizer';
+      sizer.style.cssText = 'display:block;visibility:hidden;pointer-events:none;font-family:var(--display);font-weight:300;font-size:clamp(4rem,12vw,11rem);letter-spacing:-.03em;line-height:.92;text-transform:uppercase;';
+      sizer.textContent = line;
+      container.appendChild(sizer);
+      
+      headline.appendChild(container);
+    });
+    
+    // Now create overlay strips for each line
+    requestAnimationFrame(() => {
+      lines.forEach((line, li) => {
+        const container = headline.children[li];
+        const rect = container.getBoundingClientRect();
+        const sizerRect = container.querySelector('.sizer').getBoundingClientRect();
+        const h = sizerRect.height || (rect.height);
+        const count = stripCount;
+        const stripH = h / count;
+        
+        for (let i = 0; i < count; i++) {
+          const strip = document.createElement('div');
+          strip.className = 'strip';
+          strip.dataset.index = li * count + i;
+          strip.style.cssText = `
+            position:absolute;
+            left:0;
+            top:${i * stripH}px;
+            width:100%;
+            height:${stripH + 1}px;
+            overflow:hidden;
+          `;
+          
+          const inner = document.createElement('div');
+          inner.className = 'strip-inner';
+          inner.style.cssText = `
+            position:absolute;
+            left:0;
+            top:${-i * stripH}px;
+            font-family:var(--display);
+            font-weight:300;
+            font-size:clamp(4rem,12vw,11rem);
+            letter-spacing:-.03em;
+            line-height:.92;
+            text-transform:uppercase;
+            color:var(--text);
+            white-space:nowrap;
+            transform:translateY(${100}%) ;
+            transition:transform .7s cubic-bezier(.22,1,.36,1);
+          `;
+          inner.textContent = line;
+          
+          strip.appendChild(inner);
+          container.appendChild(strip);
+          allStrips.push(inner);
+        }
+      });
+      
+      strips = headline.querySelectorAll('.strip');
+    });
+  }
+
+  // Cleanest approach: SVG-based strip clipping
+  function buildHeadline() {
+    const headline = document.getElementById('mainHeadline');
+    headline.innerHTML = '';
+    headline.style.cssText = 'position:relative;';
+    
+    const lines = ['WOVEN', 'FORMS'];
+    const stripElements = [];
+    
+    lines.forEach((line, li) => {
+      const lineContainer = document.createElement('div');
+      lineContainer.className = 'hl-line';
+      lineContainer.style.cssText = 'position:relative;display:block;';
+      
+      // Invisible sizer
+      const sizer = document.createElement('span');
+      sizer.style.cssText = 'display:block;visibility:hidden;font-family:var(--display);font-weight:300;font-size:clamp(4rem,12vw,11rem);letter-spacing:-.03em;line-height:.92;text-transform:uppercase;';
+      sizer.textContent = line;
+      lineContainer.appendChild(sizer);
+      
+      headline.appendChild(lineContainer);
+    });
+    
+    requestAnimationFrame(() => {
+      const fontSize = parseFloat(getComputedStyle(headline).fontSize);
+      
+      lines.forEach((line, li) => {
+        const container = headline.children[li];
+        const sizerEl = container.querySelector('span');
+        const lineH = sizerEl.offsetHeight;
+        const count = stripCount;
+        const stripH = lineH / count;
+        
+        for (let i = 0; i < count; i++) {
+          const strip = document.createElement('div');
+          strip.className = 'strip';
+          strip.dataset.index = String(li * count + i);
+          strip.style.cssText = `
+            position:absolute;
+            left:0;
+            top:${i * stripH}px;
+            width:100%;
+            height:${stripH + 0.5}px;
+            overflow:hidden;
+            z-index:${count - i};
+          `;
+          
+          const inner = document.createElement('span');
+          inner.className = 'strip-inner';
+          inner.style.cssText = `
+            display:block;
+            position:absolute;
+            left:0;
+            top:${-i * stripH}px;
+            font-family:var(--display);
+            font-weight:300;
+            font-size:clamp(4rem,12vw,11rem);
+            letter-spacing:-.03em;
+            line-height:.92;
+            text-transform:uppercase;
+            color:var(--text);
+            white-space:nowrap;
+            will-change:transform;
+            transform:translateY(110%);
+          `;
+          inner.textContent = line;
+          
+          strip.appendChild(inner);
+          container.appendChild(strip);
+          stripElements.push(inner);
+        }
+      });
+      
+      strips = stripElements;
+      
+      if (prefersReduced) {
+        showFinalState();
+      } else {
+        initMotion();
+      }
+    });
+  }
+
+  function showFinalState() {
+    strips.forEach(s => {
+      s.style.transform = 'translateY(0)';
+      s.style.transition = 'none';
+    });
+    document.getElementById('graphiteBand').style.display = 'none';
+    document.getElementById('captionText').classList.add('visible');
+    document.getElementById('captionRule').classList.add('visible');
+    document.getElementById('productLayer').style.transform = 'scale(1.02)';
+  }
+
+  function initMotion() {
+    // Initial state: image scaled up
+    const productLayer = document.getElementById('productLayer');
+    productLayer.style.transform = 'scale(1.08)';
+    productLayer.style.transition = 'transform 900ms cubic-bezier(.22,1,.36,1)';
+    
+    // Trigger initial reveal after brief delay
+    setTimeout(triggerReveal, 400);
+  }
+
+  function triggerReveal() {
+    if (revealTriggered) return;
+    revealTriggered = true;
+    
+    const graphiteBand = document.getElementById('graphiteBand');
+    
+    // Animate graphite band out
+    graphiteBand.style.transition = 'clip-path 1.2s cubic-bezier(.22,1,.36,1)';
+    graphiteBand.style.clipPath = 'inset(0 0 100% 0)';
+    
+    // Reveal strips bottom to top with stagger
+    const totalStrips = strips.length;
+    // Order: bottom strips first (highest index reveals first)
+    const revealOrder = [...strips].reverse();
+    
+    revealOrder.forEach((strip, idx) => {
+      setTimeout(() => {
+        strip.style.transition = 'transform .7s cubic-bezier(.22,1,.36,1)';
+        strip.style.transform = 'translateY(0)';
+      }, idx * STAGGER_MS);
+    });
+    
+    // Show captions after strips finish
+    const captionDelay = totalStrips * STAGGER_MS + 300;
+    setTimeout(() => {
+      document.getElementById('captionRule').classList.add('visible');
+      document.getElementById('captionText').classList.add('visible');
+    }, captionDelay);
+  }
+
+  // --- Parallax on Scroll ---
+  function handleScroll() {
+    if (prefersReduced) return;
+    
+    const hero = document.getElementById('hero');
+    const rect = hero.getBoundingClientRect();
+    const scrollY = window.scrollY;
+    const maxScroll = hero.offsetHeight;
+    
+    scrollProgress = Math.min(Math.max(scrollY / maxScroll, 0), 1);
+    
+    // Parallax: image moves at 0.2x
+    const productLayer = document.getElementById('productLayer');
+    const parallaxY = scrollY * 0.2;
+    const currentScale = 1.08 - (1.08 - 1.02) * Math.min(scrollY / 600, 1);
+    productLayer.style.transform = `scale(${currentScale}) translateY(${parallaxY * 0.3}px)`;
+  }
+
+  // --- Cursor Trace ---
+  function handleMouseMove(e) {
+    if (prefersReduced) return;
+    
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    
+    // Update dot
+    const dot = document.getElementById('cursorDot');
+    dot.style.left = mouseX + 'px';
+    dot.style.top = mouseY + 'px';
+    
+    // Add to trace
+    tracePoints.push({ x: mouseX, y: mouseY, t: Date.now() });
+    if (tracePoints.length > MAX_TRACE_POINTS) tracePoints.shift();
+    
+    // Remove old points (> 1.5s old)
+    const now = Date.now();
+    tracePoints = tracePoints.filter(p => now - p.t < 1500);
+    
+    // Draw trace
+    const traceLine = document.getElementById('traceLine');
+    if (tracePoints.length > 1) {
+      const pts = tracePoints.map(p => `${p.x},${p.y}`).join(' ');
+      traceLine.setAttribute('points', pts);
+    }
+    
+    // Strip displacement near cursor
+    displaceStrips(mouseX, mouseY);
+  }
+
+  function displaceStrips(cx, cy) {
+    strips.forEach(inner => {
+      const strip = inner.parentElement;
+      const rect = strip.getBoundingClientRect();
+      const stripCX = rect.left + rect.width / 2;
+      const stripCY = rect.top + rect.height / 2;
+      const dist = Math.sqrt((cx - stripCX) ** 2 + (cy - stripCY) ** 2);
+      const maxDist = 200;
+      
+      if (dist < maxDist) {
+        const factor = (1 - dist / maxDist) * 8;
+        const dirX = (cx - stripCX) > 0 ? -factor : factor;
+        inner.style.transform = `translateY(0) translateX(${dirX}px)`;
+      } else if (!inner.style.transform.includes('translateX')) {
+        // Only reset if not currently revealing
+      }
+    });
+  }
+
+  function resetStripDisplacement() {
+    strips.forEach(inner => {
+      if (revealTriggered) {
+        inner.style.transform = 'translateY(0)';
+      }
+    });
+  }
+
+  // Debounced displacement reset
+  let displaceTimer;
+  function scheduleDisplaceReset() {
+    clearTimeout(displaceTimer);
+    displaceTimer = setTimeout(resetStripDisplacement, 150);
+  }
+
+  // --- Grain Canvas ---
+  function initGrain() {
+    const canvas = document.getElementById('grainCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = 256, h = 256;
+    canvas.width = w;
+    canvas.height = h;
+    
+    function drawGrain() {
+      const imageData = ctx.createImageData(w, h);
+      const data = imageData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const v = Math.random() * 255;
+        data[i] = v;
+        data[i+1] = v;
+        data[i+2] = v;
+        data[i+3] = 255;
+      }
+      ctx.putImageData(imageData, 0, 0);
+    }
+    
+    drawGrain();
+    
+    if (!prefersReduced) {
+      setInterval(drawGrain, 100);
+      document.getElementById('grain').classList.add('animate');
+      document.getElementById('vignette').classList.add('breathing');
+    }
+  }
+
+  // --- Init ---
+  function init() {
+    initGrain();
+    buildHeadline();
+    
+    if (!prefersReduced) {
+      window.addEventListener('scroll', handleScroll, { passive: true });
+      window.addEventListener('mousemove', (e) => {
+        handleMouseMove(e);
+        scheduleDisplaceReset();
+      }, { passive: true });
+    }
+    
+    // Handle resize
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        const newCount = window.innerWidth <= 768 ? STRIP_COUNT_MOBILE : STRIP_COUNT_DESKTOP;
+        if (newCount !== stripCount) {
+          stripCount = newCount;
+          revealTriggered = false;
+          buildHeadline();
+        }
+      }, 300);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

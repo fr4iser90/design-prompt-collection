@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mono Drop Sequence — Foundry Press</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0F0F0F;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .stage {
+    position: relative;
+    width: 100vw; height: 56.25vw;
+    max-height: 100vh; max-width: 177.78vh;
+    overflow: hidden;
+    background: #0F0F0F;
+  }
+
+  .canvas-wrap {
+    position: absolute; inset: 0;
+    will-change: transform;
+  }
+
+  .paper {
+    position: absolute; inset: 0;
+    background: #F2E8E1;
+    opacity: 0;
+  }
+
+  .grain {
+    position: absolute; inset: -50px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    mix-blend-mode: multiply;
+  }
+
+  .word-container {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -55%);
+    display: flex;
+    align-items: baseline;
+    z-index: 5;
+  }
+
+  .letter-slot {
+    position: relative;
+    display: inline-flex;
+    justify-content: center;
+  }
+
+  .letter {
+    font-family: 'Playfair Display', 'Baskerville', 'Didot', 'Times New Roman', serif;
+    font-weight: 900;
+    font-size: min(22vw, 39vh);
+    color: #0F0F0F;
+    line-height: 0.85;
+    letter-spacing: -0.05em;
+    display: block;
+    will-change: transform, filter;
+    user-select: none;
+  }
+
+  .bleed {
+    position: absolute;
+    bottom: 8%; left: 50%;
+    width: 130%; height: 50%;
+    transform: translateX(-50%) scale(0.3);
+    transform-origin: center bottom;
+    background: radial-gradient(ellipse at 50% 100%, rgba(196,30,58,0.7) 0%, rgba(196,30,58,0.3) 35%, rgba(196,30,58,0) 70%);
+    mix-blend-mode: multiply;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 4;
+    filter: blur(2px);
+    will-change: transform, opacity;
+  }
+
+  .sub-brand {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, calc(-55% + min(13vw, 23vh)));
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 400;
+    font-size: clamp(10px, 1.2vw, 16px);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #0F0F0F;
+    opacity: 0;
+    z-index: 6;
+    white-space: nowrap;
+  }
+
+  .fade-overlay {
+    position: absolute; inset: 0;
+    background: #0F0F0F;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .paper { opacity: 1 !important; }
+    .grain { opacity: 0.06 !important; }
+    .letter { opacity: 1 !important; transform: none !important; filter: none !important; }
+    .bleed { opacity: 0.35 !important; transform: translateX(-50%) scale(1) !important; }
+    .sub-brand { opacity: 1 !important; }
+    .fade-overlay { opacity: 0 !important; }
+    .canvas-wrap { transform: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="canvas-wrap" id="canvasWrap">
+    <div class="paper" id="paper"></div>
+    <div class="grain" id="grain"></div>
+    <div class="word-container" id="wordContainer">
+      <div class="letter-slot">
+        <span class="letter" data-letter="P" style="opacity:0">P</span>
+        <div class="bleed" data-bleed="0"></div>
+      </div>
+      <div class="letter-slot">
+        <span class="letter" data-letter="R" style="opacity:0">R</span>
+        <div class="bleed" data-bleed="1"></div>
+      </div>
+      <div class="letter-slot">
+        <span class="letter" data-letter="E" style="opacity:0">E</span>
+        <div class="bleed" data-bleed="2"></div>
+      </div>
+      <div class="letter-slot">
+        <span class="letter" data-letter="S" style="opacity:0">S</span>
+        <div class="bleed" data-bleed="3"></div>
+      </div>
+      <div class="letter-slot">
+        <span class="letter" data-letter="S" style="opacity:0">S</span>
+        <div class="bleed" data-bleed="4"></div>
+      </div>
+    </div>
+    <div class="sub-brand" id="subBrand">Foundry Press</div>
+  </div>
+  <div class="fade-overlay" id="fadeOverlay"></div>
+</div>
+
+<script>
+(function() {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (reducedMotion) {
+    document.getElementById('paper').style.opacity = '1';
+    document.getElementById('grain').style.opacity = '0.06';
+    document.querySelectorAll('.letter').forEach(l => { l.style.opacity = '1'; });
+    document.querySelectorAll('.bleed').forEach(b => { b.style.opacity = '0.35'; b.style.transform = 'translateX(-50%) scale(1)'; });
+    document.getElementById('subBrand').style.opacity = '1';
+    return;
+  }
+
+  const paper = document.getElementById('paper');
+  const grain = document.getElementById('grain');
+  const canvasWrap = document.getElementById('canvasWrap');
+  const subBrand = document.getElementById('subBrand');
+  const fadeOverlay = document.getElementById('fadeOverlay');
+  const letters = Array.from(document.querySelectorAll('.letter'));
+  const bleeds = Array.from(document.querySelectorAll('.bleed'));
+
+  const DURATION = 6000;
+  let startTime = null;
+  let rafId = null;
+  let shakeTimeout = null;
+
+  // Letter drop timing
+  const DROP_START = [0, 1500, 1800, 2100, 2400];
+  const DROP_DURATION = [1200, 300, 300, 300, 300];
+  const SHAKE_AMP = [5, 3, 2.5, 2, 2];
+  const BLEED_DELAY = 50;
+
+  function easeInQuad(t) { return t * t; }
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+  function triggerShake(amplitude, duration) {
+    if (shakeTimeout) clearTimeout(shakeTimeout);
+    const start = performance.now();
+    function jitter(now) {
+      const elapsed = now - start;
+      if (elapsed >= duration) {
+        canvasWrap.style.transform = 'translate3d(0,0,0)';
+        return;
+      }
+      const decay = 1 - (elapsed / duration);
+      const amp = amplitude * decay * decay;
+      const x = (Math.random() - 0.5) * 2 * amp;
+      const y = (Math.random() - 0.5) * 2 * amp;
+      canvasWrap.style.transform = `translate3d(${x}px,${y}px,0)`;
+      requestAnimationFrame(jitter);
+    }
+    requestAnimationFrame(jitter);
+    shakeTimeout = setTimeout(() => {
+      canvasWrap.style.transform = 'translate3d(0,0,0)';
+    }, duration + 50);
+  }
+
+  const shakeState = [false, false, false, false, false];
+
+  function resetAll() {
+    paper.style.opacity = '0';
+    grain.style.opacity = '0';
+    fadeOverlay.style.opacity = '0';
+    subBrand.style.opacity = '0';
+    canvasWrap.style.transform = 'translate3d(0,0,0)';
+    letters.forEach(l => {
+      l.style.opacity = '0';
+      l.style.transform = 'translateY(-120vh)';
+      l.style.filter = 'none';
+    });
+    bleeds.forEach(b => {
+      b.style.opacity = '0';
+      b.style.transform = 'translateX(-50%) scale(0.3)';
+    });
+    for (let i = 0; i < 5; i++) shakeState[i] = false;
+  }
+
+  function tick(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const t = timestamp - startTime;
+
+    if (t >= DURATION) {
+      resetAll();
+      startTime = null;
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+
+    // Phase 1: Paper appears instantly
+    if (t < 50) {
+      paper.style.opacity = '1';
+      grain.style.opacity = '0.06';
+    } else {
+      paper.style.opacity = '1';
+      grain.style.opacity = '0.06';
+    }
+
+    // Subtle grain shift during hold phase
+    if (t > 3000 && t < 4500) {
+      const gShift = Math.sin(t * 0.003) * 2;
+      grain.style.transform = `translate(${gShift}px, ${gShift * 0.5}px)`;
+    }
+
+    // Letter drops
+    for (let i = 0; i < 5; i++) {
+      const dropStart = DROP_START[i];
+      const dropDur = DROP_DURATION[i];
+      const impactTime = dropStart + dropDur;
+
+      if (t < dropStart) {
+        letters[i].style.opacity = '0';
+        continue;
+      }
+
+      letters[i].style.opacity = '1';
+
+      if (t < impactTime) {
+        // Falling
+        const progress = (t - dropStart) / dropDur;
+        const easedProgress = easeInQuad(progress);
+        const y = -120 * (1 - easedProgress);
+        const blurAmount = Math.min(progress * 8, 8);
+        letters[i].style.transform = `translateY(${y}vh)`;
+        letters[i].style.filter = `blur(${blurAmount}px)`;
+      } else {
+        // Landed
+        letters[i].style.filter = 'none';
+
+        const timeSinceImpact = t - impactTime;
+
+        // Trigger shake once
+        if (!shakeState[i]) {
+          shakeState[i] = true;
+          triggerShake(SHAKE_AMP[i], 200);
+        }
+
+        // Squish effect
+        if (timeSinceImpact < 150) {
+          const squishProgress = timeSinceImpact / 150;
+          const scaleY = 0.92 + 0.08 * easeOutCubic(squishProgress);
+          letters[i].style.transform = `scaleY(${scaleY})`;
+        } else {
+          letters[i].style.transform = 'scaleY(1)';
+        }
+
+        // Ink bleed
+        const bleedStart = impactTime + BLEED_DELAY;
+        if (t > bleedStart) {
+          const bleedElapsed = t - bleedStart;
+          let bleedOpacity, bleedScale;
+
+          if (bleedElapsed < 500) {
+            bleedOpacity = (bleedElapsed / 500) * 0.6;
+            bleedScale = 0.3 + (bleedElapsed / 500) * 0.7;
+          } else if (t < 3000) {
+            const p = Math.min((bleedElapsed - 500) / 1000, 1);
+            bleedOpacity = 0.6 - p * 0.1;
+            bleedScale = 1.0 + p * 0.2;
+          } else {
+            const p = Math.min((bleedElapsed - 500) / 2500, 1);
+            bleedOpacity = 0.5 - p * 0.15;
+            bleedScale = 1.2 + p * 0.1;
+          }
+
+          bleeds[i].style.opacity = bleedOpacity.toString();
+          bleeds[i].style.transform = `translateX(-50%) scale(${bleedScale})`;
+        }
+      }
+    }
+
+    // Sub-brand fade in (3.0s - 4.0s)
+    if (t >= 3000 && t < 4000) {
+      subBrand.style.opacity = ((t - 3000) / 1000).toString();
+    } else if (t >= 4000 && t < 4500) {
+      subBrand.style.opacity = '1';
+    }
+
+    // Fade out (4.5s - 6.0s)
+    if (t >= 4500) {
+      const fadeProgress = (t - 4500) / 1500;
+      fadeOverlay.style.opacity = easeInQuad(fadeProgress).toString();
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startSequence() {
+    if (rafId) cancelAnimationFrame(rafId);
+    if (shakeTimeout) clearTimeout(shakeTimeout);
+    resetAll();
+    startTime = null;
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // Font load check then start
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(startSequence);
+  } else {
+    setTimeout(startSequence, 500);
+  }
+
+  // Click or space to restart
+  document.addEventListener('click', startSequence);
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); startSequence(); }
+  });
+})();
+</script>
+</body>
+</html>

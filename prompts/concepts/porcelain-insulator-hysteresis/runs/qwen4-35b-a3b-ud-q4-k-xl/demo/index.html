@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Porcelain Insulator Hysteresis</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --void: #2d3436;
+    --porcelain: #f8f9fa;
+    --shadow-blue: #dfe6e9;
+    --trace-teal: #00b894;
+    --type-grey: #b2bec3;
+    --type-dark: #636e72;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--void);
+    font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at center, #3a4145 0%, #2d3436 55%, #232829 100%);
+  }
+
+  .scene {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Brand / Title */
+  .brand-title {
+    position: absolute;
+    top: clamp(16px, 4vh, 40px);
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 10;
+    opacity: 0;
+    animation: fadeInBrand 2.5s ease-out 0.3s forwards;
+  }
+  .brand-title h1 {
+    font-weight: 300;
+    font-size: clamp(18px, 3vw, 36px);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--type-grey);
+    line-height: 1.3;
+  }
+  .brand-title h1 span {
+    display: block;
+    font-size: clamp(10px, 1.4vw, 14px);
+    letter-spacing: 0.35em;
+    color: var(--type-dark);
+    margin-top: 4px;
+    font-weight: 400;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  @keyframes fadeInBrand {
+    to { opacity: 1; }
+  }
+
+  /* Main SVG container */
+  .insulator-wrap {
+    position: relative;
+    width: min(90vw, 700px);
+    height: min(85vh, 750px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .insulator-svg {
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    animation: fadeInInsulator 2s ease-in-out 0.5s forwards;
+  }
+
+  @keyframes fadeInInsulator {
+    to { opacity: 1; }
+  }
+
+  /* Data readout panel */
+  .readout {
+    position: absolute;
+    top: clamp(16px, 3vh, 30px);
+    right: clamp(16px, 3vw, 40px);
+    z-index: 10;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(10px, 1.2vw, 13px);
+    color: var(--type-grey);
+    opacity: 0;
+    animation: fadeInBrand 2s ease-out 1s forwards;
+    line-height: 1.8;
+    text-align: right;
+  }
+  .readout .label {
+    color: var(--type-dark);
+    font-size: 0.85em;
+    letter-spacing: 0.08em;
+  }
+  .readout .value {
+    color: var(--trace-teal);
+    font-weight: 400;
+  }
+
+  /* Tooltip on hover */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--trace-teal);
+    background: rgba(45, 52, 54, 0.92);
+    border: 1px solid rgba(0, 184, 148, 0.25);
+    padding: 6px 12px;
+    border-radius: 4px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 100;
+    white-space: nowrap;
+  }
+  .tooltip.visible { opacity: 1; }
+
+  /* Point labels that appear during trace */
+  .point-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    fill: var(--type-grey);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .point-label.visible { opacity: 1; }
+
+  /* Click flash */
+  .flash-overlay {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(0,184,148,0.08) 0%, transparent 70%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+  .flash-overlay.active { opacity: 1; }
+
+  /* Mobile layout */
+  @media (max-width: 600px) {
+    .readout {
+      position: relative;
+      top: auto; right: auto;
+      text-align: center;
+      margin-top: 10px;
+    }
+    .scene {
+      flex-direction: column;
+      justify-content: flex-start;
+      padding-top: 80px;
+    }
+    .insulator-wrap {
+      width: 95vw;
+      height: 55vh;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .insulator-svg, .brand-title, .readout {
+      animation-duration: 0.01s !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="scene">
+  <div class="brand-title">
+    <h1>Porcelain Insulator<span>Hysteresis Loop — B(H)</span></h1>
+  </div>
+
+  <div class="readout" id="readout">
+    <div><span class="label">H-FIELD </span><span class="value" id="hVal">0.00</span><span class="label"> A/m</span></div>
+    <div><span class="label">B-FLUX </span><span class="value" id="bVal">0.00</span><span class="label"> T</span></div>
+    <div><span class="label">CYCLE </span><span class="value" id="cycleCount">0</span></div>
+  </div>
+
+  <div class="insulator-wrap" id="insulatorWrap">
+    <svg class="insulator-svg" id="mainSvg" viewBox="0 0 500 700" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <!-- Porcelain gradient -->
+        <linearGradient id="porcelainGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="30%" stop-color="#f8f9fa"/>
+          <stop offset="70%" stop-color="#ecf0f1"/>
+          <stop offset="100%" stop-color="#dfe6e9"/>
+        </linearGradient>
+
+        <!-- Subsurface scattering filter -->
+        <filter id="sssFilter" x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
+          <feColorMatrix in="blur" type="matrix"
+            values="1.0 0 0 0 0.02
+                    0 1.0 0 0 0.03
+                    0 0 1.1 0 0.05
+                    0 0 0 0.6 0" result="sssColor"/>
+          <feComposite in="sssColor" in2="SourceGraphic" operator="atop"/>
+        </filter>
+
+        <!-- Soft inner shadow for depth -->
+        <filter id="innerDepth" x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="8" result="shadow"/>
+          <feOffset dx="3" dy="5" result="offsetShadow"/>
+          <feColorMatrix type="matrix" values="0 0 0 0 0.7  0 0 0 0 0.75  0 0 0 0 0.78  0 0 0 0.3 0" result="colorShadow"/>
+          <feComposite in="colorShadow" in2="SourceGraphic" operator="atop" result="composite"/>
+          <feMerge>
+            <feMergeNode in="SourceGraphic"/>
+            <feMergeNode in="composite"/>
+          </feMerge>
+        </filter>
+
+        <!-- Trace glow - subtle reflection style -->
+        <filter id="traceGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="glow1"/>
+          <feGaussianBlur in="SourceGraphic" stdDeviation="1.5" result="glow2"/>
+          <feMerge>
+            <feMergeNode in="glow1"/>
+            <feMergeNode in="glow2"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+
+        <!-- Clip path for hysteresis curve area on insulator -->
+        <clipPath id="insulatorClip">
+          <path id="clipPath" d=""/>
+        </clipPath>
+      </defs>
+
+      <!-- Ambient shadow under insulator -->
+      <ellipse cx="250" cy="660" rx="100" ry="12" fill="rgba(0,0,0,0.15)" filter="url(#sssFilter)"/>
+
+      <!-- Insulator body group -->
+      <g id="insulatorGroup" filter="url(#innerDepth)">
+        <!-- Will be populated by JS -->
+      </g>
+
+      <!-- Hysteresis trace group -->
+      <g id="traceGroup" clip-path="url(#insulatorClip)">
+        <path id="traceBg" d="" fill="none" stroke="rgba(0,184,148,0.06)" stroke-width="6" stroke-linecap="round"/>
+        <path id="traceLine" d="" fill="none" stroke="var(--trace-teal)" stroke-width="2" stroke-linecap="round" filter="url(#traceGlow)" opacity="0.9"/>
+        <circle id="traceDot" cx="0" cy="0" r="4" fill="var(--trace-teal)" opacity="0.9" filter="url(#traceGlow)"/>
+      </g>
+
+      <!-- Point labels -->
+      <text id="labelSaturation" class="point-label" x="0" y="0" text-anchor="middle">SATURATION</text>
+      <text id="labelCoercivity" class="point-label" x="0" y="0" text-anchor="middle">COERCIVITY</text>
+      <text id="labelRemanence" class="point-label" x="0" y="0" text-anchor="middle">REMANENCE</text>
+    </svg>
+    <div class="flash-overlay" id="flashOverlay"></div>
+  </div>
+
+  <div class="tooltip" id="tooltip">H: 0.00 A/m</div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Configuration ---
+  const CYCLE_DURATION = 10000; // ms per cycle
+  const HOVER_SPEED_FACTOR = 0.5;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // --- State ---
+  let animTime = 0;
+  let lastTimestamp = null;
+  let speedMultiplier = 1;
+  let isHovering = false;
+  let cycleNum = 0;
+  let prevT = 0;
+  let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // --- DOM refs ---
+  const mainSvg = document.getElementById('mainSvg');
+  const insulatorGroup = document.getElementById('insulatorGroup');
+  const traceLine = document.getElementById('traceLine');
+  const traceBg = document.getElementById('traceBg');
+  const traceDot = document.getElementById('traceDot');
+  const tooltip = document.getElementById('tooltip');
+  const hValEl = document.getElementById('hVal');
+  const bValEl = document.getElementById('bVal');
+  const cycleCountEl = document.getElementById('cycleCount');
+  const flashOverlay = document.getElementById('flashOverlay');
+  const insulatorWrap = document.getElementById('insulatorWrap');
+
+  const labelSaturation = document.getElementById('labelSaturation');
+  const labelCoercivity = document.getElementById('labelCoercivity');
+  const labelRemanence = document.getElementById('labelRemanence');
+
+  // --- Build Porcelain Insulator Shape ---
+  function buildInsulator() {
+    const cx = 250;
+    const ribs = [
+      { y: 120, w: 60, h: 22 },
+      { y: 160, w: 80, h: 20 },
+      { y: 198, w: 100, h: 22 },
+      { y: 238, w: 115, h: 20 },
+      { y: 276, w: 125, h: 22 },
+      { y: 316, w: 130, h: 20 },
+      { y: 354, w: 130, h: 22 },
+      { y: 394, w: 125, h: 20 },
+      { y: 432, w: 115, h: 22 },
+      { y: 472, w: 100, h: 20 },
+      { y: 510, w: 80, h: 22 },
+    ];
+
+    const shaftTop = 90;
+    const shaftBot = 560;
+    const shaftW = 35;
+
+    // Central shaft
+    const shaft = createSvgElement('rect', {
+      x: cx - shaftW, y: shaftTop, width: shaftW * 2, height: shaftBot - shaftTop,
+      rx: 8, ry: 8,
+      fill: 'url(#porcelainGrad)',
+      stroke: '#dfe6e9',
+      'stroke-width': 0.5
+    });
+    insulatorGroup.appendChild(shaft);
+
+    // Top cap
+    const topCap = createSvgElement('ellipse', {
+      cx: cx, cy: shaftTop + 5, rx: shaftW + 5, ry: 10,
+      fill: '#ffffff', stroke: '#dfe6e9', 'stroke-width': 0.5
+    });
+    insulatorGroup.appendChild(topCap);
+
+    // Bottom cap
+    const botCap = createSvgElement('ellipse', {
+      cx: cx, cy: shaftBot - 5, rx: shaftW + 5, ry: 10,
+      fill: '#ecf0f1', stroke: '#dfe6e9', 'stroke-width': 0.5
+    });
+    insulatorGroup.appendChild(botCap);
+
+    // Ribs
+    ribs.forEach((rib, i) => {
+      // Rib body - elliptical disc
+      const ribEllipse = createSvgElement('ellipse', {
+        cx: cx, cy: rib.y, rx: rib.w, ry: rib.h / 2,
+        fill: 'url(#porcelainGrad)',
+        stroke: '#dfe6e9',
+        'stroke-width': 0.5
+      });
+      insulatorGroup.appendChild(ribEllipse);
+
+      // Rib highlight (top edge)
+      const highlight = createSvgElement('ellipse', {
+        cx: cx - rib.w * 0.15, cy: rib.y - rib.h * 0.15,
+        rx: rib.w * 0.7, ry: rib.h * 0.2,
+        fill: 'rgba(255,255,255,0.5)',
+        stroke: 'none'
+      });
+      insulatorGroup.appendChild(highlight);
+
+      // Shadow under each rib
+      if (i < ribs.length - 1) {
+        const nextRib = ribs[i + 1];
+        const gapMid = (rib.y + rib.h / 2 + nextRib.y - nextRib.h / 2) / 2;
+        const shadow = createSvgElement('ellipse', {
+          cx: cx, cy: gapMid, rx: Math.min(rib.w, nextRib.w) * 0.5, ry: 3,
+          fill: 'rgba(0,0,0,0.04)',
+          stroke: 'none'
+        });
+        insulatorGroup.appendChild(shadow);
+      }
+    });
+
+    // Steel pin at top
+    const pin = createSvgElement('rect', {
+      x: cx - 12, y: 55, width: 24, height: 40,
+      rx: 3, ry: 3,
+      fill: '#b2bec3',
+      stroke: '#636e72',
+      'stroke-width': 0.5
+    });
+    insulatorGroup.appendChild(pin);
+
+    // Wire at bottom
+    const wire = createSvgElement('rect', {
+      x: cx - 8, y: shaftBot, width: 16, height: 30,
+      rx: 2, ry: 2,
+      fill: '#b2bec3',
+      stroke: '#636e72',
+      'stroke-width': 0.5
+    });
+    insulatorGroup.appendChild(wire);
+
+    // Subtle glaze reflection streak
+    const glazeStreak = createSvgElement('path', {
+      d: `M${cx - 20},${shaftTop + 20} Q${cx - 30},${350} ${cx - 15},${shaftBot - 20}`,
+      fill: 'none',
+      stroke: 'rgba(255,255,255,0.25)',
+      'stroke-width': 15,
+      'stroke-linecap': 'round'
+    });
+    insulatorGroup.appendChild(glazeStreak);
+
+    // Set up clip path matching the insulator outline
+    const clipPathD = buildClipPath(cx, shaftTop, shaftBot, shaftW, ribs);
+    document.getElementById('clipPath').setAttribute('d', clipPathD);
+  }
+
+  function buildClipPath(cx, top, bot, shaftW, ribs) {
+    // Create a combined outline of the insulator for clipping
+    let d = '';
+
+    // Start from top-left of shaft
+    d += `M${cx - shaftW - 5},${top}`;
+
+    // Go down the left side, bulging out at each rib
+    ribs.forEach(rib => {
+      const ribTop = rib.y - rib.h / 2;
+      const ribBot = rib.y + rib.h / 2;
+      // Shaft segment above this rib
+      d += ` L${cx - shaftW},${ribTop}`;
+      // Rib bulge left
+      d += ` C${cx - rib.w},${ribTop} ${cx - rib.w},${ribBot} ${cx - shaftW},${ribBot}`;
+    });
+
+    // Shaft below last rib
+    d += ` L${cx - shaftW - 5},${bot}`;
+
+    // Bottom
+    d += ` L${cx + shaftW + 5},${bot}`;
+
+    // Go up the right side
+    for (let i = ribs.length - 1; i >= 0; i--) {
+      const rib = ribs[i];
+      const ribTop = rib.y - rib.h / 2;
+      const ribBot = rib.y + rib.h / 2;
+      if (i === ribs.length - 1) {
+        d += ` L${cx + shaftW},${ribBot}`;
+      }
+      d += ` C${cx + rib.w},${ribBot} ${cx + rib.w},${ribTop} ${cx + shaftW},${ribTop}`;
+    }
+
+    d += ` L${cx + shaftW + 5},${top}`;
+    d += ' Z';
+
+    return d;
+  }
+
+  function createSvgElement(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+    return el;
+  }
+
+  // --- Hysteresis Loop Path ---
+  // Generate an S-shaped hysteresis loop centered on the insulator
+  // The loop maps t ∈ [0, 1] around the full cycle
+
+  const LOOP_CX = 250;
+  const LOOP_CY = 340;
+  const LOOP_RX = 90;  // horizontal radius (H-axis)
+  const LOOP_RY = 180; // vertical radius (B-axis)
+
+  function generateHysteresisPoints(numPoints) {
+    const points = [];
+    for (let i = 0; i <= numPoints; i++) {
+      const t = i / numPoints;
+      const angle = t * Math.PI * 2;
+
+      // Hysteresis loop parametric form
+      // Using a modified ellipse with S-curve characteristics
+      // The key feature: the curve doesn't retrace itself - it forms a loop
+
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+
+      // Add hysteresis distortion
+      // Make the sides more vertical (S-shape) and corners more rounded
+      const hDistort = 1 + 0.3 * Math.pow(Math.abs(cosA), 0.5) * Math.sign(cosA);
+      const bDistort = 1 + 0.2 * Math.pow(Math.abs(sinA), 0.7) * Math.sign(sinA);
+
+      const x = LOOP_CX + LOOP_RX * cosA * hDistort * 0.85;
+      const y = LOOP_CY - LOOP_RY * sinA * bDistort * 0.85;
+
+      points.push({ x, y, t, angle });
+    }
+    return points;
+  }
+
+  const NUM_POINTS = 500;
+  const loopPoints = generateHysteresisPoints(NUM_POINTS);
+
+  // Precompute cumulative arc lengths for uniform-speed traversal
+  const arcLengths = [0];
+  for (let i = 1; i < loopPoints.length; i++) {
+    const dx = loopPoints[i].x - loopPoints[i - 1].x;
+    const dy = loopPoints[i].y - loopPoints[i - 1].y;
+    arcLengths.push(arcLengths[i - 1] + Math.sqrt(dx * dx + dy * dy));
+  }
+  const totalArcLength = arcLengths[arcLengths.length - 1];
+
+  function getPointAtFraction(fraction) {
+    const targetLen = fraction * totalArcLength;
+    // Binary search for the right segment
+    let lo = 0, hi = arcLengths.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (arcLengths[mid] < targetLen) lo = mid;
+      else hi = mid;
+    }
+    const segLen = arcLengths[hi] - arcLengths[lo];
+    const frac = segLen > 0 ? (targetLen - arcLengths[lo]) / segLen : 0;
+    const p0 = loopPoints[lo];
+    const p1 = loopPoints[hi];
+    return {
+      x: p0.x + (p1.x - p0.x) * frac,
+      y: p0.y + (p1.y - p0.y) * frac,
+      t: p0.t + (p1.t - p0.t) * frac
+    };
+  }
+
+  function buildPathUpTo(fraction) {
+    const endPt = getPointAtFraction(fraction);
+    const segments = Math.max(2, Math.floor(fraction * NUM_POINTS));
+    let d = `M${loopPoints[0].x.toFixed(2)},${loopPoints[0].y.toFixed(2)}`;
+
+    for (let i = 1; i <= segments; i++) {
+      const f = (i / segments) * fraction;
+      const pt = getPointAtFraction(f);
+      d += ` L${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
+    }
+
+    // Ensure we end exactly at the target point
+    d += ` L${endPt.x.toFixed(2)},${endPt.y.toFixed(2)}`;
+    return { d, endPoint: endPt };
+  }
+
+  function buildFullLoopPath() {
+    let d = `M${loopPoints[0].x.toFixed(2)},${loopPoints[0].y.toFixed(2)}`;
+    for (let i = 1; i < loopPoints.length; i++) {
+      d += ` L${loopPoints[i].x.toFixed(2)},${loopPoints[i].y.toFixed(2)}`;
+    }
+    d += ' Z';
+    return d;
+  }
+
+  // --- Key Points Detection ---
+  // Saturation: topmost point (min y)
+  // Coercivity: leftmost crossing of center (y ≈ LOOP_CY, min x)
+  // Remanence: where loop crosses x = LOOP_CX going downward (max y on left side)
+
+  function findKeyPoints() {
+    let saturationIdx = 0;
+    let coercivityLeftIdx = 0;
+    let coercivityRightIdx = 0;
+    let remanenceIdx = 0;
+
+    for (let i = 0; i < loopPoints.length; i++) {
+      const p = loopPoints[i];
+      // Saturation: minimum Y (top of loop)
+      if (p.y < loopPoints[saturationIdx].y) saturationIdx = i;
+      // Leftmost point (coercivity on left)
+      if (p.x < loopPoints[coercivityLeftIdx].x) coercivityLeftIdx = i;
+      // Rightmost point (coercivity on right)
+      if (p.x > loopPoints[coercivityRightIdx].x) coercivityRightIdx = i;
+      // Bottom (remanence area)
+      if (p.y > loopPoints[remanenceIdx].y) remanenceIdx = i;
+    }
+
+    return {
+      saturation: loopPoints[saturationIdx],
+      coercivityL: loopPoints[coercivityLeftIdx],
+      coercivityR: loopPoints[coercivityRightIdx],
+      remanence: loopPoints[remanenceIdx]
+    };
+  }
+
+  const keyPoints = findKeyPoints();
+
+  // Position labels
+  labelSaturation.setAttribute('x', keyPoints.saturation.x);
+  labelSaturation.setAttribute('y', keyPoints.saturation.y - 14);
+
+  labelCoercivity.setAttribute('x', keyPoints.coercivityL.x - 14);
+  labelCoercivity.setAttribute('y', keyPoints.coercivityL.y + 4);
+
+  labelRemanence.setAttribute('x', keyPoints.remanence.x);
+  labelRemanence.setAttribute('y', keyPoints.remanence.y + 18);
+
+  // --- Initialize full loop background ---
+  traceBg.setAttribute('d', buildFullLoopPath());
+
+  // --- Animation ---
+  function animate(timestamp) {
+    if (!lastTimestamp) lastTimestamp = timestamp;
+    const dt = timestamp - lastTimestamp;
+    lastTimestamp = timestamp;
+
+    // Update speed
+    const targetSpeed = isHovering ? HOVER_SPEED_FACTOR : 1;
+    speedMultiplier += (targetSpeed - speedMultiplier) * 0.05;
+
+    if (!reducedMotion) {
+      animTime += dt * speedMultiplier;
+    }
+
+    const progress = (animTime % CYCLE_DURATION) / CYCLE_DURATION;
+
+    // Detect cycle completion
+    if (progress < prevT) {
+      cycleNum++;
+      cycleCountEl.textContent = cycleNum;
+    }
+    prevT = progress;
+
+    // Build trace path
+    const { d, endPoint } = buildPathUpTo(progress);
+    traceLine.setAttribute('d', d);
+
+    // Update dot position
+    traceDot.setAttribute('cx', endPoint.x);
+    traceDot.setAttribute('cy', endPoint.y);
+
+    // Update readouts
+    const hField = ((endPoint.x - LOOP_CX) / LOOP_RX * 1200).toFixed(1);
+    const bField = ((LOOP_CY - endPoint.y) / LOOP_RY * 1.8).toFixed(3);
+    hValEl.textContent = hField;
+    bValEl.textContent = bField;
+
+    // Show/hide labels based on proximity
+    const proxThreshold = 0.03;
+    const distToSat = Math.min(Math.abs(progress - keyPoints.saturation.t), 1 - Math.abs(progress - keyPoints.saturation.t));
+    const distToCoer = Math.min(Math.abs(progress - keyPoints.coercivityL.t), 1 - Math.abs(progress - keyPoints.coercivityL.t));
+    const distToRem = Math.min(Math.abs(progress - keyPoints.remanence.t), 1 - Math.abs(progress - keyPoints.remanence.t));
+
+    labelSaturation.classList.toggle('visible', distToSat < proxThreshold);
+    labelCoercivity.classList.toggle('visible', distToCoer < proxThreshold);
+    labelRemanence.classList.toggle('visible', distToRem < proxThreshold);
+
+    // Tooltip
+    if (isHovering) {
+      tooltip.textContent = `H: ${hField} A/m | B: ${bField} T`;
+      tooltip.classList.add('visible');
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  // --- Interaction ---
+  insulatorWrap.addEventListener('mouseenter', () => {
+    isHovering = true;
+  });
+
+  insulatorWrap.addEventListener('mouseleave', () => {
+    isHovering = false;
+    tooltip.classList.remove('visible');
+  });
+
+  insulatorWrap.addEventListener('mousemove', (e) => {
+    if (isHovering) {
+      tooltip.style.left = (e.clientX + 16) + 'px';
+      tooltip.style.top = (e.clientY - 10) + 'px';
+    }
+  });
+
+  insulatorWrap.addEventListener('click', () => {
+    // Reset cycle with flash
+    animTime = 0;
+    prevT = 0;
+    cycleNum++;
+    cycleCountEl.textContent = cycleNum;
+
+    flashOverlay.classList.add('active');
+    setTimeout(() => flashOverlay.classList.remove('active'), 200);
+  });
+
+  // Touch support
+  insulatorWrap.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    isHovering = true;
+    const touch = e.touches[0];
+    tooltip.style.left = (touch.clientX + 16) + 'px';
+    tooltip.style.top = (touch.clientY - 30) + 'px';
+  }, { passive: false });
+
+  insulatorWrap.addEventListener('touchend', () => {
+    isHovering = false;
+    tooltip.classList.remove('visible');
+  });
+
+  // --- Init ---
+  buildInsulator();
+  requestAnimationFrame(animate);
+
+})();
+</script>
+</body>
+</html>

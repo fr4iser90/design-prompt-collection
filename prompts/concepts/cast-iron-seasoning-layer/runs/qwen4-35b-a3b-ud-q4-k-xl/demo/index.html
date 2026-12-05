@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cast Iron Seasoning Layer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#1A1A1A;--slate:#3D3D3D;--amber:#8B5A2B;--steel:#E0E0E0;
+  --cure:0;--oil:0;--glow:0;
+}
+html,body{height:100%;overflow-x:hidden;background:var(--bg);color:var(--steel);font-family:'Inter',system-ui,sans-serif}
+
+body{display:flex;flex-direction:column;min-height:100vh}
+
+/* ── Ambient light from above ── */
+.ambient-light{
+  position:fixed;top:0;left:0;right:0;height:60vh;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(70,90,110,.12) 0%,transparent 70%);
+}
+
+/* ── Steam ── */
+.steam-container{position:fixed;top:0;left:0;width:100%;height:40vh;pointer-events:none;z-index:1;overflow:hidden}
+.steam-wisp{
+  position:absolute;border-radius:50%;opacity:0;filter:blur(30px);
+  background:radial-gradient(circle,rgba(200,210,220,.06) 0%,transparent 70%);
+  animation:steam-rise linear infinite;
+}
+@keyframes steam-rise{
+  0%{transform:translateY(40vh) scaleX(1) scaleY(.6);opacity:0}
+  15%{opacity:.5}
+  50%{opacity:.3;transform:translateY(15vh) scaleX(1.8) scaleY(1)}
+  100%{transform:translateY(-10vh) scaleX(2.5) scaleY(1.2);opacity:0}
+}
+
+/* ── Layout ── */
+.app{position:relative;z-index:2;display:flex;flex:1;max-width:1400px;width:100%;margin:0 auto;padding:20px}
+.cross-section-panel{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;min-height:400px}
+.control-panel{width:380px;padding:40px 30px;display:flex;flex-direction:column;gap:28px;justify-content:center}
+
+/* ── Hero Title ── */
+.hero-title{
+  position:absolute;top:20px;left:50%;transform:translateX(-50%);z-index:10;
+  font-size:clamp(14px,2vw,18px);letter-spacing:.35em;text-transform:uppercase;font-weight:500;
+  color:rgba(224,224,224,.5);white-space:nowrap;
+}
+
+/* ── Canvas Area ── */
+.canvas-wrap{
+  position:relative;width:100%;max-width:600px;aspect-ratio:4/3;cursor:crosshair;
+  border-radius:4px;overflow:hidden;
+  box-shadow:0 0 80px rgba(70,90,110,.08),inset 0 1px 0 rgba(255,255,255,.03);
+}
+canvas#mainCanvas{width:100%;height:100%;display:block}
+
+/* ── Magnifier Lens ── */
+.lens{
+  position:absolute;width:120px;height:120px;border-radius:50%;pointer-events:none;
+  border:2px solid rgba(224,224,224,.25);opacity:0;transition:opacity .2s;
+  overflow:hidden;box-shadow:0 0 20px rgba(0,0,0,.6),inset 0 0 15px rgba(0,0,0,.3);z-index:5;
+  backdrop-filter:none;
+}
+.lens.active{opacity:1}
+.lens canvas{width:100%;height:100%}
+
+/* ── Labels on cross-section ── */
+.layer-labels{
+  position:absolute;top:0;right:-8px;height:100%;display:flex;flex-direction:column;
+  justify-content:flex-end;pointer-events:none;
+}
+.layer-label{
+  font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:rgba(224,224,224,.6);
+  padding:2px 8px;white-space:nowrap;display:flex;align-items:center;gap:4px;
+  transition:opacity .3s;
+}
+.layer-label::before{content:'';display:block;width:20px;height:1px;background:rgba(224,224,224,.25)}
+
+/* ── Control Panel ── */
+.panel-header{font-size:clamp(22px,3vw,32px);font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.panel-header span{color:var(--amber);transition:color .5s}
+.panel-sub{font-size:13px;color:rgba(224,224,224,.45);line-height:1.6;margin-top:4px}
+
+.data-row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid rgba(224,224,224,.06)}
+.data-label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgba(224,224,224,.4)}
+.data-value{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--steel);font-weight:300}
+.data-value.temp-hot{color:#C4956A}
+.data-value.temp-curing{color:#D4A574}
+
+.slider-group{display:flex;flex-direction:column;gap:8px}
+.slider-label{display:flex;justify-content:space-between;align-items:baseline}
+.slider-label span:first-child{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgba(224,224,224,.4)}
+.slider-label span:last-child{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--steel)}
+
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;outline:none;
+  background:linear-gradient(to right,var(--slate) 0%,var(--slate) 100%);cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+  background:var(--steel);border:none;box-shadow:0 0 10px rgba(0,0,0,.5);
+  transition:box-shadow .3s;
+}
+input[type=range]:active::-webkit-slider-thumb{box-shadow:0 0 20px rgba(196,149,106,.4)}
+input[type=range]::-moz-range-thumb{
+  width:18px;height:18px;border-radius:50%;background:var(--steel);border:none;
+  box-shadow:0 0 10px rgba(0,0,0,.5);
+}
+
+.toggle-row{display:flex;align-items:center;gap:12px}
+.toggle{
+  width:40px;height:22px;border-radius:11px;background:var(--slate);position:relative;
+  cursor:pointer;transition:background .3s;flex-shrink:0;
+}
+.toggle.on{background:var(--amber)}
+.toggle::after{
+  content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+  background:var(--steel);transition:transform .3s;
+}
+.toggle.on::after{transform:translateX(18px)}
+.toggle-text{font-size:12px;color:rgba(224,224,224,.5);letter-spacing:.05em}
+
+.layers-indicator{display:flex;gap:3px;align-items:flex-end;height:24px}
+.layer-pip{
+  width:6px;border-radius:1px;background:var(--slate);transition:all .4s;
+}
+
+.status-bar{
+  display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:6px;
+  background:rgba(255,255,255,.02);border:1px solid rgba(224,224,224,.04);
+}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--slate);transition:background .5s}
+.status-dot.active{background:#C4956A;box-shadow:0 0 8px rgba(196,149,106,.4)}
+.status-text{font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(224,224,224,.4)}
+
+/* ── Responsive ── */
+@media(max-width:860px){
+  .app{flex-direction:column;align-items:center;gap:20px;padding:16px}
+  .control-panel{width:100%;max-width:500px;padding:20px 16px}
+  .hero-title{position:relative;top:auto;left:auto;transform:none;text-align:center;margin-bottom:8px}
+  .cross-section-panel{min-height:300px}
+}
+@media(prefers-reduced-motion){
+  .steam-wisp{animation:none!important;opacity:0!important}
+  *{transition-duration:0s!important;animation-duration:0s!important}
+}
+</style>
+</head>
+<body>
+<div class="ambient-light"></div>
+<div class="steam-container" id="steamContainer"></div>
+
+<h1 class="hero-title">Cast Iron Seasoning Layer</h1>
+
+<div class="app">
+  <div class="cross-section-panel">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="mainCanvas"></canvas>
+      <div class="lens" id="lens"><canvas id="lensCanvas"></canvas></div>
+    </div>
+  </div>
+
+  <div class="control-panel">
+    <div>
+      <div class="panel-header">Polymerization<br><span>Process</span></div>
+      <div class="panel-sub">Liquid oil transforms into a hard, protective polymer layer through thermal decomposition above the smoke point.</div>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Temperature</span>
+        <span id="tempDisplay">72°F</span>
+      </div>
+      <input type="range" id="tempSlider" min="72" max="500" value="72" step="1">
+    </div>
+
+    <div>
+      <div class="data-row"><span class="data-label">Surface Temp</span><span class="data-value" id="dataTemp">72°F</span></div>
+      <div class="data-row"><span class="data-label">Oil Viscosity</span><span class="data-value" id="dataViscosity">High</span></div>
+      <div class="data-row"><span class="data-label">Polymer State</span><span class="data-value" id="dataPolymer">Liquid</span></div>
+      <div class="data-row"><span class="data-label">Layer Thickness</span><span class="data-value" id="dataThickness">0 µm</span></div>
+      <div class="data-row"><span class="data-label">Layers Applied</span><span class="data-value" id="dataLayers">0</span></div>
+    </div>
+
+    <div class="toggle-row">
+      <div class="toggle" id="microToggle"></div>
+      <span class="toggle-text">Microscope View (×40)</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px">
+      <span class="data-label">Cured Layers</span>
+      <div class="layers-indicator" id="layerPips"></div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-dot" id="statusDot"></div>
+      <span class="status-text" id="statusText">IDLE — awaiting heat input</span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+const state = {
+  temp: 72,
+  oilApplied: 0,       // 0-1 how much oil applied
+  cureProgress: 0,     // 0-1 how cured
+  layers: 0,
+  lastCycleTemp: 72,
+  microscope: false,
+  mouseOnCanvas: false,
+  mouseX: 0, mouseY: 0,
+  time: 0,
+  entranceAnim: 0,     // 0-1
+  porePhase: 0,
+};
+
+// ── DOM refs ──
+const mainCanvas = document.getElementById('mainCanvas');
+const ctx = mainCanvas.getContext('2d');
+const lensEl = document.getElementById('lens');
+const lensCanvas = document.getElementById('lensCanvas');
+const lctx = lensCanvas.getContext('2d');
+const canvasWrap = document.getElementById('canvasWrap');
+const tempSlider = document.getElementById('tempSlider');
+
+let W, H, DPR;
+
+function resize() {
+  const rect = canvasWrap.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = rect.width;
+  H = rect.height;
+  mainCanvas.width = W * DPR;
+  mainCanvas.height = H * DPR;
+  mainCanvas.style.width = W + 'px';
+  mainCanvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  lensCanvas.width = 240;
+  lensCanvas.height = 240;
+}
+
+// ── Pores data (generated once) ──
+let pores = [];
+function generatePores() {
+  pores = [];
+  for (let i = 0; i < 200; i++) {
+    pores.push({
+      x: Math.random(),
+      y: 0.55 + Math.random() * 0.4,
+      r: 0.002 + Math.random() * 0.008,
+      depth: 0.3 + Math.random() * 0.7,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+}
+generatePores();
+
+// ── Noise function (simplex-like) ──
+function noise(x, y) {
+  const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+function smoothNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const n00 = noise(ix, iy), n10 = noise(ix + 1, iy);
+  const n01 = noise(ix, iy + 1), n11 = noise(ix + 1, iy + 1);
+  return (n00 * (1 - sx) + n10 * sx) * (1 - sy) + (n01 * (1 - sx) + n11 * sx) * sy;
+}
+function fbm(x, y, octaves) {
+  let val = 0, amp = 0.5, freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * smoothNoise(x * freq, y * freq);
+    amp *= 0.5; freq *= 2;
+  }
+  return val;
+}
+
+// ── Color helpers ──
+function lerpColor(c1, c2, t) {
+  return [
+    c1[0] + (c2[0] - c1[0]) * t,
+    c1[1] + (c2[1] - c1[1]) * t,
+    c1[2] + (c2[2] - c1[2]) * t,
+  ];
+}
+function rgb(c) { return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`; }
+function rgba(c, a) { return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`; }
+
+// ── Draw main canvas ──
+function drawMain() {
+  const t = state.time;
+  const ea = Math.min(state.entranceAnim, 1);
+  const ironRise = ea * H * 0.15;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  ctx.fillStyle = '#1A1A1A';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle ambient gradient from top
+  const ambGrad = ctx.createLinearGradient(0, 0, 0, H * 0.5);
+  ambGrad.addColorStop(0, 'rgba(70,90,110,0.06)');
+  ambGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = ambGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  const ironTop = H * 0.45 + ironRise;
+  const ironBottom = H;
+
+  // ── RAW IRON LAYER ──
+  const ironGrad = ctx.createLinearGradient(0, ironTop, 0, ironBottom);
+  ironGrad.addColorStop(0, '#3A3A3A');
+  ironGrad.addColorStop(0.3, '#2A2A2A');
+  ironGrad.addColorStop(1, '#1E1E1E');
+  ctx.fillStyle = ironGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, ironTop);
+  // Slightly rough top edge
+  for (let x = 0; x <= W; x += 3) {
+    const ny = ironTop + fbm(x * 0.02, t * 0.0001, 3) * 4 - 2;
+    ctx.lineTo(x, ny);
+  }
+  ctx.lineTo(W, ironBottom);
+  ctx.lineTo(0, ironBottom);
+  ctx.closePath();
+  ctx.fill();
+
+  // Iron texture
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  for (let y = ironTop; y < ironBottom; y += 2) {
+    for (let x = 0; x < W; x += 2) {
+      const n = fbm(x * 0.05 + 100, y * 0.05, 4);
+      if (n > 0.5) {
+        ctx.fillStyle = `rgba(60,60,60,${(n - 0.5) * 0.5})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+  ctx.restore();
+
+  // ── PORES (visible on hover or always subtle) ──
+  const poreBreath = Math.sin(t * 0.002) * 0.3 + 0.7;
+  const poreVisibility = state.mouseOnCanvas ? 0.6 : 0.15 * poreBreath;
+  ctx.save();
+  pores.forEach(p => {
+    const px = p.x * W;
+    const py = p.y * H + ironRise;
+    if (py < ironTop) return;
+    const pr = p.r * W * (state.mouseOnCanvas ? 1.5 : 1);
+    const breathR = pr * (1 + Math.sin(t * 0.003 + p.phase) * 0.1);
+
+    // Reduce pore visibility as cure increases
+    const cureReduction = 1 - state.cureProgress * 0.8;
+    const alpha = poreVisibility * p.depth * cureReduction * ea;
+    if (alpha < 0.01) return;
+
+    ctx.beginPath();
+    ctx.arc(px, py, breathR, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(15,15,15,${alpha})`;
+    ctx.fill();
+
+    if (state.mouseOnCanvas && alpha > 0.2) {
+      ctx.strokeStyle = `rgba(50,50,50,${alpha * 0.5})`;
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+
+  // ── OIL / POLYMER LAYERS ──
+  if (state.oilApplied > 0.01) {
+    const oilTop = ironTop;
+    const cure = state.cureProgress;
+
+    // Fresh oil color: amber #8B5A2B → Cured: dark brown/black
+    const freshOil = [139, 90, 43];
+    const curingOil = [80, 50, 25];
+    const curedOil = [30, 22, 15];
+
+    let oilColor;
+    if (cure < 0.3) oilColor = lerpColor(freshOil, curingOil, cure / 0.3);
+    else oilColor = lerpColor(curingOil, curedOil, (cure - 0.3) / 0.7);
+
+    const oilOpacity = 0.3 + state.oilApplied * 0.5 + cure * 0.2;
+
+    // Draw oil layer(s)
+    const numVisibleLayers = Math.max(1, Math.ceil(state.oilApplied * 5));
+    for (let layer = 0; layer < numVisibleLayers; layer++) {
+      const layerOffset = layer * 3;
+      const layerCure = Math.max(0, cure - layer * 0.1);
+
+      let lColor;
+      if (layerCure < 0.3) lColor = lerpColor(freshOil, curingOil, layerCure / 0.3);
+      else lColor = lerpColor(curingOil, curedOil, (layerCure - 0.3) / 0.7);
+
+      const lAlpha = (0.15 + state.oilApplied * 0.15) * ea;
+
+      ctx.save();
+      ctx.globalAlpha = lAlpha;
+      ctx.beginPath();
+      ctx.moveTo(0, oilTop - layerOffset);
+      for (let x = 0; x <= W; x += 2) {
+        const wave = Math.sin(x * 0.01 + t * 0.001 + layer) * 1.5;
+        const n = fbm(x * 0.015 + layer * 50, t * 0.0002, 3) * 3;
+        ctx.lineTo(x, oilTop - layerOffset + wave + n);
+      }
+      ctx.lineTo(W, oilTop + 20);
+      ctx.lineTo(0, oilTop + 20);
+      ctx.closePath();
+      ctx.fillStyle = rgba(lColor, 0.8);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Specular highlight when curing
+    if (cure > 0.5) {
+      const specIntensity = (cure - 0.5) * 2;
+      ctx.save();
+      ctx.globalAlpha = specIntensity * 0.15 * ea;
+      const specGrad = ctx.createLinearGradient(W * 0.2, oilTop - 5, W * 0.8, oilTop + 10);
+      specGrad.addColorStop(0, 'transparent');
+      specGrad.addColorStop(0.3, 'rgba(224,224,224,0.3)');
+      specGrad.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+      specGrad.addColorStop(0.7, 'rgba(224,224,224,0.3)');
+      specGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = specGrad;
+      ctx.fillRect(0, oilTop - 5, W, 15);
+      ctx.restore();
+    }
+
+    // Polymerization glow
+    if (state.temp > 375 && state.temp < 500 && state.oilApplied > 0.1) {
+      const glowIntensity = Math.sin(t * 0.005) * 0.3 + 0.5;
+      const cureGlow = Math.min(1, (state.temp - 375) / 75);
+      ctx.save();
+      ctx.globalAlpha = glowIntensity * cureGlow * 0.12 * ea;
+      const glowGrad = ctx.createLinearGradient(0, oilTop - 20, 0, oilTop + 30);
+      glowGrad.addColorStop(0, 'transparent');
+      glowGrad.addColorStop(0.5, 'rgba(200,150,80,0.4)');
+      glowGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(0, oilTop - 20, W, 50);
+      ctx.restore();
+    }
+  }
+
+  // ── Microscope view overlay ──
+  if (state.microscope) {
+    drawMicroscopeView();
+  }
+
+  // ── Temperature indicator line ──
+  if (state.temp > 100) {
+    const heatAlpha = Math.min(1, (state.temp - 100) / 200) * 0.3;
+    ctx.save();
+    ctx.globalAlpha = heatAlpha * ea;
+    const heatGrad = ctx.createLinearGradient(0, 0, 0, ironTop);
+    heatGrad.addColorStop(0, 'transparent');
+    heatGrad.addColorStop(1, 'rgba(180,120,60,0.08)');
+    ctx.fillStyle = heatGrad;
+    ctx.fillRect(0, 0, W, ironTop);
+    ctx.restore();
+  }
+
+  // ── Labels ──
+  if (ea > 0.5) {
+    ctx.save();
+    ctx.globalAlpha = (ea - 0.5) * 2 * 0.6;
+    ctx.font = '10px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(224,224,224,0.6)';
+    ctx.textAlign = 'left';
+
+    // Iron label
+    ctx.fillText('IRON', 12, H * 0.75);
+    ctx.beginPath();
+    ctx.moveTo(40, H * 0.75 - 3);
+    ctx.lineTo(80, H * 0.75 - 3);
+    ctx.strokeStyle = 'rgba(224,224,224,0.2)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (state.oilApplied > 0.05) {
+      const oilLabel = state.cureProgress > 0.6 ? 'POLYMER' : 'OIL';
+      ctx.fillText(oilLabel, 12, ironTop - 8);
+      ctx.beginPath();
+      ctx.moveTo(ctx.measureText(oilLabel).width + 16, ironTop - 11);
+      ctx.lineTo(ctx.measureText(oilLabel).width + 50, ironTop - 11);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawMicroscopeView() {
+  const mx = W * 0.65, my = H * 0.25, mr = 60;
+  ctx.save();
+
+  // Circle clip
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Fill with magnified texture
+  ctx.fillStyle = '#1A1A1A';
+  ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+
+  // Magnified iron surface detail
+  const scale = 8;
+  for (let y = my - mr; y < my + mr; y += 2) {
+    for (let x = mx - mr; x < mx + mr; x += 2) {
+      const nx = (x - mx) / scale + 50;
+      const ny = (y - my) / scale + 50;
+      const n = fbm(nx, ny, 5);
+      const v = 25 + n * 40;
+
+      // Oil infiltration in pores
+      const isInPore = n < 0.35;
+      let r = v, g = v, b = v;
+      if (isInPore && state.oilApplied > 0.05) {
+        const oilInfiltration = state.oilApplied * (1 - state.cureProgress);
+        r = v + oilInfiltration * 80;
+        g = v + oilInfiltration * 40;
+        b = v + oilInfiltration * 10;
+      }
+      if (state.cureProgress > 0.5) {
+        const darken = (state.cureProgress - 0.5) * 2;
+        r *= (1 - darken * 0.6);
+        g *= (1 - darken * 0.6);
+        b *= (1 - darken * 0.6);
+      }
+
+      ctx.fillStyle = `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+
+  // Layer boundary line in microscope
+  if (state.oilApplied > 0.1) {
+    const boundY = my + 5;
+    ctx.strokeStyle = `rgba(200,150,80,${0.3 + state.cureProgress * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(mx - mr, boundY);
+    for (let x = mx - mr; x <= mx + mr; x += 2) {
+      ctx.lineTo(x, boundY + fbm(x * 0.1, 0, 3) * 6 - 3);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+
+  // Border
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(224,224,224,0.2)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Label
+  ctx.font = '9px JetBrains Mono, monospace';
+  ctx.fillStyle = 'rgba(224,224,224,0.5)';
+  ctx.textAlign = 'center';
+  ctx.fillText('×40', mx, my + mr + 14);
+}
+
+// ── Draw lens ──
+function drawLens() {
+  if (!state.mouseOnCanvas) { lensEl.classList.remove('active'); return; }
+  lensEl.classList.add('active');
+
+  const rect = canvasWrap.getBoundingClientRect();
+  const lx = state.mouseX - 60;
+  const ly = state.mouseY - 60;
+  lensEl.style.left = lx + 'px';
+  lensEl.style.top = ly + 'px';
+
+  const lw = 120, lh = 120;
+  const zoom = 4;
+  const srcX = (state.mouseX / W) * mainCanvas.width - (lw * DPR * zoom) / 2;
+  const srcY = (state.mouseY / H) * mainCanvas.height - (lh * DPR * zoom) / 2;
+
+  lctx.clearRect(0, 0, 240, 240);
+  lctx.imageSmoothingEnabled = false;
+
+  // Draw magnified region
+  try {
+    lctx.drawImage(mainCanvas, srcX, srcY, lw * DPR * zoom, lh * DPR * zoom, 0, 0, 240, 240);
+  } catch(e) {}
+
+  // Overlay pore highlights
+  lctx.globalAlpha = 0.3;
+  pores.forEach(p => {
+    const px = (p.x * W - state.mouseX) * zoom + 60;
+    const py = (p.y * H + (state.entranceAnim * H * 0.15) - state.mouseY) * zoom + 60;
+    if (px < -20 || px > 140 || py < -20 || py > 140) return;
+    lctx.beginPath();
+    lctx.arc(px, py, p.r * W * zoom * 2, 0, Math.PI * 2);
+    lctx.strokeStyle = 'rgba(100,100,100,0.5)';
+    lctx.lineWidth = 0.5;
+    lctx.stroke();
+  });
+  lctx.globalAlpha = 1;
+}
+
+// ── Steam ──
+function createSteam() {
+  const container = document.getElementById('steamContainer');
+  for (let i = 0; i < 6; i++) {
+    const wisp = document.createElement('div');
+    wisp.className = 'steam-wisp';
+    const size = 100 + Math.random() * 200;
+    wisp.style.width = size + 'px';
+    wisp.style.height = size * 0.6 + 'px';
+    wisp.style.left = (10 + Math.random() * 80) + '%';
+    wisp.style.animationDuration = (8 + Math.random() * 12) + 's';
+    wisp.style.animationDelay = (Math.random() * 10) + 's';
+    container.appendChild(wisp);
+  }
+}
+createSteam();
+
+// ── Update UI ──
+function updateUI() {
+  const temp = state.temp;
+  document.getElementById('tempDisplay').textContent = Math.round(temp) + '°F';
+
+  const dt = document.getElementById('dataTemp');
+  dt.textContent = Math.round(temp) + '°F';
+  dt.className = 'data-value' + (temp > 400 ? ' temp-hot' : temp > 375 ? ' temp-curing' : '');
+
+  const visc = temp < 200 ? 'High' : temp < 375 ? 'Medium' : temp < 450 ? 'Low' : 'Vaporizing';
+  document.getElementById('dataViscosity').textContent = visc;
+
+  const polyState = temp > 450 ? 'Degraded' : state.cureProgress > 0.8 ? 'Solid Polymer' : state.cureProgress > 0.3 ? 'Curing' : state.oilApplied > 0.05 ? 'Liquid' : '—';
+  document.getElementById('dataPolymer').textContent = polyState;
+
+  const thickness = Math.round(state.oilApplied * 50 + state.cureProgress * 20);
+  document.getElementById('dataThickness').textContent = thickness + ' µm';
+
+  document.getElementById('dataLayers').textContent = state.layers;
+
+  // Status
+  const dot = document.getElementById('statusDot');
+  const stxt = document.getElementById('statusText');
+  if (temp > 450) {
+    dot.className = 'status-dot active';
+    stxt.textContent = 'WARNING — exceeds smoke point';
+  } else if (temp > 375 && state.oilApplied > 0.05) {
+    dot.className = 'status-dot active';
+    stxt.textContent = 'POLYMERIZING — oil curing';
+  } else if (temp > 200) {
+    dot.className = 'status-dot active';
+    stxt.textContent = 'HEATING — approaching smoke point';
+  } else {
+    dot.className = 'status-dot';
+    stxt.textContent = 'IDLE — awaiting heat input';
+  }
+
+  // Layer pips
+  const pipsContainer = document.getElementById('layerPips');
+  pipsContainer.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'layer-pip';
+    const h = 4 + i * 2;
+    pip.style.height = h + 'px';
+    if (i < state.layers) {
+      pip.style.background = state.cureProgress > 0.5 ? '#2A2218' : '#8B5A2B';
+    }
+    pipsContainer.appendChild(pip);
+  }
+}
+
+// ── Animation loop ──
+let lastTime = 0;
+let cycleAccumulator = 0;
+
+function animate(timestamp) {
+  const dt = timestamp - lastTime;
+  lastTime = timestamp;
+  state.time = timestamp;
+
+  // Entrance animation
+  if (state.entranceAnim < 1) {
+    state.entranceAnim += 0.008;
+  }
+
+  // Physics based on temperature
+  if (state.temp > 200 && state.oilApplied < 0.05) {
+    // Pre-heating, no oil yet - just heating up
+  }
+
+  // Oil application happens when slider moves past certain thresholds
+  if (state.oilApplied < 1 && state.temp > 150) {
+    const applyRate = 0.0003 * ((state.temp - 150) / 350);
+    state.oilApplied = Math.min(1, state.oilApplied + applyRate);
+  }
+
+  // Curing when above smoke point (~375°F for flaxseed, ~450°F for others)
+  if (state.temp > 375 && state.oilApplied > 0.05) {
+    const cureRate = 0.0005 * ((state.temp - 375) / 125);
+    state.cureProgress = Math.min(1, state.cureProgress + cureRate);
+  }
+
+  // Degradation above 500°F
+  if (state.temp > 500) {
+    state.cureProgress = Math.max(0, state.cureProgress - 0.001);
+  }
+
+  // Layer counting
+  if (state.cureProgress > 0.9 && state.layers < 8) {
+    state.layers++;
+    state.cureProgress = 0.3; // Start next layer partially
+    state.oilApplied = Math.min(1, state.oilApplied + 0.1);
+  }
+
+  drawMain();
+  drawLens();
+  updateUI();
+
+  requestAnimationFrame(animate);
+}
+
+// ── Events ──
+tempSlider.addEventListener('input', (e) => {
+  state.temp = parseInt(e.target.value);
+});
+
+canvasWrap.addEventListener('mousemove', (e) => {
+  const rect = canvasWrap.getBoundingClientRect();
+  state.mouseX = e.clientX - rect.left;
+  state.mouseY = e.clientY - rect.top;
+  state.mouseOnCanvas = true;
+});
+
+canvasWrap.addEventListener('mouseleave', () => {
+  state.mouseOnCanvas = false;
+});
+
+document.getElementById('microToggle').addEventListener('click', function() {
+  this.classList.toggle('on');
+  state.microscope = this.classList.contains('on');
+});
+
+window.addEventListener('resize', resize);
+
+// ── Init ──
+resize();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

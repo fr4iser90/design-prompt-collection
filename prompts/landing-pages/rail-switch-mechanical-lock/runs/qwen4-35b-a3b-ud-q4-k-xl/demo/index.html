@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SwitchPoint: Mechanical Rail Lock Interface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Sans:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{--bg:#2C2C2C;--steel:#F5F5F5;--safety:#FFB300;--dim:rgba(245,245,245,.3);--mid:rgba(245,245,245,.15)}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--steel);overflow-x:hidden;font-family:'IBM Plex Sans',sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh}
+
+/* NOISE OVERLAY */
+.noise{position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:.035;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+background-repeat:repeat}
+
+/* HEADER */
+header{display:flex;align-items:baseline;justify-content:space-between;padding:1.2rem 2rem;border-bottom:2px solid var(--mid);position:relative;z-index:10}
+.brand{font-family:'Anton',sans-serif;font-size:clamp(1.4rem,3vw,2rem);letter-spacing:-.03em;text-transform:uppercase;line-height:1}
+.sys-status{font-size:.7rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:.5rem}
+.sys-dot{width:6px;height:6px;background:var(--steel);display:inline-block}
+
+/* HERO LAYOUT */
+.hero{display:grid;grid-template-columns:minmax(280px,.8fr) 1.4fr;grid-template-rows:auto 1fr;min-height:calc(100vh - 60px);position:relative}
+.hero-left{padding:2.5rem 2rem;display:flex;flex-direction:column;justify-content:center;gap:1.5rem;grid-row:1/3}
+.headline{font-family:'Anton',sans-serif;font-size:clamp(3rem,7vw,6.5rem);letter-spacing:-.04em;line-height:.92;text-transform:uppercase;margin:0;position:relative}
+.headline::after{content:'';position:absolute;left:0;bottom:-.15em;width:60%;height:4px;background:var(--steel)}
+.subtext{font-size:.85rem;font-weight:500;line-height:1.6;color:var(--dim);max-width:340px;margin:0}
+.cta-row{display:flex;align-items:center;gap:1rem;margin-top:.5rem}
+.cta-btn{font-family:'IBM Plex Sans',sans-serif;font-size:.75rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;background:transparent;color:var(--steel);border:2px solid var(--steel);padding:.8rem 1.8rem;cursor:pointer;transition:all .15s ease;position:relative}
+.cta-btn:hover,.cta-btn:focus-visible{background:var(--steel);color:var(--bg);outline:none}
+.cta-btn.locked-state{border-color:var(--safety);color:var(--safety)}
+.cta-btn.locked-state:hover{background:var(--safety);color:var(--bg)}
+
+/* RAIL ASSEMBLY AREA */
+.rail-area{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:400px;border-left:2px solid var(--mid)}
+.rail-canvas-wrap{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+canvas#railCanvas{width:100%;height:100%;display:block}
+
+/* LEVER TRACK */
+.lever-section{grid-column:1/3;border-top:2px solid var(--mid);padding:1.5rem 2rem;display:flex;align-items:center;gap:2rem;flex-wrap:wrap}
+.lever-label{font-size:.65rem;font-weight:600;letter-spacing:.15em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.lever-container{flex:1;min-width:200px;max-width:600px;height:52px;position:relative;background:rgba(245,245,245,.06);border:2px solid var(--mid);cursor:pointer;touch-action:none}
+.lever-container:focus-within{border-color:var(--steel)}
+.lever-track-fill{position:absolute;left:0;top:0;height:100%;background:rgba(245,245,245,.08);pointer-events:none;transition:width .05s linear}
+.lever-handle{position:absolute;top:4px;width:48px;height:44px;background:var(--steel);cursor:grab;left:0;touch-action:none;display:flex;align-items:center;justify-content:center;clip-path:polygon(0 0,85% 0,100% 50%,85% 100%,0 100%);z-index:2;transition:background .2s}
+.lever-handle:active,.lever-handle.dragging{cursor:grabbing}
+.lever-handle::before{content:'';width:3px;height:20px;background:var(--bg);position:absolute;left:14px}
+.lever-handle::after{content:'';width:3px;height:20px;background:var(--bg);position:absolute;left:22px}
+.lever-handle.locked{background:var(--safety)}
+.lever-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.lever-notch{position:absolute;top:0;height:100%;width:2px;right:2px;background:var(--dim);z-index:1}
+.lock-indicator{font-family:'Anton',sans-serif;font-size:1.6rem;letter-spacing:.02em;color:var(--safety);opacity:0;transform:scale(.8);transition:opacity .25s ease,transform .25s cubic-bezier(.22,1,.36,1);white-space:nowrap;text-transform:uppercase}
+.lock-indicator.visible{opacity:1;transform:scale(1)}
+
+/* ROUTE DATA OVERLAY */
+.route-data{position:absolute;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s ease .1s}
+.route-data.visible{opacity:1}
+.data-stamp{position:absolute;font-family:'IBM Plex Sans',sans-serif;font-size:.65rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--safety);border:1px solid var(--safety);padding:.4rem .7rem;white-space:nowrap;background:rgba(44,44,44,.85)}
+.data-stamp:nth-child(1){top:15%;right:8%}
+.data-stamp:nth-child(2){top:35%;right:15%}
+.data-stamp:nth-child(3){bottom:25%;right:10%}
+
+/* LOCKED STATE GLOBAL */
+body.is-locked .headline::after{background:var(--safety)}
+
+/* FOOTER */
+footer{border-top:2px solid var(--mid);padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center;font-size:.6rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:rgba(245,245,245,.25);flex-wrap:wrap;gap:.5rem}
+
+/* RESPONSIVE */
+@media(max-width:860px){
+.hero{grid-template-columns:1fr;grid-template-rows:auto auto auto}
+.hero-left{grid-row:auto;padding:1.5rem 1.2rem}
+.rail-area{min-height:280px;border-left:none;border-top:2px solid var(--mid);border-bottom:2px solid var(--mid)}
+.lever-section{grid-column:auto;padding:1.2rem}
+.headline{font-size:clamp(2.5rem,12vw,4.5rem)}
+.lever-container{height:60px;max-width:100%}
+.lever-handle{width:56px;height:52px;top:4px}
+.lever-handle::before,.lever-handle::after{height:24px}
+}
+@media(max-width:480px){
+header{padding:1rem 1rem}
+.hero-left{padding:1.2rem 1rem}
+.lever-section{padding:1rem}
+footer{padding:.8rem 1rem}
+}
+
+/* REDUCED MOTION */
+@media(prefers-reduced-motion:reduce){
+.lock-indicator{transition:none}
+.route-data{transition:none}
+.lever-handle{transition:none}
+.cta-btn{transition:none}
+}
+</style>
+</head>
+<body>
+
+<div class="noise" aria-hidden="true"></div>
+
+<header>
+  <div class="brand">SwitchPoint</div>
+  <div class="sys-status"><span class="sys-dot" aria-hidden="true"></span>SYSTEM: ONLINE</div>
+</header>
+
+<main class="hero">
+  <div class="hero-left">
+    <h1 class="headline">ROUTING IS PHYSICS</h1>
+    <p class="subtext">SwitchPoint replaces digital guesswork with mechanical certainty. One lever. One path. Zero error.</p>
+    <div class="cta-row">
+      <button class="cta-btn" id="ctaBtn" aria-label="Initialize switch mechanism">INITIALIZE SWITCH</button>
+    </div>
+  </div>
+
+  <div class="rail-area" id="railArea">
+    <div class="rail-canvas-wrap">
+      <canvas id="railCanvas" aria-label="Rail switch visualization showing track alignment"></canvas>
+    </div>
+    <div class="route-data" id="routeData" aria-live="polite">
+      <div class="data-stamp">SECTOR 7: CLEAR</div>
+      <div class="data-stamp">CARGO: STEEL COIL</div>
+      <div class="data-stamp">WEIGHT: 42,800 KG</div>
+    </div>
+  </div>
+
+  <div class="lever-section">
+    <div class="lever-label">SWITCH CONTROL</div>
+    <div class="lever-container" id="leverContainer" role="slider" tabindex="0"
+         aria-label="Rail switch lever — drag right to lock route"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Unlocked">
+      <div class="lever-track-fill" id="leverFill"></div>
+      <div class="lever-notch" aria-hidden="true"></div>
+      <div class="lever-handle" id="leverHandle" aria-hidden="true"></div>
+      <input class="lever-sr" type="range" min="0" max="100" value="0" id="leverSR"
+             aria-label="Rail switch position" tabindex="-1">
+    </div>
+    <div class="lock-indicator" id="lockIndicator" aria-live="assertive">LOCKED</div>
+  </div>
+</main>
+
+<footer>
+  <span>&copy; 2024 SwitchPoint Industries</span>
+  <span>SP-001-IND &middot; REV 4.2</span>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+const canvas = document.getElementById('railCanvas');
+const ctx = canvas.getContext('2d');
+const railArea = document.getElementById('railArea');
+const leverContainer = document.getElementById('leverContainer');
+const leverHandle = document.getElementById('leverHandle');
+const leverFill = document.getElementById('leverFill');
+const leverSR = document.getElementById('leverSR');
+const lockIndicator = document.getElementById('lockIndicator');
+const routeData = document.getElementById('routeData');
+const ctaBtn = document.getElementById('ctaBtn');
+
+let W, H, dpr;
+let progress = 0;       // 0-1 normalized
+let targetProgress = 0;
+let isLocked = false;
+let isDragging = false;
+let animFrame;
+let time = 0;
+let entryAnim = 0; // 0 to 1 for entrance
+let entryDone = false;
+
+// Resistance curve: maps raw input to eased output
+function applyResistance(raw) {
+  if (raw <= 0.7) return raw;
+  // Last 30% gets heavy resistance
+  const t = (raw - 0.7) / 0.3;
+  return 0.7 + 0.3 * Math.pow(t, 0.45);
+}
+
+function reverseResistance(eased) {
+  if (eased <= 0.7) return eased;
+  const t = (eased - 0.7) / 0.3;
+  return 0.7 + 0.3 * Math.pow(t, 1 / 0.45);
+}
+
+// Resize handler
+function resize() {
+  const rect = railArea.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = rect.width;
+  H = rect.height;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// Draw brushed metal texture on a rail segment
+function drawRail(x, y, w, h, highlight) {
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  grad.addColorStop(0, 'rgba(245,245,245,0.9)');
+  grad.addColorStop(0.3, 'rgba(200,200,200,0.7)');
+  grad.addColorStop(0.5, 'rgba(245,245,245,0.95)');
+  grad.addColorStop(0.7, 'rgba(180,180,180,0.6)');
+  grad.addColorStop(1, 'rgba(220,220,220,0.8)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  // Highlight edge
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(x, y, w, 1.5);
+
+  // Lowlight edge
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x, y + h - 1.5, w, 1.5);
+}
+
+// Draw sleepers (cross ties)
+function drawSleepers(y, count, spacing, offset) {
+  const sleeperW = 8;
+  const sleeperH = 50;
+  const startX = offset % spacing;
+  for (let i = -1; i < count; i++) {
+    const sx = startX + i * spacing;
+    if (sx < -sleeperW || sx > W + sleeperW) continue;
+    const grad = ctx.createLinearGradient(sx, y - sleeperH/2, sx + sleeperW, y - sleeperH/2);
+    grad.addColorStop(0, 'rgba(245,245,245,0.15)');
+    grad.addColorStop(0.5, 'rgba(245,245,245,0.22)');
+    grad.addColorStop(1, 'rgba(245,245,245,0.12)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, y - sleeperH/2, sleeperW, sleeperH);
+  }
+}
+
+function drawScene() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Vibration offset
+  const vibX = Math.sin(time * 3.5) * 1.2 + Math.sin(time * 7.1) * 0.5;
+  const vibY = Math.cos(time * 4.2) * 0.8 + Math.cos(time * 6.8) * 0.3;
+
+  // Entry animation slide
+  let entryOffset = 0;
+  if (!entryDone) {
+    entryAnim += 0.02;
+    if (entryAnim >= 1) { entryAnim = 1; entryDone = true; }
+    const ease = 1 - Math.pow(1 - entryAnim, 3);
+    entryOffset = (1 - ease) * 80;
+  }
+
+  ctx.save();
+  ctx.translate(vibX + entryOffset, vibY);
+
+  const railH = 10;
+  const midY = H * 0.5;
+  const gaugeY = midY - 35; // top rail
+  const gaugeY2 = midY + 35; // bottom rail
+
+  // Ballast texture (dots)
+  ctx.fillStyle = 'rgba(245,245,245,0.03)';
+  for (let bx = 0; bx < W; bx += 12) {
+    for (let by = midY - 80; by < midY + 80; by += 12) {
+      const hash = Math.sin(bx * 127.1 + by * 311.7) * 43758.5453;
+      const r = hash - Math.floor(hash);
+      if (r > 0.6) {
+        ctx.fillRect(bx + r * 6, by + r * 4, 2 + r * 2, 2 + r);
+      }
+    }
+  }
+
+  // Sleepers
+  const sleeperSpacing = 35;
+  drawSleepers(midY, Math.ceil(W / sleeperSpacing) + 4, sleeperSpacing, (time * 0.3) % sleeperSpacing);
+
+  // === MAIN STRAIGHT RAILS (always present) ===
+  // Top straight rail
+  drawRail(-20, gaugeY, W + 40, railH, true);
+  // Bottom straight rail
+  drawRail(-20, gaugeY2, W + 40, railH, false);
+
+  // === SWITCH RAILS (the moving part) ===
+  // The switch point diverges from the main line
+  // At progress=0: switch rail follows straight path (aligned with main)
+  // At progress=1: switch rail curves away (diverging route)
+
+  const switchStartX = W * 0.3;
+  const switchEndX = W * 0.85;
+  const switchLen = switchEndX - switchStartX;
+
+  // Diverging rail - curves downward from the switch point
+  const divergeAmount = progress * 60;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(switchStartX, gaugeY2 + railH);
+
+  // Bezier curve for the diverging rail
+  const cp1x = switchStartX + switchLen * 0.3;
+  const cp1y = gaugeY2 + railH + divergeAmount * 0.1;
+  const cp2x = switchStartX + switchLen * 0.7;
+  const cp2y = gaugeY2 + railH + divergeAmount * 0.6;
+  const endX = W + 20;
+  const endY = gaugeY2 + railH + divergeAmount;
+
+  ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, endY);
+  ctx.lineTo(endX, endY + railH);
+  ctx.bezierCurveTo(cp2x, cp2y + railH, cp1x, cp1y + railH, switchStartX, gaugeY2 + railH + railH);
+  ctx.closePath();
+
+  const diverGrad = ctx.createLinearGradient(switchStartX, gaugeY2, switchStartX, gaugeY2 + railH + divergeAmount);
+  diverGrad.addColorStop(0, 'rgba(245,245,245,0.85)');
+  diverGrad.addColorStop(0.5, 'rgba(200,200,200,0.65)');
+  diverGrad.addColorStop(1, 'rgba(230,230,230,0.8)');
+  ctx.fillStyle = diverGrad;
+  ctx.fill();
+
+  // Edge highlights on diverging rail
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(switchStartX, gaugeY2 + railH);
+  ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, endY);
+  ctx.stroke();
+  ctx.restore();
+
+  // === POINT BLADE (the critical switching element) ===
+  // This is the thin rail that moves between stock rails
+  const bladeStartX = switchStartX - 40;
+  const bladeEndX = switchStartX + switchLen * 0.5;
+  const bladeTipY = gaugeY2 + railH + progress * 4;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(bladeStartX, gaugeY2 + 2);
+  ctx.lineTo(bladeEndX, bladeTipY);
+  ctx.lineTo(bladeEndX, bladeTipY + railH - 2);
+  ctx.lineTo(bladeStartX, gaugeY2 + railH);
+  ctx.closePath();
+
+  const bladeGrad = ctx.createLinearGradient(bladeStartX, gaugeY2, bladeStartX, gaugeY2 + railH);
+  bladeGrad.addColorStop(0, 'rgba(245,245,245,0.95)');
+  bladeGrad.addColorStop(0.4, 'rgba(220,220,220,0.8)');
+  bladeGrad.addColorStop(1, 'rgba(245,245,245,0.9)');
+  ctx.fillStyle = bladeGrad;
+  ctx.fill();
+
+  // Blade tip highlight
+  if (progress > 0.5) {
+    ctx.strokeStyle = isLocked ? 'rgba(255,179,0,0.6)' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(bladeEndX, bladeTipY);
+    ctx.lineTo(bladeEndX, bladeTipY + railH - 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // === SWITCH STAND / MECHANISM BOX ===
+  const boxX = switchStartX - 60;
+  const boxY = midY - 20;
+  const boxW = 30;
+  const boxH = 40;
+
+  ctx.fillStyle = 'rgba(245,245,245,0.12)';
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = 'rgba(245,245,245,0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  // Connection rod from box to blade
+  const rodEndX = bladeStartX + (bladeEndX - bladeStartX) * progress * 0.3;
+  const rodY = midY;
+  ctx.strokeStyle = 'rgba(245,245,245,0.35)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(boxX + boxW, rodY);
+  ctx.lineTo(rodEndX, rodY);
+  ctx.stroke();
+
+  // Rod pivot dots
+  ctx.fillStyle = 'rgba(245,245,245,0.4)';
+  ctx.beginPath();
+  ctx.arc(boxX + boxW, rodY, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(rodEndX, rodY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lock indicator on mechanism when locked
+  if (isLocked) {
+    ctx.fillStyle = '#FFB300';
+    ctx.beginPath();
+    ctx.arc(boxX + boxW / 2, boxY + 6, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glow
+    ctx.fillStyle = 'rgba(255,179,0,0.15)';
+    ctx.beginPath();
+    ctx.arc(boxX + boxW / 2, boxY + 6, 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // === LABEL MARKERS ===
+  ctx.font = '600 9px "IBM Plex Sans"';
+  ctx.fillStyle = 'rgba(245,245,245,0.2)';
+  ctx.fillText('STOCK RAIL A', 10, gaugeY - 8);
+  ctx.fillText('STOCK RAIL B', 10, gaugeY2 + railH + 16);
+  if (progress > 0.1) {
+    ctx.fillText('DIVERGING', switchStartX + 20, gaugeY2 + railH + divergeAmount + 18);
+  }
+
+  // Position marker
+  ctx.fillStyle = 'rgba(245,245,245,0.15)';
+  ctx.font = '600 8px "IBM Plex Sans"';
+  ctx.fillText('POS: ' + Math.round(progress * 100) + '%', boxX - 2, boxY - 8);
+
+  ctx.restore();
+}
+
+// Animation loop
+function animate(ts) {
+  time = ts * 0.001;
+
+  // Smooth interpolation toward target
+  const diff = targetProgress - progress;
+  if (Math.abs(diff) > 0.001) {
+    progress += diff * 0.12;
+  } else {
+    progress = targetProgress;
+  }
+
+  drawScene();
+  animFrame = requestAnimationFrame(animate);
+}
+
+// === LEVER INTERACTION ===
+function getContainerBounds() {
+  return leverContainer.getBoundingClientRect();
+}
+
+function updateLeverVisual(pct) {
+  const bounds = getContainerBounds();
+  const handleWidth = leverHandle.offsetWidth;
+  const maxX = bounds.width - handleWidth;
+  leverHandle.style.left = (pct / 100 * maxX) + 'px';
+  leverFill.style.width = pct + '%';
+  leverSR.value = Math.round(pct);
+  leverContainer.setAttribute('aria-valuenow', Math.round(pct));
+}
+
+function setLockState(locked) {
+  if (locked === isLocked) return;
+  isLocked = locked;
+
+  if (locked) {
+    lockIndicator.classList.add('visible');
+    routeData.classList.add('visible');
+    leverHandle.classList.add('locked');
+    ctaBtn.classList.add('locked-state');
+    document.body.classList.add('is-locked');
+    leverContainer.setAttribute('aria-valuetext', 'Route locked');
+    leverContainer.setAttribute('aria-valuenow', '100');
+    targetProgress = 1;
+    progress = 1;
+  } else {
+    lockIndicator.classList.remove('visible');
+    routeData.classList.remove('visible');
+    leverHandle.classList.remove('locked');
+    ctaBtn.classList.remove('locked-state');
+    document.body.classList.remove('is-locked');
+    leverContainer.setAttribute('aria-valuetext', 'Unlocked');
+  }
+}
+
+// Pointer events
+let dragStartX = 0;
+let dragStartProgress = 0;
+
+function onPointerDown(e) {
+  e.preventDefault();
+  isDragging = true;
+  leverHandle.classList.add('dragging');
+  const bounds = getContainerBounds();
+  dragStartX = e.clientX || (e.touches && e.touches[0].clientX) || 0;
+  dragStartProgress = targetProgress * 100;
+
+  document.addEventListener('pointermove', onPointerMove);
+  document.addEventListener('pointerup', onPointerUp);
+}
+
+function onPointerMove(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  const clientX = e.clientX || (e.touches && e.touches[0].clientX) || 0;
+  const bounds = getContainerBounds();
+  const handleWidth = leverHandle.offsetWidth;
+  const maxX = bounds.width - handleWidth;
+  const dx = clientX - dragStartX;
+  let rawPct = dragStartProgress + (dx / maxX) * 100;
+  rawPct = Math.max(0, Math.min(100, rawPct));
+
+  // Apply resistance in last 20%
+  if (rawPct > 80) {
+    const over = (rawPct - 80) / 20;
+    rawPct = 80 + over * 12; // Only moves 12% more in last 20% of drag
+  }
+
+  targetProgress = rawPct / 100;
+  updateLeverVisual(rawPct);
+
+  // Check lock threshold
+  if (rawPct >= 92) {
+    setLockState(true);
+    updateLeverVisual(100);
+    isDragging = false;
+    leverHandle.classList.remove('dragging');
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', onPointerUp);
+  }
+}
+
+function onPointerUp(e) {
+  if (!isDragging) return;
+  isDragging = false;
+  leverHandle.classList.remove('dragging');
+  document.removeEventListener('pointermove', onPointerMove);
+  document.removeEventListener('pointerup', onPointerUp);
+
+  // If not locked, settle back
+  if (!isLocked) {
+    const currentPct = targetProgress * 100;
+    // Snap back slightly if released in dead zone
+    if (currentPct > 50 && currentPct < 92) {
+      targetProgress = currentPct * 0.7 / 100;
+      updateLeverVisual(targetProgress * 100);
+    } else if (currentPct <= 50) {
+      targetProgress = 0;
+      updateLeverVisual(0);
+    }
+  }
+}
+
+leverHandle.addEventListener('pointerdown', onPointerDown);
+leverContainer.addEventListener('pointerdown', function(e) {
+  if (e.target === leverHandle || leverHandle.contains(e.target)) return;
+  // Click on track - jump to position
+  const bounds = getContainerBounds();
+  const handleWidth = leverHandle.offsetWidth;
+  const maxX = bounds.width - handleWidth;
+  let pct = ((e.clientX - bounds.left - handleWidth / 2) / maxX) * 100;
+  pct = Math.max(0, Math.min(100, pct));
+  if (pct > 80) {
+    pct = 80 + ((pct - 80) / 20) * 12;
+  }
+  targetProgress = pct / 100;
+  updateLeverVisual(pct);
+  if (pct >= 92) {
+    setLockState(true);
+    updateLeverVisual(100);
+  }
+});
+
+// Keyboard accessibility
+leverContainer.addEventListener('keydown', function(e) {
+  let step = 5;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    let newPct = targetProgress * 100 + step;
+    if (newPct > 80) newPct = 80 + ((newPct - 80) / 20) * 12;
+    newPct = Math.min(100, newPct);
+    targetProgress = newPct / 100;
+    updateLeverVisual(newPct);
+    if (newPct >= 92) {
+      setLockState(true);
+      updateLeverVisual(100);
+    }
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (isLocked) {
+      setLockState(false);
+      targetProgress = 0.6;
+      updateLeverVisual(60);
+    } else {
+      let newPct = Math.max(0, targetProgress * 100 - step);
+      targetProgress = newPct / 100;
+      updateLeverVisual(newPct);
+    }
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    setLockState(false);
+    targetProgress = 0;
+    updateLeverVisual(0);
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    setLockState(true);
+    updateLeverVisual(100);
+  }
+});
+
+// CTA button
+ctaBtn.addEventListener('click', function() {
+  if (isLocked) {
+    setLockState(false);
+    targetProgress = 0;
+    updateLeverVisual(0);
+    ctaBtn.textContent = 'INITIALIZE SWITCH';
+  } else {
+    setLockState(true);
+    updateLeverVisual(100);
+    ctaBtn.textContent = 'RELEASE SWITCH';
+  }
+});
+
+// Observe lock state changes for CTA text
+const observer = new MutationObserver(function() {
+  ctaBtn.textContent = isLocked ? 'RELEASE SWITCH' : 'INITIALIZE SWITCH';
+});
+observer.observe(lockIndicator, { attributes: true, attributeFilter: ['class'] });
+
+// Init
+function init() {
+  resize();
+  updateLeverVisual(0);
+  animate(0);
+}
+
+window.addEventListener('resize', resize);
+init();
+
+})();
+</script>
+</body>
+</html>
