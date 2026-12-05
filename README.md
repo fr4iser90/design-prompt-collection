@@ -6,7 +6,7 @@ Each entry has a shared prompt brief; **model runs** live under `runs/<model-slu
 
 | Entries | Model runs | Polished | Draft |
 |--------:|-----------:|---------:|------:|
-| 321 | 625 | 280 | 41 |
+| 326 | 628 | 285 | 41 |
 
 ## Quick start
 
@@ -2423,6 +2423,20 @@ Scroll-story for Northmark Studio: six phases from point to brand system — con
 
 ---
 
+### Corridor Depth Lexicon
+
+Oversized words rendered as architecture at different Z-distances in a CSS 3D perspective corridor — camera thrusts through letter-splits into a depth-sorted typographic void, collapsing to a centered foundry lockup.
+
+**Status:** polished · `type-tunnel` `hero-kinetic` `depth-plane` `foundry` `cinematic` `css-3d` `perspective-corridor` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/motion-graphics/corridor-depth-lexicon/prompt.md) · [extended](prompts/motion-graphics/corridor-depth-lexicon/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Light Guiding Principles
 
 6s loop: Light enters LumenCore fiber, bounces via total internal reflection, exits clean. Interactive bend shows attenuation. High-contrast neon on black.
@@ -2692,6 +2706,20 @@ Signature path for Warmmark Studio: one line → abstract mark → smile curve +
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | 126k | — | — | 3.0s | 165s | 4 | [open](prompts/motion-graphics/smile-line-signature/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/motion-graphics/smile-line-signature/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 921ms | 93s | 2 | [open](prompts/motion-graphics/smile-line-signature/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Subway Glyph Run
+
+Track names fly past as subway station signage in CSS 3D perspective — Clarendon Condensed Heavy on yellow-bordered boards rushing toward a dead-center vanishing point, scanline shimmer at depth.
+
+**Status:** polished · `type-tunnel` `hero-kinetic` `identity` `music` `perspective` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/motion-graphics/subway-tunnel-glyph-run/prompt.md) · [extended](prompts/motion-graphics/subway-tunnel-glyph-run/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 
@@ -4043,6 +4071,20 @@ High-fidelity 3D asset studio for copper plates with dynamic sulfide tarnish, fe
 
 ---
 
+### Coral Cathedral Organism
+
+Authored 3D coral-cathedral mesh family with calcareous ribbing, polyp bioluminescence, and erosion strata — orbit viewer with cross-section clip plane, GLB + PNG atlas download.
+
+**Status:** polished · `3d` `gltf-hero` `coral` `architecture` `bioluminescence` `erosion` `assets` `threejs` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/assets/coral-cathedral-organism/prompt.md) · [extended](prompts/assets/coral-cathedral-organism/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Abyssal Trench Kit
 
 High-fidelity single-file Asset Studio for 'Abyssal Trench Kit', featuring procedural 2D game assets, sonar interactions, and atlas generation.
@@ -4252,9 +4294,11 @@ Production 2D game kit: molten-iron golem hero, 3 enemies, 4 props, UI plates, a
 
 [prompt](prompts/assets/slag-foundry-golem-kit/prompt.md) · [extended](prompts/assets/slag-foundry-golem-kit/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/assets/slag-foundry-golem-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 5.8s | 236s | 4 | [open](prompts/assets/slag-foundry-golem-kit/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4370,9 +4414,11 @@ Ray-marched volumetric godrays pierce clerestory windows into a cathedral nave; 
 
 [prompt](prompts/webgl/cathedral-nave-volumetric-godray/prompt.md) · [extended](prompts/webgl/cathedral-nave-volumetric-godray/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/cathedral-nave-volumetric-godray/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 3.2s | 99s | 1 | [open](prompts/webgl/cathedral-nave-volumetric-godray/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4638,9 +4684,11 @@ Raw WebGL raymarcher: camera descends through an opaque smog deck via mouse-Y al
 
 [prompt](prompts/webgl/thermal-inversion-smog-city/prompt.md) · [extended](prompts/webgl/thermal-inversion-smog-city/prompt.full.md)
 
-_No shot preview yet._
+#### Model runs
 
-_No model runs yet — `npm run ai:build` then `npm run shots`._
+| Preview | Model | Engine | Think | Ctx | In | Out | TTFT | Gen | Score | Demo |
+|:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
+| ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/webgl/thermal-inversion-smog-city/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.9s | 104s | 2 | [open](prompts/webgl/thermal-inversion-smog-city/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
 
 ---
 
@@ -4950,6 +4998,20 @@ A dark-mode essay where paragraph luminance correlates with read-time, creating 
 
 ---
 
+### Glaze Section
+
+Scroll through horizontal strata of a porcelain cross-section — slip-cast body, engobe, glaze layers — each band revealing ceramic criticism with craze-line propagation and compressible section boundaries.
+
+**Status:** polished · `ceramics` `cross-section` `stratigraphy` `glaze` `material-study` `long-form` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/editorial/porcelain-glaze-cross-section-folio/prompt.md) · [extended](prompts/editorial/porcelain-glaze-cross-section-folio/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
+
+---
+
 ### Barometric Essay: Atmosphere Quarterly
 
 A long-form climate essay where narrative intensity drives an analog pressure gauge. Text density and contrast tighten as the needle sweeps toward the red zone, simulating an approaching storm front.
@@ -5186,6 +5248,20 @@ Copper-oxidation simulation where timeline scrubbing acts as a polishing agent, 
 |:-------:|-------|--------|:-----:|----:|---:|----:|-----:|----:|------:|------|
 | ![Qwen3.8-Flash-Next-UD-Q4_K_XL](prompts/interfaces/ferrous-oxide-bloom-filter/runs/qwen3-8-flash-next-ud-q4-k-xl/preview.png) | `Qwen3.8-Flash-Next-UD-Q4_K_XL` | [gufo@fee9d2a](https://github.com/gufo-org/gufo/commit/fee9d2a) | off | — | — | — | 3.9s | 429s | 8 | [open](prompts/interfaces/ferrous-oxide-bloom-filter/runs/qwen3-8-flash-next-ud-q4-k-xl/demo/index.html) |
 | ![Qwen4-35B-A3B-UD-Q4_K_XL](prompts/interfaces/ferrous-oxide-bloom-filter/runs/qwen4-35b-a3b-ud-q4-k-xl/preview.png) | `Qwen4-35B-A3B-UD-Q4_K_XL` | [gufo@1f7792b](https://github.com/gufo-org/gufo/commit/1f7792b) | off | 262k | — | — | 1.4s | 232s | 3 | [open](prompts/interfaces/ferrous-oxide-bloom-filter/runs/qwen4-35b-a3b-ud-q4-k-xl/demo/index.html) · default |
+
+---
+
+### Forensic Glass Fracture Comparator
+
+Split-pane forensic viewer: annotate fracture patterns on the right pane, see mirrored region highlights on the left, then stamp an approve or deny decision.
+
+**Status:** polished · `insurance` `claims` `split-pane` `annotation` `decision-tool` `forensic` `svelte` · brief by `Qwen4-35B-A3B-UD-Q4_K_XL`
+
+[prompt](prompts/interfaces/forensic-glass-fracture-compare/prompt.md) · [extended](prompts/interfaces/forensic-glass-fracture-compare/prompt.full.md)
+
+_No shot preview yet._
+
+_No model runs yet — `npm run ai:build` then `npm run shots`._
 
 ---
 

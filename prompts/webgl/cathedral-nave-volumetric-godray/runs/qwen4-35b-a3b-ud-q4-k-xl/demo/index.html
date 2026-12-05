@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Nave Light</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Unicase:wght@700&family=Sora:wght@300&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow:hidden;width:100%;height:100%;background:#1A1510}
+canvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block}
+#overlay{position:fixed;top:8vh;left:6vw;z-index:1;pointer-events:none;opacity:0;transition:opacity 2.4s ease-out}
+#overlay.visible{opacity:1}
+#overlay.faded{opacity:0.3;transition:opacity 1.2s ease-in-out}
+h1{font-family:'Cormorant Unicase',serif;font-weight:700;font-size:clamp(2rem,5vw,4.5rem);color:#E8DFD0;line-height:1.1;margin:0}
+p{font-family:'Sora',sans-serif;font-weight:300;font-size:0.9rem;letter-spacing:0.12em;color:#E8DFD0;opacity:0.7;margin-top:0.6em}
+@media(max-width:768px){h1{font-size:clamp(1.4rem,4vw,2.2rem)}p{display:none}}
+</style>
+</head>
+<body>
+<div id="overlay"><h1>NAVE LIGHT</h1><p>Lithurgica · Volumetric Architecture Study</p></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import*as THREE from'three';
+
+const W=()=>window.innerWidth, H=()=>window.innerHeight;
+const renderer=new THREE.WebGLRenderer({antialias:false});
+renderer.setSize(W(),H());
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0x1A1510);
+document.body.prepend(renderer.domElement);
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(60,W()/H(),0.1,80);
+camera.position.set(0,1.6,-18);
+
+// Lighting
+const dirLight=new THREE.DirectionalLight(0xC9943E,2.8);
+dirLight.position.set(5,12,-10);
+scene.add(dirLight);
+scene.add(new THREE.AmbientLight(0x1A1510,0.05));
+
+// Materials
+const stoneMat=new THREE.MeshStandardMaterial({color:0x1A1510,roughness:0.92,metalness:0});
+
+// Floor & Ceiling
+const floorGeo=new THREE.PlaneGeometry(12,42);
+floorGeo.rotateX(-Math.PI/2);
+const floor=new THREE.Mesh(floorGeo,stoneMat);
+floor.position.set(0,0,0);
+scene.add(floor);
+
+const ceilGeo=new THREE.PlaneGeometry(12,42);
+ceilGeo.rotateX(Math.PI/2);
+const ceil=new THREE.Mesh(ceilGeo,stoneMat);
+ceil.position.set(0,10,0);
+scene.add(ceil);
+
+// Walls
+const wallGeo=new THREE.PlaneGeometry(42,10);
+[-1,1].forEach(s=>{
+  const w=new THREE.Mesh(wallGeo,stoneMat);
+  w.position.set(s*6,5,0);
+  w.rotation.y=s*Math.PI/2;
+  scene.add(w);
+});
+
+// Columns (instanced)
+const colGeo=new THREE.CylinderGeometry(0.4,0.4,8,8);
+const colMesh=new THREE.InstancedMesh(colGeo,stoneMat,16);
+const dummy=new THREE.Object3D();
+let ci=0;
+for(let i=0;i<8;i++){
+  const z=-12.25+i*3.5;
+  [-3,3].forEach(x=>{
+    dummy.position.set(x,4,z);
+    dummy.updateMatrix();
+    colMesh.setMatrixAt(ci++,dummy.matrix);
+  });
+}
+colMesh.instanceMatrix.needsUpdate=true;
+scene.add(colMesh);
+
+// Vault ribs
+const ribMat=new THREE.MeshStandardMaterial({color:0x1A1510,roughness:0.92,metalness:0});
+for(let i=0;i<8;i++){
+  const z=-12.25+i*3.5;
+  const pts=[];
+  for(let t=0;t<=16;t++){
+    const a=(t/16)*Math.PI;
+    pts.push(new THREE.Vector3(Math.cos(a)*5,8+Math.sin(a)*2,z));
+  }
+  const curve=new THREE.CatmullRomCurve3(pts);
+  const tubeGeo=new THREE.TubeGeometry(curve,16,0.12,4,false);
+  scene.add(new THREE.Mesh(tubeGeo,ribMat));
+}
+
+// Window positions for shader
+const windowPositions=[];
+for(let i=0;i<8;i++){
+  const z=-12.25+i*3.5;
+  windowPositions.push(new THREE.Vector4(-6,7,z,1));
+  windowPositions.push(new THREE.Vector4(6,7,z,-1));
+}
+
+// Depth render target
+const depthRT=new THREE.WebGLRenderTarget(W(),H());
+depthRT.texture.minFilter=THREE.NearestFilter;
+depthRT.texture.magFilter=THREE.NearestFilter;
+
+// Volumetric post-process
+const volScene=new THREE.Scene();
+const volCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const volMat=new THREE.ShaderMaterial({
+  uniforms:{
+    tDepth:{value:null},
+    uRes:{value:new THREE.Vector2(W(),H())},
+    uTime:{value:0},
+    uCamPos:{value:new THREE.Vector3()},
+    uWinPos:{value:windowPositions},
+    uFogRamp:{value:0},
+    uNear:{value:0.1},
+    uFar:{value:80}
+  },
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}`,
+  fragmentShader:`
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tDepth;
+uniform vec2 uRes;
+uniform float uTime,uFogRamp,uNear,uFar;
+uniform vec3 uCamPos;
+uniform vec4 uWinPos[16];
+
+float linDepth(vec2 uv){
+  float d=texture2D(tDepth,uv).x;
+  float ndc=d*2.0-1.0;
+  return(2.0*uNear*uFar)/(uFar+uNear-ndc*(uFar-uNear));
+}
+
+float hg(float c,float g){
+  float g2=g*g;
+  return(1.0-g2)/(4.0*3.14159*pow(1.0+g2-2.0*g*c,1.5));
+}
+
+void main(){
+  vec3 sceneCol=texture2D(tDepth,vUv).rgb;
+  if(uFogRamp<0.001){gl_FragColor=vec4(sceneCol,1.0);return;}
+
+  vec2 fc=vUv*2.0-1.0;
+  fc.x*=uRes.x/uRes.y;
+  vec3 rd=normalize(vec3(fc,-1.5));
+
+  vec3 sunDir=normalize(vec3(5.0,12.0,-10.0)-vec3(0.0,1.6,0.0));
+  float cosTheta=dot(rd,sunDir);
+  float phase=hg(cosTheta,0.6)*12.0;
+
+  float maxDist=35.0;
+  int steps=64;
+  float stepLen=maxDist/float(steps);
+  vec3 p=uCamPos;
+  vec3 acc=vec3(0.0);
+  float trans=1.0;
+  vec3 lightCol=vec3(0.788,0.580,0.243);
+
+  for(int i=0;i<64;i++){
+    p=uCamPos+rd*float(i)*stepLen;
+
+    // Base fog exponential falloff
+    float dens=0.03*exp(-max(p.y,0.0)*0.15);
+
+    // Beam volumes from windows
+    for(int j=0;j<16;j++){
+      vec4 wp=uWinPos[j];
+      vec3 toP=p-wp.xyz;
+      float side=wp.w;
+      float alongZ=toP.z;
+
+      if(abs(alongZ)>2.5)continue;
+
+      // Beam direction: inward and downward at 35 degrees
+      vec3 beamDir=normalize(vec3(-side,  -tan(0.611), 0.0));
+      float proj=dot(toP,beamDir);
+      if(proj<0.0||proj>18.0)continue;
+
+      vec3 closest=wp.xyz+beamDir*proj;
+      float rad=length(p-closest);
+      float beamRad=0.8+proj*0.15;
+
+      float fall=smoothstep(beamRad,beamRad*0.3,rad);
+      float atten=exp(-proj*0.06);
+      dens+=fall*atten*0.12;
+    }
+
+    dens*=uFogRamp;
+
+    float sc=dens*phase*stepLen;
+    acc+=lightCol*sc*trans;
+    trans*=exp(-dens*stepLen*0.8);
+  }
+
+  gl_FragColor=vec4(sceneCol*trans+acc,1.0);
+}`,
+  depthTest:false,
+  depthWrite:false
+});
+
+const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),volMat);
+volScene.add(quad);
+
+// Dust particles
+const PCOUNT=2000;
+const pPos=new Float32Array(PCOUNT*3);
+const pSeed=new Float32Array(PCOUNT);
+
+function randBeamPos(){
+  const wi=Math.floor(Math.random()*16);
+  const wp=windowPositions[wi];
+  const side=wp.w;
+  const origin=new THREE.Vector3(wp.x,wp.y,wp.z);
+  const beamDir=new THREE.Vector3(-side,-Math.tan(0.611),0).normalize();
+  const t=Math.random()*12;
+  const pos=origin.clone().addScaledVector(beamDir,t);
+  pos.x+=(Math.random()-0.5)*1.5;
+  pos.y+=(Math.random()-0.5)*1.0;
+  pos.z+=(Math.random()-0.5)*1.5;
+  pos.y=Math.max(pos.y,0.2);
+  return pos;
+}
+
+for(let i=0;i<PCOUNT;i++){
+  const p=randBeamPos();
+  pPos[i*3]=p.x;pPos[i*3+1]=p.y;pPos[i*3+2]=p.z;
+  pSeed[i]=Math.random()*100;
+}
+
+const dustGeo=new THREE.BufferGeometry();
+dustGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+dustGeo.setAttribute('aSeed',new THREE.BufferAttribute(pSeed,1));
+
+const dustMat=new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0}},
+  vertexShader:`
+attribute float aSeed;
+uniform float uTime;
+varying float vAlpha;
+void main(){
+  vec3 pos=position;
+  pos.x+=sin(uTime*0.3+aSeed*6.28)*0.02;
+  pos.y+=cos(uTime*0.25+aSeed*4.71)*0.015;
+  pos.z+=sin(uTime*0.2+aSeed*3.14)*0.02;
+  vAlpha=(0.4+0.3*fract(aSeed*1.7))*(1.0+sin(uTime*0.8+aSeed*6.28)*0.15);
+  vec4 mv=modelViewMatrix*vec4(pos,1.0);
+  gl_PointSize=max(2.0,3.0*(300.0/(-mv.z)));
+  gl_Position=projectionMatrix*mv;
+}`,
+  fragmentShader:`
+precision highp float;
+varying float vAlpha;
+void main(){
+  float d=length(gl_PointCoord-0.5)*2.0;
+  if(d>1.0)discard;
+  float a=smoothstep(1.0,0.3,d)*vAlpha*0.6;
+  gl_FragColor=vec4(0.910,0.875,0.816,a);
+}`,
+  transparent:true,
+  depthWrite:false,
+  blending:THREE.AdditiveBlending
+});
+
+scene.add(new THREE.Points(dustGeo,dustMat));
+
+// State
+let targetZ=-18, currentZ=-18;
+let startTime=null;
+const overlay=document.getElementById('overlay');
+const introEnd=-14;
+
+// Scroll
+window.addEventListener('wheel',e=>{
+  e.preventDefault();
+  targetZ=Math.max(-18,Math.min(18,targetZ-e.deltaY*0.008));
+},{passive:false});
+
+// Touch drag
+let touchY0=null;
+window.addEventListener('touchstart',e=>{touchY0=e.touches[0].clientY},{passive:true});
+window.addEventListener('touchmove',e=>{
+  if(touchY0===null)return;
+  const dy=touchY0-e.touches[0].clientY;
+  touchY0=e.touches[0].clientY;
+  targetZ=Math.max(-18,Math.min(18,targetZ+dy*0.015));
+},{passive:true});
+window.addEventListener('touchend',()=>{touchY0=null},{passive:true});
+
+// Resize
+window.addEventListener('resize',()=>{
+  camera.aspect=W()/H();
+  camera.updateProjectionMatrix();
+  renderer.setSize(W(),H());
+  depthRT.setSize(W(),H());
+  volMat.uniforms.uRes.value.set(W(),H());
+});
+
+// Animate
+function animate(time){
+  requestAnimationFrame(animate);
+  if(!startTime)startTime=time;
+  const elapsed=(time-startTime)*0.001;
+  const t=time*0.001;
+
+  // Intro dolly
+  if(elapsed<2.4){
+    const p=elapsed/2.4;
+    const ep=1-Math.pow(1-p,3);
+    targetZ=-18+(introEnd-(-18))*ep;
+  }
+
+  // Smooth follow
+  currentZ+=(targetZ-currentZ)*0.08;
+
+  // Camera
+  camera.position.z=currentZ;
+  camera.position.y=1.6;
+  camera.rotation.y=Math.sin(t*0.15)*0.0087;
+  camera.lookAt(0,1.6,currentZ+10);
+  camera.rotation.y+=Math.sin(t*0.15)*0.0087;
+
+  // Fog ramp
+  volMat.uniforms.uFogRamp.value=Math.min(elapsed/1.8,1.0);
+  volMat.uniforms.uTime.value=t;
+  volMat.uniforms.uCamPos.value.copy(camera.position);
+
+  // Dust
+  dustMat.uniforms.uTime.value=t;
+
+  // Typography
+  if(elapsed>0.1&&!overlay.classList.contains('visible')){
+    overlay.classList.add('visible');
+  }
+  if(currentZ>-10&&overlay.classList.contains('visible')){
+    overlay.classList.add('faded');
+  }else if(currentZ<=-10){
+    overlay.classList.remove('faded');
+  }
+
+  // Render scene to depth RT
+  scene.overrideMaterial=new THREE.MeshBasicMaterial({color:0x1A1510});
+  renderer.setRenderTarget(depthRT);
+  renderer.render(scene,camera);
+  scene.overrideMaterial=null;
+
+  // Composite volumetric pass
+  volMat.uniforms.tDepth.value=depthRT.texture;
+  renderer.setRenderTarget(null);
+  renderer.render(volScene,volCam);
+
+  // Render actual scene on top (transparent bg)
+  renderer.autoClear=false;
+  renderer.setClearColor(0x000000,0);
+  renderer.clear(true,true,false);
+  renderer.render(scene,camera);
+  renderer.autoClear=true;
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

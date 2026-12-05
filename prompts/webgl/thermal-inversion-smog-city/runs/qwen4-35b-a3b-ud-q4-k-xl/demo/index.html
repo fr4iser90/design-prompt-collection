@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>Inversion Layer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Redaction+Display&family=Fira+Sans+Condensed:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#2C2C34}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#ui{position:fixed;top:2rem;left:2rem;pointer-events:none;z-index:10}
+#title{font-family:'Redaction Display','Space Mono',monospace;font-size:15px;color:#B8AFA6;letter-spacing:.05em;text-transform:uppercase;line-height:1}
+#accent{width:36px;height:2px;background:#D45A3A;margin:8px 0}
+#alt{font-family:'Fira Sans Condensed','Barlow Condensed',sans-serif;font-size:13px;color:#B8AFA6;font-weight:300;letter-spacing:.04em}
+@media(max-width:768px){#ui{top:1.2rem;left:1.2rem}#title{font-size:13px}#alt{font-size:11px}}
+</style>
+</head>
+<body>
+<div id="ui">
+<div id="title">INVERSION LAYER</div>
+<div id="accent"></div>
+<div id="alt">ALT 340m</div>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
+if(!gl){document.body.innerHTML='<p style="color:#B8AFA6;padding:2rem;font-family:monospace">WebGL2 required</p>';throw new Error('No WebGL2');}
+
+let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
+function resize(){W=window.innerWidth;H=window.innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';gl.viewport(0,0,canvas.width,canvas.height);}
+resize();window.addEventListener('resize',resize);
+
+const vsSrc=`#version 300 es
+in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
+
+const fsSrc=`#version 300 es
+precision highp float;
+out vec4 O;
+uniform float T,CAM_Y,CAM_X;
+uniform vec2 R;
+
+// Hash-based value noise
+float hash(vec3 p){
+  p=fract(p*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yxz+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+
+float vnoise(vec3 p){
+  vec3 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),
+                 mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
+                 mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+
+float fbm(vec3 p){
+  float v=0.,a=.5;
+  mat3 rot=mat3(0,-.8,.6,.8,.5,-.6,-.6,.7,.8);
+  for(int i=0;i<4;i++){v+=a*vnoise(p);p=rot*p*2.01;a*=.5;}
+  return v;
+}
+
+// Box SDF
+float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+
+// Scene map (buildings)
+float map(vec3 p){
+  if(p.y>2.)return 1e5; // fast reject above building zone
+  float d=p.y; // ground plane at y=0
+  // City grid: buildings on ~12-unit spacing
+  vec2 g=mod(p.xz,12.)-6.;
+  float cellIdx=floor(dot(floor(p.xz/12.),vec2(7.,13.)));
+  float h=5.+10.*hash(vec3(cellIdx,0,1));
+  // Vary footprint slightly
+  float bw=3.5+1.5*hash(vec3(cellIdx,1,2));
+  float bd=3.5+1.5*hash(vec3(cellIdx,2,3));
+  // Offset within cell for organic feel
+  vec2 off=(vec2(hash(vec3(cellIdx,4,5)),hash(vec3(cellIdx,5,6)))-.5)*2.;
+  float box=sdBox(vec3(g-off*.5,p.y-h*.5),vec3(bw,h*.5,bd));
+  return min(d,box);
+}
+
+// Normal via central differences
+vec3 calcNormal(vec3 p){
+  vec2 e=vec2(.01,0);
+  return normalize(vec3(
+    map(p+e.xyy)-map(p-e.xyy),
+    map(p+e.yxy)-map(p-e.yxy),
+    map(p+e.yyx)-map(p-e.yyx)
+  ));
+}
+
+// Smog density at world point
+float density(vec3 p,float t){
+  float invBase=20.;
+  float turb=fbm(vec3(p.x*.02,p.y*.02+t*.03,p.z*.02))*10.
+            +fbm(vec3(p.x*.06+100.,p.y*.06+t*.05,p.z*.06))*5.
+            +fbm(vec3(p.x*.15+200.,p.y*.15+t*.07,p.z*.15))*2.5;
+  float boundary=invBase+turb;
+  if(p.y>boundary)return 0.;
+  // Sharp transition at boundary
+  float edge=smoothstep(boundary,boundary-3.,p.y);
+  // Thickest at mid-layer altitude band
+  float altNorm=clamp(p.y/boundary,0.,1.);
+  float band=sin(altNorm*3.14159)*.7+.3;
+  // Noise variation in density
+  float dn=fbm(vec3(p.x*.04+t*.02,p.y*.03,p.z*.04+t*.015))*.4+.6;
+  return edge*band*dn;
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
+  float time=T;
+
+  // Camera setup
+  float camY=CAM_Y;
+  vec3 ro=vec3(CAM_X,camY,-30.);
+  vec3 ta=vec3(CAM_X*.3,0.,20.);
+  vec3 fwd=normalize(ta-ro);
+  vec3 right=normalize(cross(fwd,vec3(0,1,0)));
+  vec3 up=cross(right,fwd);
+  vec3 rd=normalize(fwd*1.5+uv.x*right+uv.y*up);
+
+  vec3 sunDir=normalize(vec3(.2,.7,.3));
+  vec3 litCol=vec3(.722,.686,.651);   // #B8AFA6
+  vec3 shadowCol=vec3(.173,.173,.204);// #2C2C34
+  vec3 accentCol=vec3(.831,.353,.227);// #D45A3A
+
+  // Raymarch
+  float maxDist=120.;
+  float t=.1;
+  vec3 col=shadowCol;
+  bool hitSurface=false;
+  float surfT=0.;
+  int steps=int(R.y>600.?64:48);
+  float stepSize=1.2;
+  float minStep=.25;
+
+  for(int i=0;i<64;i++){
+    if(i>=steps)break;
+    vec3 pos=ro+rd*t;
+
+    // Adaptive step near geometry
+    float sceneDist=map(pos);
+    float geoFactor=clamp(sceneDist/4.,.2,1.);
+    float currentStep=max(stepSize*geoFactor,minStep);
+
+    // Volumetric accumulation
+    float dens=density(pos,time);
+    if(dens>.005){
+      float extinction=dens*1.2;
+      // Light march toward sun (simplified - sample density along light dir)
+      float lightDens=0.;
+      vec3 lp=pos;
+      for(int j=0;j<4;j++){
+        lp+=sunDir*2.5;
+        lightDens+=density(lp,time)*2.5;
+      }
+      float lightTrans=exp(-lightDens*.3);
+
+      // Forward scattering phase
+      float cosTheta=dot(rd,sunDir);
+      float g=.6;
+      float phase=(1.-g*g)/(4.*3.14159*pow(1.+g*g-2.*g*cosTheta,1.5));
+      phase*=4.*3.14159; // normalize roughly to [0,1] range
+
+      // Warm bias from accent color near sun direction
+      float warmBias=pow(max(cosTheta,0.),8.)*.15;
+      vec3 scatterCol=mix(litCol,mix(litCol,accentCol,warmBias),lightTrans);
+
+      // Blend in-scattering
+      float blend=1.-exp(-extinction*currentStep);
+      col=mix(col,scatterCol*lightTrans+col*(1.-blend),blend*.8);
+    }
+
+    // Check surface hit
+    if(sceneDist<.08&&pos.y<25.){
+      hitSurface=true;
+      surfT=t;
+      break;
+    }
+
+    t+=currentStep;
+    if(t>maxDist)break;
+  }
+
+  // Shade surface if hit
+  if(hitSurface){
+    vec3 spos=ro+rd*surfT;
+    vec3 sn=calcNormal(spos);
+    float diff=max(dot(sn,sunDir),0.);
+    float amb=.15;
+    vec3 baseCol=vec3(.173,.173,.204); // #2C2C34
+    if(spos.y<.1)baseCol=vec3(.12,.12,.15); // darker ground
+
+    vec3 surfLit=baseCol*(amb+diff*.85)*litCol*2.5;
+
+    // Attenuate by fog between camera and surface
+    float fogAccum=0.;
+    vec3 fp=ro;
+    float dt=surfT/16.;
+    for(int k=0;k<16;k++){
+      fogAccum+=density(fp,time)*dt;
+      fp+=rd*dt;
+    }
+    float fogAtten=exp(-fogAccum*.5);
+
+    // Distance fog
+    float distFog=1.-exp(-surfT*.008);
+    vec3 fogColor=shadowCol*.8;
+
+    col=mix(col,mix(surfLit*fogAtten+fogColor*(1.-fogAtten),fogColor,distFog*.3),.9);
+  }else{
+    // Sky gradient above everything
+    float skyGrad=smoothstep(30.,60.,ro.y+rd.y*t);
+    col=mix(col,shadowCol*.6,skyGrad*.5);
+  }
+
+  // Very subtle dithering to prevent banding
+  float dither=(hash(vec3(gl_FragCoord.xy,time))-0.5)/255.;
+  col+=dither;
+
+  O=vec4(col,1);
+}`;
+
+function createShader(src,type){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(s));gl.deleteShader(s);return null;}
+  return s;
+}
+
+const vs=createShader(vsSrc,gl.VERTEX_SHADER);
+const fs=createShader(fsSrc,gl.FRAGMENT_SHADER);
+const prog=gl.createProgram();
+gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(prog));}
+gl.useProgram(prog);
+
+const verts=new Float32Array([-1,-1,1,-1,-1,1,1,1]);
+const buf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+const aLoc=gl.getAttribLocation(prog,'a');
+gl.enableVertexAttribArray(aLoc);
+gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
+
+const uT=gl.getUniformLocation(prog,'T');
+const uCamY=gl.getUniformLocation(prog,'CAM_Y');
+const uCamX=gl.getUniformLocation(prog,'CAM_X');
+const uR=gl.getUniformLocation(prog,'R');
+
+// State
+let targetAlt=340, currentAlt=340, lateralDrift=0, targetLateral=0;
+let mouseX=.5, mouseY=0; // 0=top, 1=bottom
+let startTime=performance.now()/1000;
+let interacting=false;
+const MAX_ALT=340, MIN_ALT=2;
+
+function mapMouseToAlt(my){
+  // Top of screen = high altitude, bottom = street level
+  return MAX_ALT-(my)*(MAX_ALT-MIN_ALT);
+}
+
+canvas.addEventListener('mousemove',e=>{
+  mouseY=e.clientY/H;
+  mouseX=e.clientX/W;
+  interacting=true;
+},{passive:true});
+
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  const touch=e.touches[0];
+  mouseY=touch.clientY/H;
+  mouseX=touch.clientX/W;
+  interacting=true;
+},{passive:false});
+
+canvas.addEventListener('touchstart',()=>{interacting=true;},{passive:true});
+
+const altEl=document.getElementById('alt');
+let lastTime=startTime;
+
+function frame(now){
+  now/=1000;
+  const elapsed=now-startTime;
+  const dt=Math.min(now-lastTime,.05);
+  lastTime=now;
+
+  // Auto descent for first 4 seconds
+  if(!interacting&&elapsed<4){
+    targetAlt=MAX_ALT-elapsed*80; // descend ~80 units per second over 4s
+  }
+
+  if(interacting){
+    targetAlt=mapMouseToAlt(mouseY);
+    targetLateral=(mouseX-.5)*3;
+  }
+
+  // Smooth easing
+  currentAlt+=(targetAlt-currentAlt)*(1-Math.pow(.08,dt));
+  lateralDrift+=(targetLateral-lateralDrift)*(1-Math.pow(.1,dt));
+
+  // Add sinusoidal drift when auto-descending
+  let drift=lateralDrift;
+  if(!interacting||elapsed<4){
+    drift+=Math.sin(elapsed*.785)*.5; // period ~8s
+  }
+
+  // Update UI
+  altEl.textContent='ALT '+Math.round(currentAlt)+'m';
+
+  // Render
+  gl.uniform1f(uT,elapsed);
+  gl.uniform1f(uCamY,currentAlt);
+  gl.uniform1f(uCamX,drift);
+  gl.uniform2f(uR,W*dpr,H*dpr);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
